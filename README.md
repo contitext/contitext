@@ -35,6 +35,10 @@ Contributions follow the [PR workflow](CONTRIBUTING.md#development-workflow).
 
 ## Installation options
 
+An [alpha npm launcher](npm/README.md) is available for macOS/Linux users with
+Node.js and uv. It runs the published Python 0.8.4 implementation and requires
+the same database and configuration.
+
 All options run the same Contitext implementation and expose the same eight MCP
 tools. None requires a private repository or a paid service.
 
