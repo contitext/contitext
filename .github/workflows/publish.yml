@@ -66,8 +66,13 @@ jobs:
         with:
           name: distributions
           path: dist/
-  publish:
+  oci:
     needs: verify
+    uses: ./.github/workflows/oci.yml
+    with:
+      distribution-artifact: distributions
+  publish:
+    needs: [verify, oci]
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -151,3 +156,52 @@ jobs:
       version: ${{ needs.release-inputs.outputs.version }}
     secrets:
       HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+
+  publish-oci:
+    needs: [release-inputs, publish, oci]
+    runs-on: ubuntu-latest
+    environment: oci
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: oci-candidate
+          path: candidate/
+      - name: Promote the unchanged tested archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.release-inputs.outputs.version }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y skopeo
+          cd candidate
+          sha256sum --check candidate.oci.tar.sha256
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          data = json.loads(Path('candidate.json').read_text())
+          assert data['version'] == os.environ['VERSION']
+          assert data['revision'] == os.environ['GITHUB_SHA']
+          for arch in ('amd64','arm64'):
+              assert json.loads(Path(f'smoke-{arch}.json').read_text())['ok'] is True
+          PY
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          printf '%s' "$GH_TOKEN" | skopeo login --username "$GITHUB_ACTOR" --password-stdin ghcr.io
+          # --preserve-digests fails rather than silently rewriting tested bytes.
+          skopeo copy --all --preserve-digests oci-archive:candidate.oci.tar "docker://$image:$VERSION"
+          skopeo inspect --raw "docker://$image:$VERSION" > published-index.json
+          python - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          expected = json.loads(Path('candidate.json').read_text())['digest']
+          actual = 'sha256:' + hashlib.sha256(Path('published-index.json').read_bytes()).hexdigest()
+          assert actual == expected, 'published index differs from verified candidate'
+          print('Published verified OCI index: ' + actual)
+          PY
+          skopeo logout ghcr.io

@@ -1,0 +1,23 @@
+# Unreleased: explicitly selected operator-managed artifact, no build or migration.
+services:
+  remote:
+    image: ${CONTITEXT_IMAGE:?Select an immutable candidate or released image digest}
+    command: ["--env-file", "/run/secrets/remote_env", "mcp-http", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    secrets:
+      - remote_env
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,httpx; from dotenv import load_dotenv; from urllib.parse import urlsplit; load_dotenv('/run/secrets/remote_env'); host=urlsplit(os.environ['CONTITEXT_RESOURCE_URL']).netloc; r=httpx.get('http://127.0.0.1:8000/health/ready',headers={'Host':host},timeout=3,trust_env=False); r.raise_for_status()"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+secrets:
+  remote_env:
+    file: ${CONTITEXT_REMOTE_ENV_FILE:?Select a private runtime configuration file}

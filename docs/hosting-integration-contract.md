@@ -1,11 +1,11 @@
 # Hosting integration contract
 
-Status: Unreleased integration contract `draft-0.9-2`; merge and publication
+Status: Unreleased integration contract `draft-0.9-3`; merge and publication
 await maintainer integration acceptance.
 The 0.9 capabilities described here are not shipped in 0.8.4. This document
-defines semantic responsibilities; exact new API symbols and wire formats must
-be finalized and tested in the owning Core changes before consumers implement
-against them. See the [Core plan](v0.9-plan.md).
+defines the candidate semantic responsibilities and typed interfaces. Consumers
+may test the exact unmerged candidate revision; release stability still requires
+maintainer acceptance. See the [Core plan](v0.9-plan.md).
 
 ## Boundary
 
@@ -37,7 +37,10 @@ Consumer business/account records belong outside the Core schema.
 
 The C1 operator symbols and transaction behavior are documented in the
 [operator interface v1](operator-interface.md); the [design record](hosting-design.md)
-defines the protocol and identity baseline.
+defines the protocol and identity baseline. The [lifecycle contract](hosting-lifecycle.md),
+[remote MCP](remote-mcp.md), [connector](connector.md), and
+[remote self-hosting example](remote-self-hosting.md) specify implemented candidate
+interfaces and their validation boundaries.
 
 ## Identity and authorization invariants
 

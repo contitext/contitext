@@ -1,4 +1,4 @@
-include README.md pyproject.toml alembic.ini compose.yaml Dockerfile .env.example
+include README.md pyproject.toml alembic.ini compose.yaml Dockerfile Dockerfile.release Dockerfile.release.dockerignore compose.remote.yaml .env.example
 include CONTRIBUTING.md SECURITY.md LICENSE NOTICE
 include server.json
 recursive-include src *.py

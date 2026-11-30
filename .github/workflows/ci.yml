@@ -9,6 +9,9 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  oci:
+    needs: [test, installation]
+    uses: ./.github/workflows/oci.yml
   test:
     runs-on: ubuntu-latest
     strategy:
