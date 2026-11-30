@@ -15,7 +15,13 @@ allowlist. Methods accept the corresponding Pydantic request objects:
 | `issue_credential` | `CredentialRequest` | Credential metadata without token or hash |
 | `revoke_credential` | `RevokeRequest` | Revoked credential metadata |
 | `revoke_grant` | `RevokeGrantRequest` | Grant UUID and revocation timestamp |
+| `set_policy` | `PolicyRequest` | Workspace limits |
+| `suspend` | `SuspensionRequest` | Workspace suspension state |
+| `purge` | `PurgeRequest` | Reconciliable workspace purge receipt |
+| `usage` | `WorkspaceRequest` | Read-only logical data/request counts |
 
+See [resource policies and lifecycle](hosting-lifecycle.md) for C4 ownership checks,
+export and database roles. `usage` is read-only and does not consume an operation ID.
 Every request has `actor` and `operation_id`. Identical retries return the original
 committed result. Changed input or action under the same actor/ID raises
 `IdempotencyConflictError`. Failed transactions leave no partial provisioning or

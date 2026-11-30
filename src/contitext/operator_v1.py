@@ -13,11 +13,11 @@ from typing import Callable
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
-from sqlalchemy import select, text
+from sqlalchemy import delete, select, text
 
 from contitext.auth import AuthenticationError, PrincipalIdentity
 from contitext.credentials import digest, issue, metadata, revoke, validate_grant
-from contitext.models import ExternalGrant, ExternalIdentity, OperatorOperation, Principal, Workspace, WorkspaceMember
+from contitext.models import ExternalGrant, ExternalIdentity, OperatorOperation, Principal, Workspace, WorkspaceMember, WorkspacePolicy, WorkspaceUsage, Credential, Project
 from contitext.namespaces import validate_slug
 from contitext.repository import IdempotencyConflictError
 
@@ -88,6 +88,26 @@ class RevokeGrantRequest(Operation):
     grant_id: UUID
 
 
+class WorkspaceRequest(Operation):
+    workspace_id: UUID
+    owner_principal_id: UUID
+
+
+from contitext.limits import Limits
+
+
+class PolicyRequest(WorkspaceRequest):
+    limits: Limits
+
+
+class SuspensionRequest(WorkspaceRequest):
+    suspended: bool = Field(strict=True)
+
+
+class PurgeRequest(WorkspaceRequest):
+    expected_workspace_slug: str
+
+
 class OperatorV1:
     def __init__(self, session_factory, *, allowed_actors: frozenset[str]):
         if not allowed_actors or not all(isinstance(a, str) and a.strip() for a in allowed_actors):
@@ -136,6 +156,8 @@ class OperatorV1:
                 session.add(workspace)
                 session.flush()
                 session.add(WorkspaceMember(workspace_id=workspace.id, principal_id=identity.principal_id, role="owner"))
+                from contitext.limits import Limits
+                session.add(WorkspacePolicy(workspace_id=workspace.id,limits=Limits().model_dump(mode='json')))
             else:
                 owner = session.get(WorkspaceMember, (workspace.id, identity.principal_id))
                 if owner is None or owner.role != "owner":
@@ -189,6 +211,70 @@ class OperatorV1:
             grant.revoked_at = grant.revoked_at or datetime.now(timezone.utc)
             return {"grant_id": str(grant.id), "revoked_at": grant.revoked_at.isoformat()}
         return self._run("revoke_grant", request, execute)
+
+    @staticmethod
+    def _workspace(session, request):
+        workspace=session.scalar(select(Workspace).where(Workspace.id==request.workspace_id).with_for_update())
+        owner=session.get(WorkspaceMember,(request.workspace_id,request.owner_principal_id))
+        if workspace is None or owner is None or owner.role!='owner':
+            raise ValueError('workspace or authorized owner not found')
+        return workspace
+
+    def set_policy(self,request: PolicyRequest) -> dict:
+        def execute(session):
+            self._workspace(session,request)
+            row=session.get(WorkspacePolicy,request.workspace_id)
+            if row is None:
+                row=WorkspacePolicy(workspace_id=request.workspace_id,limits={})
+                session.add(row)
+            row.limits=request.limits.model_dump(mode='json')
+            return {'workspace_id':str(request.workspace_id),'limits':row.limits}
+        return self._run('set_policy',request,execute)
+
+    def suspend(self,request: SuspensionRequest) -> dict:
+        def execute(session):
+            self._workspace(session,request)
+            row=session.get(WorkspacePolicy,request.workspace_id)
+            if row is None:
+                from contitext.limits import Limits
+                row=WorkspacePolicy(workspace_id=request.workspace_id,limits=Limits().model_dump(mode='json'))
+                session.add(row)
+            row.suspended_at=datetime.now(timezone.utc) if request.suspended else None
+            return {'workspace_id':str(request.workspace_id),'suspended':request.suspended}
+        return self._run('suspend',request,execute)
+
+    def purge(self,request: PurgeRequest) -> dict:
+        def execute(session):
+            workspace=self._workspace(session,request)
+            if workspace.slug!=request.expected_workspace_slug:
+                raise ValueError('workspace purge confirmation does not match')
+            # Every authorized data transaction holds a shared workspace lock.
+            # The exclusive lock above fences in-flight reads/writes before purge.
+            projects=list(session.scalars(select(Project.id).where(Project.workspace_id==workspace.id)))
+            for model in (Credential,ExternalGrant):
+                rows=session.scalars(select(model).where(model.workspace_ids.contains([str(workspace.id)])).with_for_update())
+                for row in rows:
+                    row.workspace_ids=[v for v in row.workspace_ids if v!=str(workspace.id)]
+                    if not row.workspace_ids:
+                        row.revoked_at=row.revoked_at or datetime.now(timezone.utc)
+            session.execute(delete(Project).where(Project.workspace_id==workspace.id))
+            session.execute(delete(Workspace).where(Workspace.id==workspace.id))
+            return {'workspace_id':str(workspace.id),'purged_projects':len(projects),'purged':True}
+        return self._run('purge',request,execute)
+
+    def usage(self,request: WorkspaceRequest) -> dict:
+        if request.actor not in self.allowed_actors:
+            raise AuthenticationError('operator actor is not authorized')
+        with self.session_factory.begin() as session:
+            self._workspace(session,request)
+            counts=session.execute(text("""SELECT count(DISTINCT p.id),count(e.event_id),
+                coalesce(sum(octet_length(row_to_json(e)::text)) FILTER (WHERE e.event_id IS NOT NULL),0)
+                FROM projects p LEFT JOIN context_events e ON e.project_id=p.id WHERE p.workspace_id=:workspace"""),
+                {'workspace':request.workspace_id}).one()
+            row=session.get(WorkspaceUsage,request.workspace_id)
+            return {'workspace_id':str(request.workspace_id),'projects':counts[0],'events':counts[1],
+                'storage_bytes':counts[2],'requests':row.requests if row else 0,
+                'window_start':row.window_start.isoformat() if row else None}
 
 
 def resolve_external_grant(session_factory, *, issuer: str, subject: str, grant_id: UUID) -> PrincipalIdentity:

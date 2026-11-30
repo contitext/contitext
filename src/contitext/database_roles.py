@@ -1,0 +1,34 @@
+"""Trusted setup of a pre-existing runtime role; never creates login secrets."""
+import re
+from sqlalchemy import text
+
+READ_TABLES=('alembic_version','workspaces','workspace_members','projects','project_acl','principals',
+    'scope_bindings','context_events','credentials','external_identities','external_grants',
+    'workspace_policies','workspace_usage')
+
+
+def grant_runtime_access(connection,role: str):
+    if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]{0,62}',role):
+        raise ValueError('invalid runtime role name')
+    quoted=connection.dialect.identifier_preparer.quote(role)
+    connection.execute(text(f'GRANT USAGE ON SCHEMA public TO {quoted}'))
+    for table in READ_TABLES:
+        connection.execute(text(f'GRANT SELECT ON TABLE public.{table} TO {quoted}'))
+    for table in ('projects','project_acl','scope_bindings','context_events','workspace_usage'):
+        connection.execute(text(f'GRANT INSERT ON TABLE public.{table} TO {quoted}'))
+    for table in ('scope_bindings','workspace_usage'):
+        connection.execute(text(f'GRANT UPDATE ON TABLE public.{table} TO {quoted}'))
+    # PostgreSQL requires UPDATE on at least one column for SELECT FOR SHARE /
+    # KEY SHARE. Core uses these grants only to fence ACL and workspace changes.
+    for table,column in (('workspaces','id'),('workspace_members','workspace_id'),('project_acl','project_id'),('principals','id')):
+        connection.execute(text(f'GRANT UPDATE ({column}) ON TABLE public.{table} TO {quoted}'))
+
+
+def require_runtime_role(engine):
+    with engine.connect() as connection:
+        unsafe=connection.scalar(text("""SELECT rolsuper OR rolcreatedb OR rolcreaterole
+            OR has_schema_privilege(current_user,'public','CREATE')
+            OR pg_has_role(current_user,(SELECT tableowner FROM pg_tables WHERE schemaname='public' AND tablename='projects'),'MEMBER')
+            FROM pg_roles WHERE rolname=current_user"""))
+    if unsafe is not False:
+        raise ValueError('remote MCP requires a non-owner runtime database role without schema administration')

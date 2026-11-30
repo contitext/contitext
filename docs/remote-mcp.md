@@ -71,6 +71,9 @@ reconcile with the original request and idempotency key; never silently retry it
 with a new key. Authentication errors use 401/403, malformed requests use protocol
 errors, oversized bodies use 413, and request deadlines use 504.
 
+See [resource policies, portable export and lifecycle](hosting-lifecycle.md) for
+workspace limits and the separate runtime database role.
+
 ## Validation status
 
 Automated tests exercise actual loopback HTTP with the official client, all eight

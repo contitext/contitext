@@ -152,3 +152,32 @@ def test_remote_configuration_rejects_unsafe_urls():
     for url in ('http://public.example/mcp','https://user:secret@example.com/mcp','https://example.com/mcp?token=x','https://example.com/mcp\r\n'):
         with pytest.raises(ValueError):
             RemoteSettings(resource_url=url,issuer_url='https://issuer.example')
+
+
+def test_http_export_rechecks_scope_acl_suspension_and_revocation(remote):
+    from contitext.auth import PrincipalIdentity
+    from contitext.repository import Repository
+    from contitext.schemas import CreateProjectRequest, BindProjectRequest, RecordContextRequest
+    from contitext.operator_v1 import SuspensionRequest
+    factory,operator,url=remote
+    one,token,credential=key(operator,'one',url)
+    _,other,_=key(operator,'two',url)
+    repo=Repository(factory,compatibility_workspace='')
+    principal=PrincipalIdentity(one.principal_id,'One')
+    repo.create_project(principal,CreateProjectRequest(project_id='one/research',display_name='One'))
+    repo.bind_project(principal,BindProjectRequest(project_id='one/research',scope_id='s',session_id='s'))
+    saved=repo.record_context(principal,RecordContextRequest(project_id='one/research',scope_id='s',session_id='s',
+        agent_id=str(one.principal_id),source_kind='test',source_id='one',event_kind='note',payload={'text':'export'},idempotency_key='one'))
+    endpoint=url.replace('/mcp','/v1/export/one/research')
+    with httpx.Client(trust_env=False) as client:
+        assert client.get(endpoint).status_code==401
+        assert client.get(endpoint,headers={'Authorization':'Bearer '+other}).status_code==404
+        response=client.get(endpoint,headers={'Authorization':'Bearer '+token})
+        assert response.status_code==200, response.text
+        assert response.json()['events'][0]['event_id']==str(saved.event_id)
+        assert client.get(endpoint+'?cursor=invalid',headers={'Authorization':'Bearer '+token}).status_code==422
+        operator.suspend(SuspensionRequest(actor='test-operator',operation_id='suspend-export',workspace_id=one.workspace_id,
+            owner_principal_id=one.principal_id,suspended=True))
+        assert client.get(endpoint,headers={'Authorization':'Bearer '+token}).status_code==404
+        operator.revoke_credential(RevokeRequest(actor='test-operator',operation_id='revoke-export',credential_id=credential['credential_id']))
+        assert client.get(endpoint,headers={'Authorization':'Bearer '+token}).status_code==401

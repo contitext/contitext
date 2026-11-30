@@ -45,7 +45,13 @@ def create_mcp_server(service: ContextService, principal: PrincipalIdentity | Ca
                 async def threaded(*args, **kwargs):
                     from sqlalchemy.exc import SQLAlchemyError
                     try:
-                        return await anyio.to_thread.run_sync(partial(function, *args, **kwargs), abandon_on_cancel=True)
+                        result = await anyio.to_thread.run_sync(partial(function, *args, **kwargs), abandon_on_cancel=True)
+                        import json
+                        value = result.model_dump(mode='json') if hasattr(result, 'model_dump') else result
+                        if len(json.dumps(value, default=str).encode()) > 1048576:
+                            from contitext.limits import ResourceLimitError
+                            raise ResourceLimitError('response_too_large_use_bounded_context_or_export')
+                        return result
                     except SQLAlchemyError:
                         raise RuntimeError("Contitext storage is temporarily unavailable") from None
                 return server.tool(**options)(threaded)
