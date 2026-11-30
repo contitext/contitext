@@ -181,3 +181,20 @@ def test_http_export_rechecks_scope_acl_suspension_and_revocation(remote):
         assert client.get(endpoint,headers={'Authorization':'Bearer '+token}).status_code==404
         operator.revoke_credential(RevokeRequest(actor='test-operator',operation_id='revoke-export',credential_id=credential['credential_id']))
         assert client.get(endpoint,headers={'Authorization':'Bearer '+token}).status_code==401
+
+
+def test_response_limit_counts_both_sdk_representations():
+    from types import SimpleNamespace
+    from uuid import uuid4
+    from mcp import types
+    from contitext.auth import PrincipalIdentity
+    from contitext.mcp_server import create_mcp_server
+    value=SimpleNamespace(model_dump=lambda **kw: {'summary':'x'*600000})
+    service=SimpleNamespace(get_context=lambda *a,**kw: value)
+    server=create_mcp_server(service,PrincipalIdentity(uuid4(),'Test'),run_in_threads=True)
+    request=types.CallToolRequest(method='tools/call',params=types.CallToolRequestParams(
+        name='context_get',arguments={'project_id':'test/project'}))
+    response=asyncio.run(server._mcp_server.request_handlers[types.CallToolRequest](request)).root
+    assert response.isError
+    assert 'response_too_large' in response.content[0].text
+    assert len(response.model_dump_json().encode())<1048576

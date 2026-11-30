@@ -173,6 +173,19 @@ def create_mcp_server(service: ContextService, principal: PrincipalIdentity | Ca
         return ListToolsResult(tools=await server.list_tools(),
                                _meta={"io.contitext/principal_id": str(identity().principal_id)})
 
+    if run_in_threads:
+        # The SDK emits both structuredContent and text. Bound their combined
+        # serialized size after normalization, not just the application object.
+        from mcp import types
+        handler = server._mcp_server.request_handlers[types.CallToolRequest]
+        async def bounded_result(request):
+            result = await handler(request)
+            if len(result.model_dump_json(by_alias=True, exclude_none=True).encode()) > 1048576:
+                return types.ServerResult(types.CallToolResult(isError=True, content=[types.TextContent(
+                    type='text', text='{"code":"response_too_large_use_bounded_context_or_export"}')]))
+            return result
+        server._mcp_server.request_handlers[types.CallToolRequest] = bounded_result
+
     return server
 
 
