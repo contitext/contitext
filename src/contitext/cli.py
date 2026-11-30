@@ -125,6 +125,9 @@ def main(argv: list[str] | None = None) -> None:
     api.add_argument("--host", default="127.0.0.1")
     api.add_argument("--port", type=int, default=8000)
     commands.add_parser("mcp", help="Run the stdio MCP server.")
+    remote = commands.add_parser("mcp-http", help="Run explicitly configured authenticated remote MCP.")
+    remote.add_argument("--host", default="127.0.0.1")
+    remote.add_argument("--port", type=int, default=8000)
     commands.add_parser(
         "mcp-smoke", help="Check all eight MCP tools using synthetic data.",
         description="Check MCP in a test deployment; writes synthetic records and creates a project.",
@@ -282,6 +285,15 @@ def main(argv: list[str] | None = None) -> None:
             "contitext.api:app_from_env", factory=True, host=args.host, port=args.port,
             access_log=False,
         )
+    elif args.command == "mcp-http":
+        import uvicorn
+        from contitext.remote import RemoteSettings
+        try:
+            RemoteSettings.from_env()
+        except (KeyError, ValueError):
+            parser.error("configure valid CONTITEXT_RESOURCE_URL, CONTITEXT_ISSUER_URL and optional introspection settings")
+        uvicorn.run("contitext.remote:app_from_env", factory=True, host=args.host, port=args.port,
+                    access_log=False, proxy_headers=False)
     elif args.command == "mcp":
         from contitext.mcp_server import main as run_mcp
 

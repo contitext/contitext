@@ -1,0 +1,81 @@
+# Remote MCP (Unreleased)
+
+Core can run as an authenticated MCP resource server independently of an operator
+application. Install a candidate in an isolated environment, apply migrations with
+a trusted migration role, and configure a limited runtime database role.
+
+```sh
+contitext --env-file /absolute/private/remote.env mcp-http --host 127.0.0.1 --port 8000
+```
+
+Starting remote MCP is explicit. Installation does not start a listener. Existing
+`contitext mcp` (stdio) and `serve` (REST) retain their commands.
+
+## Configuration
+
+| Variable | Meaning |
+| --- | --- |
+| `DATABASE_URL` | Runtime PostgreSQL connection, separate from migration/operator access |
+| `CONTITEXT_RESOURCE_URL` | Canonical HTTPS resource URL ending in `/mcp` |
+| `CONTITEXT_ISSUER_URL` | Trusted authorization server issuer |
+| `CONTITEXT_INTROSPECTION_URL` | Explicit RFC 7662 endpoint; omit for Core credentials only |
+| `CONTITEXT_INTROSPECTION_CLIENT_ID` | Resource server's introspection client ID |
+| `CONTITEXT_INTROSPECTION_CLIENT_SECRET` | Private introspection credential |
+| `CONTITEXT_ALLOWED_HOSTS` | Optional comma-separated exact Host values; defaults to resource authority |
+| `CONTITEXT_ALLOWED_ORIGINS` | Optional comma-separated exact Origins; defaults to resource origin |
+
+Only loopback URLs may use HTTP. URLs cannot contain credentials, query strings or
+fragments. The issuer must provide an authorization experience compatible with the
+selected client, resource indicators and PKCE. Core provides protected-resource
+metadata at `/.well-known/oauth-protected-resource/mcp` and a metadata-bearing 401
+challenge; it does not implement an authorization server.
+
+Terminate TLS at a trusted proxy, preserve the configured Host, and restrict direct
+access to the upstream listener. Forwarded headers are not trusted by the CLI.
+Provide explicit host/origin allowlists for the deployment, never wildcard hosts.
+The readiness route is `/health/ready`; it reveals only a boolean.
+
+## Authentication and isolation
+
+Core credentials start with `ctx_` and must have an expiry, workspace restrictions,
+operation restrictions and a resource URL matching this endpoint. Issue them via
+the [operator interface](operator-interface.md). Legacy unrestricted credentials
+remain usable on trusted local stdio/REST but are rejected by remote MCP.
+
+Other tokens are checked against the configured introspection endpoint on every
+request. Core requires `active: true`, exact `iss`, nonempty `sub`, matching `aud`,
+future integer `exp`, the `contitext` scope, and a `contitext_grant_id` referring to
+an active Core grant for that issuer/subject. An optional `token_type` must be
+Bearer. The authorization server must set these fields from verified authority,
+not unvalidated client input. Core rechecks membership and project ACLs for data
+operations. Revoked credentials/grants fail on the next authenticated request;
+already authorized operations can finish.
+
+Introspection has a five-second deadline, a 64 KiB response limit, disabled redirects
+and disabled ambient proxies. Failure fails closed. No positive token cache delays
+revocation. Core stores neither introspection responses nor bearer tokens in logs.
+
+The HTTP endpoint uses official SDK 1.30.0, protocol `2025-11-25`, stateless HTTP and
+JSON responses. It performs legacy initialization without using protocol session
+IDs as application conversation identities. Revision `2026-07-28` is not advertised.
+All eight tool names and successful result shapes remain compatible. The
+`tools/list` result adds authenticated `_meta["io.contitext/principal_id"]` so a
+connector can reject account changes on reconnect; it is never taken from tool
+arguments. Shared HTTP
+use requires qualified `workspace/project` references.
+
+Requests have a 256 KiB body limit and a 20-second deadline. The runtime database
+pool is bounded to ten connections, with a five-second pool/connect/lock wait and
+a ten-second statement timeout. A write timeout can have an unknown outcome:
+reconcile with the original request and idempotency key; never silently retry it
+with a new key. Authentication errors use 401/403, malformed requests use protocol
+errors, oversized bodies use 413, and request deadlines use 504.
+
+## Validation status
+
+Automated tests exercise actual loopback HTTP with the official client, all eight
+tools, simultaneous identities using identical scope/key values, revocation,
+resource mismatch, metadata, Host/Origin checks and introspection failures. These
+are transport and reference-verifier tests, not real-host OAuth acceptance. The
+client/authorization-server matrix and maintainer integration acceptance remain
+required before release.
