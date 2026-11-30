@@ -66,6 +66,19 @@ def doctor() -> dict:
 
 
 def client_config(args) -> dict:
+    connection = getattr(args, 'connection', None)
+    if connection is not None:
+        from contitext.resolution import load_connection
+        from contitext.runtime_paths import integration_python
+        if not Path(connection).is_absolute() or not getattr(args, 'bridge', False):
+            raise ValueError('--connection requires an absolute path and --bridge')
+        if any(getattr(args, key, None) for key in ('ssh', 'credential_file', 'compose_project')):
+            raise ValueError('connection profiles cannot be combined with server configuration flags')
+        load_connection(Path(connection))
+        return {'mcpServers': {'contitext': {'command': integration_python(),
+            'args': ['-I', '-m', 'contitext.cli', 'connect', '--connection', str(connection)]}}}
+    if getattr(args, 'bridge', False):
+        raise ValueError('--bridge requires --connection')
     credential_file = getattr(args, "credential_file", None)
     if credential_file and not Path(credential_file).is_absolute():
         raise ValueError("--credential-file must be an absolute path on the server")

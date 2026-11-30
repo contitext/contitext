@@ -11,6 +11,11 @@ from mcp.types import JSONRPCMessage
 
 @asynccontextmanager
 async def hook_connection(connection):
+    if 'url' in connection:
+        from contitext.session_client import connect
+        async with connect(connection) as client:
+            yield client
+        return
     # Inherit the worker's process group. Its supervisor can terminate the entire
     # local command tree at the deadline, even when a server ignores stdin/TERM.
     process = await asyncio.create_subprocess_exec(

@@ -114,6 +114,8 @@ def main(argv: list[str] | None = None) -> None:
     commands.add_parser("doctor", help="Check configuration, database, MCP identity, and access without writing.")
     client = commands.add_parser("client-config", help="Print generic MCP client JSON without embedding secrets.")
     transport = client.add_mutually_exclusive_group(required=True)
+    transport.add_argument("--connection", type=Path, help="Existing stdio or HTTP connection profile.")
+    client.add_argument("--bridge", action="store_true", help="Generate a resilient local stdio connector entry.")
     transport.add_argument("--compose", help="Absolute Compose directory on the server.")
     transport.add_argument("--config-file", help="Absolute dotenv path on the server.")
     client.add_argument("--executable", default="contitext", help="Installed executable path on the server.")
@@ -125,6 +127,8 @@ def main(argv: list[str] | None = None) -> None:
     api.add_argument("--host", default="127.0.0.1")
     api.add_argument("--port", type=int, default=8000)
     commands.add_parser("mcp", help="Run the stdio MCP server.")
+    connector = commands.add_parser("connect", help="Keep a local MCP session alive across remote disconnections.")
+    connector.add_argument("--connection", type=Path, required=True)
     remote = commands.add_parser("mcp-http", help="Run explicitly configured authenticated remote MCP.")
     remote.add_argument("--host", default="127.0.0.1")
     remote.add_argument("--port", type=int, default=8000)
@@ -157,6 +161,15 @@ def main(argv: list[str] | None = None) -> None:
             print(json.dumps(export(args), indent=2))
         except (ResolutionError, OSError, ValueError):
             parser.error('plugin export failed; check explicit paths, private state and a new output directory')
+        return
+    if args.command == "connect":
+        import asyncio
+        from contitext.connector import run
+        from contitext.resolution import ResolutionError
+        try:
+            asyncio.run(run(args.connection))
+        except (ResolutionError, OSError):
+            parser.error("cannot load the explicit connection profile")
         return
     if args.command == "hooks":
         from contitext.hook_config import install

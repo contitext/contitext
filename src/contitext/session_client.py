@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 
 from contitext.resolution import ResolutionError, load_connection, load_mappings, select_mapping
@@ -27,17 +27,71 @@ async def call(client, name: str, args: dict) -> dict:
     return result.structuredContent
 
 
+class ConnectionAuthenticationError(ResolutionError):
+    pass
+
+
+def http_token(connection):
+    from contitext.resolution import read_local_json
+    try:
+        data = read_local_json(Path(connection['credential_file']), private=True)
+        token = data.get('token')
+        if set(data) != {'token'} or not isinstance(token, str) or not token or len(token) > 4096 or any(c.isspace() for c in token):
+            raise ValueError
+        return token
+    except (ResolutionError, ValueError, OSError):
+        raise ConnectionAuthenticationError('a private credential file containing a valid token is required') from None
+
+
+@contextmanager
+def bounded_stderr(tail):
+    import os
+    import threading
+    reader, writer = os.pipe()
+    def drain():
+        with os.fdopen(reader, 'rb', buffering=0) as stream:
+            while chunk := stream.read(4096):
+                tail[0] = (tail[0] + chunk)[-8192:]
+    thread = threading.Thread(target=drain, daemon=True)
+    thread.start()
+    sink = os.fdopen(writer, 'wb', buffering=0)
+    try:
+        yield sink
+    finally:
+        sink.close()
+        thread.join(1)
+
+
 @asynccontextmanager
-async def connect(connection: dict):
+async def connect(connection: dict, *, startup_timeout: float = 5):
     from mcp import ClientSession
     from mcp.client.stdio import StdioServerParameters, stdio_client
-    # Remote stderr can include connection details. Never relay it into a hook or JSON report.
-    import os
-    with open(os.devnull, 'w') as errors:
-        async with stdio_client(StdioServerParameters(**connection), errlog=errors) as (read, write):
-            async with ClientSession(read, write) as client:
-                await client.initialize()
-                yield client
+    if 'url' in connection:
+        import httpx
+        from mcp.client.streamable_http import streamable_http_client
+        async with httpx.AsyncClient(headers={'Authorization':'Bearer '+http_token(connection)},
+                timeout=httpx.Timeout(15,connect=5),trust_env=False,follow_redirects=False) as http:
+            async with streamable_http_client(connection['url'],http_client=http) as (read,write,_):
+                async with ClientSession(read,write) as client:
+                    async with asyncio.timeout(startup_timeout):
+                        await client.initialize()
+                    yield client
+    else:
+        # Drain stderr continuously, retaining only a bounded private in-memory
+        # tail for fixed error classification. No raw diagnostic reaches stdout.
+        tail = [b'']
+        try:
+            with bounded_stderr(tail) as errors:
+                async with stdio_client(StdioServerParameters(**connection), errlog=errors) as (read, write):
+                    async with ClientSession(read, write) as client:
+                        async with asyncio.timeout(startup_timeout):
+                            await client.initialize()
+                        yield client
+        except Exception:
+            message = tail[0].decode('utf-8', errors='replace').lower()
+            if any(marker in message for marker in ('permission denied', 'host key verification failed', 'command not found', 'no such file or directory')):
+                raise ConnectionAuthenticationError('check SSH credentials, host trust and remote executable configuration') from None
+            raise
 
 
 async def resolve_with_client(client, mappings: dict, cwd: Path, scope_id: str, session_id: str, *, bind: bool) -> dict:

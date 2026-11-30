@@ -1,0 +1,229 @@
+"""A stable local MCP endpoint with independently supervised remote transport.
+
+No request is queued or replayed. Only connection establishment is retried.
+"""
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass
+import json
+import logging
+from pathlib import Path
+import random
+import sys
+from uuid import UUID
+
+import httpx
+import jsonschema
+from mcp import types
+from mcp.server.lowlevel import Server
+from mcp.server.stdio import stdio_server
+
+from contitext import __version__
+from contitext.resolution import ResolutionError, load_connection
+from contitext.session_client import ConnectionAuthenticationError, connect
+
+WRITES = frozenset({'project_create','project_bind','context_record','context_handoff'})
+
+
+@dataclass(frozen=True)
+class RecoveryPolicy:
+    connect_timeout: float = 5
+    request_timeout: float = 15
+    heartbeat_interval: float = 5
+    retry_delays: tuple[float, ...] = (1,2,4,8,15)
+
+
+class IncompatibleServer(Exception):
+    pass
+
+
+class AccountChanged(Exception):
+    pass
+
+
+def failures(error):
+    if isinstance(error, BaseExceptionGroup):
+        for child in error.exceptions:
+            yield from failures(child)
+    else:
+        yield error
+
+
+def classify(error):
+    for item in failures(error):
+        if isinstance(item,AccountChanged):
+            return 'account_changed',False
+        if isinstance(item,IncompatibleServer):
+            return 'incompatible_server',False
+        if isinstance(item,ConnectionAuthenticationError):
+            return 'authentication_required',False
+        if isinstance(item,(ResolutionError,FileNotFoundError)):
+            return 'configuration_required',False
+        if isinstance(item,httpx.HTTPStatusError):
+            if item.response.status_code in (401,403):
+                return 'authentication_required',False
+            if item.response.status_code in (400,404,405):
+                return 'incompatible_server',False
+    return 'connection_unavailable',True
+
+
+def error_result(code, *, outcome='not_sent', retryable=True, arguments=None, cause=None):
+    messages = {
+        'connection_unavailable':'Contitext is temporarily offline; retry after connectivity returns.',
+        'authentication_required':'Contitext needs valid credentials or SSH configuration.',
+        'configuration_required':'Check the explicitly configured Contitext connection.',
+        'account_changed':'The remote account changed; review the connection before starting a new connector.',
+        'incompatible_server':'The remote server does not support this connector or request.',
+        'result_unknown':'The request was sent but its outcome is unknown; reconcile before repeating a write.',
+    }
+    payload={'code':code,'message':messages[code],'outcome':outcome,'retryable':retryable}
+    if cause is not None:
+        payload['cause']=cause
+    if arguments and 'idempotency_key' in arguments:
+        payload['idempotency_key']=arguments['idempotency_key']
+        if outcome=='unknown':
+            payload['recovery']='Retry the identical request, including provenance and idempotency_key, after checking the current binding.'
+    return types.CallToolResult(isError=True,content=[types.TextContent(type='text',text=json.dumps(payload))])
+
+
+class Connector:
+    def __init__(self,connection,*,policy=RecoveryPolicy(),connection_factory=connect,diagnostic=None):
+        self.connection,self.policy,self.connection_factory=connection,policy,connection_factory
+        self.diagnostic=diagnostic or (lambda state:None)
+        self.client=None
+        self.remote_tools={}
+        self.principal_id=None
+        self.generation=0
+        self.code='connection_unavailable'
+        self.retryable=True
+        self.wake=asyncio.Event()
+        self.disconnected=asyncio.Event()
+        self.task=None
+        self.disconnect_reason=('connection_unavailable',True)
+
+    async def __aenter__(self):
+        self.task=asyncio.create_task(self.supervise())
+        return self
+
+    async def __aexit__(self,*exc):
+        self.task.cancel()
+        try:
+            await self.task
+        except asyncio.CancelledError:
+            pass
+
+    def state(self,code,retryable,delay=None):
+        self.code,self.retryable=code,retryable
+        self.diagnostic({'state':code,'retry_in_seconds':delay})
+
+    def invalidate(self,generation,code='connection_unavailable',retryable=True):
+        if self.generation==generation:
+            self.client=None
+            self.disconnect_reason=(code,retryable)
+            self.state(code,retryable)
+            self.disconnected.set()
+
+    async def supervise(self):
+        failures_count=0
+        while True:
+            self.wake.clear()
+            try:
+                deadline=asyncio.get_running_loop().time()+self.policy.connect_timeout
+                async with self.connection_factory(self.connection,startup_timeout=self.policy.connect_timeout) as client:
+                    async with asyncio.timeout_at(deadline):
+                        catalog=await client.list_tools()
+                    try:
+                        principal_id=str(UUID(catalog.meta['io.contitext/principal_id']))
+                    except (KeyError,TypeError,ValueError,AttributeError):
+                        raise IncompatibleServer from None
+                    if self.principal_id is not None and self.principal_id!=principal_id:
+                        raise AccountChanged
+                    self.principal_id=principal_id
+                    self.remote_tools={t.name:t for t in catalog.tools}
+                    self.generation+=1
+                    self.disconnected.clear()
+                    self.client=client
+                    failures_count=0
+                    self.state('connected',True)
+                    while not self.disconnected.is_set():
+                        try:
+                            await asyncio.wait_for(self.disconnected.wait(),self.policy.heartbeat_interval)
+                        except TimeoutError:
+                            async with asyncio.timeout(self.policy.connect_timeout):
+                                await client.send_ping()
+                    self.client=None
+            except asyncio.CancelledError:
+                self.client=None
+                raise
+            except Exception as error:
+                self.client=None
+                code,retryable=classify(error)
+                self.state(code,retryable)
+            else:
+                self.state(*self.disconnect_reason)
+            if not self.retryable:
+                # Account changes require an explicitly restarted connector. A
+                # tool call may recheck corrected credentials/configuration.
+                if self.code=='account_changed':
+                    await asyncio.Future()
+                await self.wake.wait()
+                continue
+            base=self.policy.retry_delays[min(failures_count,len(self.policy.retry_delays)-1)]
+            delay=min(self.policy.retry_delays[-1],base*random.uniform(.8,1.2))
+            failures_count+=1
+            self.state(self.code,True,delay)
+            await asyncio.sleep(delay)
+
+    async def call(self,name,arguments):
+        client,generation=self.client,self.generation
+        if client is None:
+            if not self.retryable and self.code!='account_changed':
+                self.wake.set()
+            return error_result(self.code,retryable=self.retryable,arguments=arguments)
+        tool=self.remote_tools.get(name)
+        if tool is None:
+            return error_result('incompatible_server',retryable=False)
+        try:
+            jsonschema.validate(arguments,tool.inputSchema)
+        except (jsonschema.ValidationError,jsonschema.SchemaError):
+            return error_result('incompatible_server',retryable=False)
+        try:
+            async with asyncio.timeout(self.policy.request_timeout):
+                result=await client.call_tool(name,arguments)
+            if self.generation!=generation:
+                raise ConnectionError
+            return result
+        except asyncio.CancelledError:
+            # The MCP session sends cancellation. Never replay after cancellation.
+            raise
+        except Exception as error:
+            code,retryable=classify(error)
+            self.invalidate(generation,code,retryable)
+            return error_result('result_unknown' if name in WRITES else code,
+                outcome='unknown' if name in WRITES else 'failed',retryable=retryable,arguments=arguments,cause=code)
+
+
+async def run(path: Path):
+    if not path.is_absolute():
+        raise ResolutionError('connection path must be absolute')
+    connection=load_connection(path)
+    # SDK transport diagnostics can include endpoint details; emit only our
+    # bounded state transitions. stdout belongs exclusively to MCP framing.
+    logging.getLogger('mcp').setLevel(logging.CRITICAL)
+    logging.getLogger('httpx').setLevel(logging.CRITICAL)
+    from contitext.mcp_server import create_mcp_server
+    definitions=create_mcp_server(None,lambda:None)
+    catalog=await definitions.list_tools()
+    def diagnostic(state):
+        print(json.dumps(state),file=sys.stderr,flush=True)
+    async with Connector(connection,diagnostic=diagnostic) as connector:
+        server=Server('contitext-connector',version=__version__)
+        @server.list_tools()
+        async def list_tools():
+            return catalog
+        @server.call_tool()
+        async def call_tool(name,arguments):
+            return await connector.call(name,arguments)
+        async with stdio_server() as (read,write):
+            await server.run(read,write,server.create_initialization_options())
