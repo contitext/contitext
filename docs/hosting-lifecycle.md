@@ -32,7 +32,7 @@ and application errors never imply a successful save.
 
 Tool limits return MCP tool errors containing a stable `code`. REST/export limits
 use 429 with `Retry-After` when retryable, or 413 for size/storage limits. Remote
-interactive responses are capped at 1 MiB. A project containing an event larger
+tool results (text and structured content combined) are capped at 1 MiB. A project containing an event larger
 than 256 KiB is directed to portable export rather than loading that event into an
 interactive response. Bounded context requests remain the normal interactive path.
 
