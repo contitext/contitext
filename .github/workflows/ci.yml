@@ -195,6 +195,8 @@ jobs:
           tap="$(brew --repository)/Library/Taps/jessysw/homebrew-tap"
           mkdir -p "$(dirname "$tap")"
           ln -s "$GITHUB_WORKSPACE/tap" "$tap"
+      - name: Prepare the isolated schema migration rehearsal
+        run: python source/scripts/prepare_homebrew_acceptance.py tap/scripts/acceptance.sh
       - name: Upgrade from the public baseline and verify the candidate
         run: |
           export BASE_FORMULA="$GITHUB_WORKSPACE/baseline/contitext.rb"
