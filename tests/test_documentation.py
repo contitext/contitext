@@ -1,5 +1,5 @@
 """Keep current release instructions and the advertised MCP surface consistent."""
-import ast
+import asyncio
 import json
 from pathlib import Path
 import re
@@ -20,13 +20,10 @@ def test_current_release_references_and_readme_tools_match():
             continue  # Roadmap headings intentionally describe historical releases.
         versions = re.findall(r'(?:contitext==|--branch v|Contitext |the v)(\d+\.\d+\.\d+(?:rc\d+)?)', path.read_text())
         assert all(v == __version__ for v in versions), path
-    tree = ast.parse((ROOT / 'src/contitext/mcp_server.py').read_text())
-    tools = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.FunctionDef):
-            for decorator in node.decorator_list:
-                if isinstance(decorator, ast.Call) and isinstance(decorator.func, ast.Attribute) and decorator.func.attr == 'tool':
-                    tools.update(k.value.value for k in decorator.keywords if k.arg == 'name')
+    from contitext.mcp_server import create_mcp_server
+    # Verify the exported SDK catalog rather than one decorator implementation.
+    catalog = asyncio.run(create_mcp_server(None, lambda: None).list_tools())
+    tools = {tool.name for tool in catalog}
     advertised = set(re.findall(r'^\| `((?:project|context)_[a-z_]+)` \|', (ROOT / 'README.md').read_text(), re.M))
     assert advertised == tools and len(tools) == 8
 
