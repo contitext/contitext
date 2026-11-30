@@ -25,7 +25,9 @@ Starting remote MCP is explicit. Installation does not start a listener. Existin
 | `CONTITEXT_ALLOWED_ORIGINS` | Optional comma-separated exact Origins; defaults to resource origin |
 
 Only loopback URLs may use HTTP. URLs cannot contain credentials, query strings or
-fragments. The issuer must provide an authorization experience compatible with the
+fragments. Issuer and resource identifiers are preserved exactly, including a
+trailing slash; configure the same issuer string in provisioning and the verifier.
+The resource endpoint is exactly `/mcp`. The issuer must provide an authorization experience compatible with the
 selected client, resource indicators and PKCE. Core provides protected-resource
 metadata at `/.well-known/oauth-protected-resource/mcp` and a metadata-bearing 401
 challenge; it does not implement an authorization server.
