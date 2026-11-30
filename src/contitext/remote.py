@@ -193,6 +193,16 @@ def create_remote_app(factory, settings: RemoteSettings, *, introspection_client
         ok = await anyio.to_thread.run_sync(service.ready)
         return JSONResponse({'ok':ok},status_code=200 if ok else 503)
     app = server.streamable_http_app()
+    # The SDK's AnyHttpUrl normalizes a host-only issuer by adding '/'. Issuer
+    # identifiers must remain exact in discovery, introspection and Core mapping.
+    from mcp.server.auth.routes import cors_middleware
+    from starlette.routing import Route
+    async def resource_metadata(request: Request):
+        return JSONResponse({'resource': settings.resource_url,
+            'authorization_servers': [settings.issuer_url],
+            'scopes_supported': ['contitext'], 'bearer_methods_supported': ['header']})
+    app.router.routes.insert(0, Route('/.well-known/oauth-protected-resource/mcp',
+        endpoint=cors_middleware(resource_metadata, ['GET', 'OPTIONS']), methods=['GET', 'OPTIONS']))
     original_lifespan = app.router.lifespan_context
     @asynccontextmanager
     async def lifespan(application):

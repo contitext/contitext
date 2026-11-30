@@ -21,12 +21,12 @@ from test_hosting_identity import provision
 
 
 @contextmanager
-def running_server(factory):
+def running_server(factory,issuer="https://issuer.example"):
     sock = socket.socket()
     sock.bind(('127.0.0.1',0))
     port = sock.getsockname()[1]
     url = f'http://127.0.0.1:{port}/mcp'
-    settings = RemoteSettings(resource_url=url,issuer_url='https://issuer.example')
+    settings = RemoteSettings(resource_url=url,issuer_url=issuer)
     app = create_remote_app(factory,settings)
     server = uvicorn.Server(uvicorn.Config(app,log_level='critical',lifespan='on'))
     thread = threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True)
@@ -112,7 +112,7 @@ def test_auth_metadata_host_origin_body_and_resource_checks(remote):
         assert response.status_code==401 and 'resource_metadata=' in response.headers['www-authenticate']
         discovery=http.get(url.replace('/mcp','/.well-known/oauth-protected-resource/mcp'))
         assert discovery.status_code==200 and discovery.json()['resource']==url
-        assert discovery.json()['authorization_servers']==['https://issuer.example/']
+        assert discovery.json()['authorization_servers']==['https://issuer.example']
         _,token,_=key(operator,'one','https://other.example/mcp')
         assert http.post(url,json={},headers={'Authorization':'Bearer '+token}).status_code==401
         assert http.post(url,json={},headers={'Host':'attacker.example'}).status_code==421
@@ -121,14 +121,15 @@ def test_auth_metadata_host_origin_body_and_resource_checks(remote):
         assert http.post(url,content=b'x'*262145,headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'}).status_code==413
 
 
-def test_introspection_claims_grant_binding_expiry_and_outage(remote):
+@pytest.mark.parametrize("issuer",["https://issuer.example","https://issuer.example/"])
+def test_introspection_claims_grant_binding_expiry_and_outage(remote,issuer):
     factory,operator,url=remote
-    owner=provision(operator)
+    owner=provision(operator,issuer=issuer)
     grant=operator.grant(GrantRequest(actor='test-operator',operation_id='grant',identity_id=owner.identity_id,
         workspace_ids={owner.workspace_id},operations={'project_list'},expires_at=datetime.now(timezone.utc)+timedelta(hours=1)))
-    claims={'active':True,'iss':'https://issuer.example','sub':'one','aud':url,'exp':int(time.time())+60,
+    claims={'active':True,'iss':issuer,'sub':'one','aud':url,'exp':int(time.time())+60,
         'scope':'contitext','contitext_grant_id':grant['grant_id']}
-    settings=RemoteSettings(resource_url=url,issuer_url='https://issuer.example',
+    settings=RemoteSettings(resource_url=url,issuer_url=issuer,
         introspection_url='https://issuer.example/introspect',introspection_client_id='resource',introspection_client_secret='test-only')
     async def run():
         async def handler(request):
@@ -137,7 +138,7 @@ def test_introspection_claims_grant_binding_expiry_and_outage(remote):
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
             verifier=RemoteVerifier(factory,settings,client)
             assert (await verifier.verify_token('opaque')).identity.principal_id==owner.principal_id
-            for field,value in [('active','true'),('iss','https://other.example'),('sub','other'),('aud','https://other.example/mcp'),('exp',0),('contitext_grant_id','invalid')]:
+            for field,value in [('active','true'),('iss',issuer[:-1] if issuer.endswith('/') else issuer+'/'),('iss','https://other.example'),('sub','other'),('aud','https://other.example/mcp'),('exp',0),('contitext_grant_id','invalid')]:
                 old=claims[field];claims[field]=value
                 assert await verifier.verify_token('opaque') is None
                 claims[field]=old
@@ -152,3 +153,16 @@ def test_remote_configuration_rejects_unsafe_urls():
     for url in ('http://public.example/mcp','https://user:secret@example.com/mcp','https://example.com/mcp?token=x','https://example.com/mcp\r\n'):
         with pytest.raises(ValueError):
             RemoteSettings(resource_url=url,issuer_url='https://issuer.example')
+
+
+@pytest.mark.parametrize('issuer',['https://issuer.example','https://issuer.example/'])
+def test_metadata_preserves_exact_issuer_identifier(issuer):
+    with running_server(None,issuer=issuer) as url:
+        with httpx.Client(trust_env=False) as client:
+            metadata=client.get(url.replace('/mcp','/.well-known/oauth-protected-resource/mcp'))
+            assert metadata.status_code==200
+            assert metadata.json()['authorization_servers']==[issuer]
+    settings=RemoteSettings(resource_url='https://context.example/mcp',issuer_url=issuer,
+        introspection_url='https://issuer.example/introspect/',introspection_client_id='test',introspection_client_secret='test')
+    assert settings.issuer_url==issuer
+    assert settings.introspection_url.endswith('/introspect/')
