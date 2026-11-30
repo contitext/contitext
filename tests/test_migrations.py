@@ -26,6 +26,9 @@ EXPECTED_TABLES = {
     "credential_audit",
     "workspaces",
     "workspace_members",
+    "external_identities",
+    "external_grants",
+    "operator_operations",
 }
 
 
@@ -189,5 +192,5 @@ def test_080_upgrade_preserves_data_and_refuses_lossy_downgrade(test_database_ur
     with pytest.raises(RuntimeError, match="context metadata exists"):
         command.downgrade(config, "0003_workspaces")
     with engine.connect() as c:
-        assert c.scalar(text("SELECT version_num FROM alembic_version")) == "0004_context_metadata"
+        assert c.scalar(text("SELECT version_num FROM alembic_version")) == __import__("contitext.migrations", fromlist=["HEAD_REVISION"]).HEAD_REVISION
     engine.dispose()

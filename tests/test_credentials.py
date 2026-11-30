@@ -335,10 +335,15 @@ def test_existing_schema_data_survives_migration_and_populated_downgrade_is_bloc
             after = {table: connection.execute(text(f"SELECT row_to_json(t)::text FROM {table} t")).scalars().all() for table in tables}
         assert before == after
         factory = create_session_factory(engine)
-        with factory.begin() as session:
-            _, token = issue(session, principal_id, "Imported installation")
+        # Seed the historical schema without using the current ORM definition.
+        token = "ctx_" + "legacy-test-credential" * 3
+        from contitext.credentials import digest
+        with engine.begin() as connection:
+            connection.execute(text("INSERT INTO credentials (id,principal_id,name,token_hash) VALUES (:id,:principal,'Imported installation',:digest)"),
+                {"id":uuid4(),"principal":principal_id,"digest":digest(token)})
         with pytest.raises(RuntimeError, match="credential history exists"):
             command.downgrade(config, "0001_foundation")
+        command.upgrade(config, "head")
         assert DatabaseTokenStore(factory).resolve(token).principal_id == principal_id
     finally:
         engine.dispose()

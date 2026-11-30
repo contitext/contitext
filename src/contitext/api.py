@@ -13,7 +13,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
 from contitext import __version__
-from contitext.auth import AuthenticationError, PrincipalIdentity, ProjectNotFoundError, TokenStore
+from contitext.auth import AuthenticationError, GrantDeniedError, PrincipalIdentity, ProjectNotFoundError, TokenStore
 from contitext.credentials import DatabaseTokenStore
 from contitext.config import Settings
 from contitext.db import create_database_engine, create_session_factory
@@ -136,6 +136,10 @@ def create_app(
             return token_store.resolve(credentials.credentials)
         except AuthenticationError as exc:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+
+    @app.exception_handler(GrantDeniedError)
+    async def grant_denied(_: Request, __: GrantDeniedError):
+        return _json_error(403, "credential does not permit this operation")
 
     @app.exception_handler(ProjectNotFoundError)
     async def project_not_found(_: Request, __: ProjectNotFoundError):

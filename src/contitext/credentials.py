@@ -12,8 +12,8 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 
-from contitext.auth import AuthenticationError, PrincipalIdentity, TokenStore
-from contitext.models import Credential, CredentialAudit, Principal
+from contitext.auth import AuthenticationError, GRANT_OPERATIONS, PrincipalIdentity, TokenStore
+from contitext.models import Credential, CredentialAudit, Principal, WorkspaceMember
 
 
 def digest(token: str) -> str:
@@ -31,19 +31,36 @@ class DatabaseTokenStore:
             raise AuthenticationError("invalid bearer credential")
         try:
             with self.session_factory() as session:
-                principal = session.execute(
-                    select(Principal).join(Credential, Credential.principal_id == Principal.id)
+                row = session.execute(
+                    select(Principal, Credential).join(Credential, Credential.principal_id == Principal.id)
                     .where(Credential.token_hash == digest(token), Credential.revoked_at.is_(None),
                            (Credential.expires_at.is_(None) | (Credential.expires_at > func.clock_timestamp())))
-                ).scalar_one_or_none()
-                if principal is None:
+                ).one_or_none()
+                if row is None:
                     raise AuthenticationError("invalid bearer credential")
-                return PrincipalIdentity(principal.id, principal.name)
+                principal, credential = row
+                return PrincipalIdentity(principal.id, principal.name,
+                    frozenset(UUID(v) for v in credential.workspace_ids) if credential.workspace_ids is not None else None,
+                    frozenset(credential.operations) if credential.operations is not None else None)
         except SQLAlchemyError:
             raise AuthenticationError("credential authentication unavailable; check database and migrations") from None
 
     def __repr__(self):
         return "DatabaseTokenStore(plaintext=redacted, cache=disabled)"
+
+
+def validate_grant(session, principal_id, workspace_ids, operations, expires_at):
+    if (not workspace_ids or len(workspace_ids) > 100 or not operations
+            or not set(operations) <= GRANT_OPERATIONS or expires_at is None
+            or expires_at.tzinfo is None or expires_at <= datetime.now(timezone.utc)):
+        raise ValueError("a grant needs workspaces, supported operations and a future aware expiry")
+    expected = {UUID(str(v)) for v in workspace_ids}
+    found = set(session.scalars(select(WorkspaceMember.workspace_id).where(
+        WorkspaceMember.principal_id == principal_id,
+        WorkspaceMember.workspace_id.in_(expected),
+    ).with_for_update(read=True)))
+    if found != expected:
+        raise ValueError("principal must belong to every granted workspace")
 
 
 def metadata(item: Credential) -> dict:
@@ -60,16 +77,22 @@ def audit(session, item: Credential, action: str, related_id: UUID | None = None
                                 action=action, related_credential_id=related_id))
 
 
-def issue(session, principal_id: UUID, name: str, *, expires_at=None) -> tuple[Credential, str]:
+def issue(session, principal_id: UUID, name: str, *, expires_at=None, workspace_ids=None, operations=None, token=None, resource=None) -> tuple[Credential, str]:
     if not name.strip():
         raise ValueError("credential name must not be empty")
     if session.get(Principal, principal_id) is None:
         raise ValueError("principal does not exist")
     if expires_at is not None and expires_at <= datetime.now(timezone.utc):
         raise ValueError("credential expiry must be in the future")
-    token = "ctx_" + secrets.token_urlsafe(32)
+    if workspace_ids is not None or operations is not None:
+        validate_grant(session, principal_id, workspace_ids, operations, expires_at)
+    token = token or "ctx_" + secrets.token_urlsafe(32)
+    if len(token) < 32 or len(token) > 4096 or any(c.isspace() for c in token):
+        raise ValueError("credential must contain 32–4096 non-whitespace characters")
     item = Credential(id=uuid4(), principal_id=principal_id, name=name.strip(),
-                      token_hash=digest(token), expires_at=expires_at)
+                      token_hash=digest(token), expires_at=expires_at,
+                      workspace_ids=sorted(str(v) for v in workspace_ids) if workspace_ids is not None else None,
+                      operations=sorted(operations) if operations is not None else None, resource=resource)
     session.add(item)
     session.flush()
     audit(session, item, "issued")
@@ -98,7 +121,8 @@ def rotate(session, credential_id: UUID, *, expires_at=None) -> tuple[Credential
     if previous.revoked_at is not None or (previous.expires_at is not None and previous.expires_at <= now):
         raise ValueError("cannot rotate an inactive credential; issue a new credential")
     replacement, token = issue(session, previous.principal_id, previous.name,
-                               expires_at=expires_at or previous.expires_at)
+                               expires_at=expires_at or previous.expires_at,
+                               workspace_ids=previous.workspace_ids, operations=previous.operations, resource=previous.resource)
     previous.revoked_at = now
     audit(session, previous, "rotated", replacement.id)
     return replacement, token

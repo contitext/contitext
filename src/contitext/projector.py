@@ -66,10 +66,11 @@ class Projector:
             raise ProjectionSafetyError("secure relative replace is unavailable")
 
     def project(self, principal: PrincipalIdentity, project_id: str) -> ProjectionResult:
+        principal.require_operation("export")
         changed: list[str] = []
         projected_ids = []
         with self._session_factory.begin() as session:
-            project = self.resolver.resolve(session, principal.principal_id, project_id, "owner")
+            project = self.resolver.resolve(session, principal, project_id, "owner")
             project_id = project.id
             acquire_project_transaction_lock(session, project_id)
             with self._open_project_dir(project.reference) as project_fd:

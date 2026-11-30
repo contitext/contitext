@@ -1,6 +1,7 @@
 # Hosting integration contract
 
-Status: proposed contract `draft-0.9-1`, awaiting maintainer approval.
+Status: Unreleased integration contract `draft-0.9-2`; merge and publication
+await maintainer integration acceptance.
 The 0.9 capabilities described here are not shipped in 0.8.4. This document
 defines semantic responsibilities; exact new API symbols and wire formats must
 be finalized and tested in the owning Core changes before consumers implement
@@ -14,7 +15,9 @@ provides an authorization service, account experience, admission policy,
 infrastructure, quotas, monitoring, backups and customer-data lifecycle handling.
 Core must also run independently for self-hosters.
 
-Consumers install a published package or OCI image and pin the version/digest.
+Production consumers install a published package or OCI image and pin the
+version/digest. Isolated integration tests may pin an exact candidate commit or
+wheel digest before release; this does not make it a production artifact.
 They must not copy Core internals, mutate Core tables directly, or implement a
 second project ACL engine. Core migrations and table ownership remain in Core.
 Consumer business/account records belong outside the Core schema.
@@ -31,6 +34,10 @@ Consumer business/account records belong outside the Core schema.
 | Limits and audit | C4: generic enforcement, usage and lifecycle signals | Select policy values and supply durable enforcement configuration |
 | Suspension/purge | C4: explicit actor checks, fencing and referential cleanup | Confirm the destructive intent and handle external caches, backups and retention disclosures |
 | Distribution | C5/R1: tested versioned package/image, migrations and compatibility information | Pin artifacts, isolate environments, back up, promote and restore safely |
+
+The C1 operator symbols and transaction behavior are documented in the
+[operator interface v1](operator-interface.md); the [design record](hosting-design.md)
+defines the protocol and identity baseline.
 
 ## Identity and authorization invariants
 

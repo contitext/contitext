@@ -22,10 +22,26 @@ class ProjectNotFoundError(RuntimeError):
     """Used for both unknown and unauthorized projects."""
 
 
+class GrantDeniedError(RuntimeError):
+    """An authenticated grant does not permit this operation."""
+
+
+GRANT_OPERATIONS = frozenset({
+    "project_list", "project_create", "project_bind", "project_current",
+    "context_get", "context_search", "context_record", "context_handoff", "export",
+})
+
+
 @dataclass(frozen=True)
 class PrincipalIdentity:
     principal_id: UUID
     name: str
+    workspace_ids: frozenset[UUID] | None = None
+    operations: frozenset[str] | None = None
+
+    def require_operation(self, operation: str) -> None:
+        if self.operations is not None and operation not in self.operations:
+            raise GrantDeniedError("credential does not permit this operation")
 
 
 @dataclass(frozen=True)
