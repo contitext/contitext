@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a static public homepage introducing Core, project handoffs and the
+  getting-started guides, with no build or backend dependency.
 - Add an alpha npm launcher for the published Python 0.8.4 CLI/MCP server,
   with pinned uvx execution, argument/stdio/signal forwarding and package tests.
 
