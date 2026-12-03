@@ -26,11 +26,31 @@ def serve() -> None:
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
-        prog="contitext", description="Project continuity for AI agents.",
+        prog="contitext",
+        description=(
+            "Project continuity for AI agents.\n"
+            "Use 'contitext COMMAND --help' to discover its subcommands and options."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Common commands (configured service):\n"
+            "  contitext project list\n"
+            "  contitext project show WORKSPACE/PROJECT\n"
+            '  contitext project create WORKSPACE/PROJECT --name "My Project"\n'
+            "  contitext doctor\n"
+            "\n"
+            "Explore a command group, then a specific action:\n"
+            "  contitext project --help\n"
+            "  contitext project list --help\n"
+            "  contitext COMMAND SUBCOMMAND --help\n"
+            "\n"
+            "To supply service configuration explicitly:\n"
+            "  contitext --env-file /absolute/private.env project list"
+        ),
     )
     parser.add_argument("--version", action="version", version=version("contitext"))
     parser.add_argument("--env-file", type=Path, action="append", default=[], help="Explicit dotenv file; repeat for ordered overrides. Never loaded implicitly.")
-    commands = parser.add_subparsers(dest="command", required=True)
+    commands = parser.add_subparsers(dest="command", required=True, title="commands", metavar="COMMAND")
     from contitext.onboarding import add_arguments
     add_arguments(commands.add_parser("init", help="Create private configuration and an initial project seed."))
     from contitext.admin import add_management_commands
