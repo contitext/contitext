@@ -18,7 +18,7 @@ FORMAT = "contitext-upgrade-snapshot-v1"
 TABLES = ("projects", "principals", "project_acl", "scope_bindings", "context_events",
           "projection_offsets", "credentials", "credential_audit")
 CHECKS = (*TABLES, "effective_project_access", "project_creation_access")
-SUPPORTED = {"0001_foundation", "0002_credentials", "0003_workspaces", "0004_context_metadata", "0005_hosting_identity", "0006_hosting_policy", "0007_identity_erasure", "0008_instance_identity", HEAD_REVISION}
+SUPPORTED = {"0001_foundation", "0002_credentials", "0003_workspaces", "0004_context_metadata", "0005_hosting_identity", "0006_hosting_policy", "0007_identity_erasure", "0008_instance_identity", "0009_collaboration_actors", HEAD_REVISION}
 
 
 def _fingerprint(rows):
@@ -43,7 +43,7 @@ def inspect_upgrade(database_url: str) -> dict:
                 report["errors"].append("unsupported or uninitialized schema; use a fresh database for initialization or the matching release's upgrade procedure")
                 return report
             report["instance_id"] = str(session.scalar(text("SELECT instance_id FROM core_instance WHERE singleton=1"))) if "core_instance" in tables else None
-            namespaced = revision in {"0003_workspaces", "0004_context_metadata", "0005_hosting_identity", "0006_hosting_policy", "0007_identity_erasure", "0008_instance_identity", HEAD_REVISION}
+            namespaced = revision in {"0003_workspaces", "0004_context_metadata", "0005_hosting_identity", "0006_hosting_policy", "0007_identity_erasure", "0008_instance_identity", "0009_collaboration_actors", HEAD_REVISION}
             workspaces = dict(session.execute(text("SELECT id::text, slug FROM workspaces")).all()) if namespaced else {}
             workspace_policies = dict(session.execute(text("SELECT id::text, authorization_policy FROM workspaces")).all()) if "actor_delegations" in tables else {}
             project_rows = list(session.scalars(text("SELECT row_to_json(p) FROM projects p")))
@@ -96,6 +96,8 @@ def inspect_upgrade(database_url: str) -> dict:
                         row.pop("workspace_id", None)
                     elif "project_id" in row:
                         row["project_id"] = references[str(row["project_id"])]
+                    if table == "context_events" and row.get("authentication") is None:
+                        row.pop("authentication", None)
                     if table == "context_events" and row.get("event_metadata") is None:
                         row.pop("event_metadata", None)
                     if table == "principals" and row.get("erased_at") is None:
@@ -129,6 +131,10 @@ def inspect_upgrade(database_url: str) -> dict:
                 EXISTS (SELECT 1 FROM credentials WHERE authorization_policy <> 'legacy-v1') OR
                 EXISTS (SELECT 1 FROM external_grants WHERE authorization_policy <> 'legacy-v1') OR
                 EXISTS (SELECT 1 FROM actor_delegations)""")))
+            audit_policy = dict(session.execute(text("SELECT security_retention_days,security_max_records FROM audit_policy WHERE singleton=1")).mappings().one()) if 'audit_policy' in tables else {'security_retention_days':30,'security_max_records':10000}
+            permission_audit = session.scalars(text("SELECT row_to_json(a) FROM operation_audit a WHERE visibility<>'security'")) if 'operation_audit' in tables else ()
+            report['audit'] = {'policy': audit_policy, 'permission_history': _fingerprint(permission_audit)}
+            report['notes'].append('security-request logs and maintenance timestamps are excluded from permanent-history comparison because their configured retention/capacity prunes them; backups still include these tables')
             report["compatibility_workspace"] = configured_workspace()
             if not namespaced or any(p["reference"].startswith("legacy/") for p in report["projects"]):
                 report["notes"].append("retain CONTITEXT_COMPATIBILITY_WORKSPACE=legacy in each upgraded process to preserve bare-ID clients; this never selects a conversation project")
@@ -153,6 +159,15 @@ def compare_snapshot(report: dict, path: Path) -> None:
                 'workspaces', 'workspace_members', 'external_identities', 'external_grants', 'actor_delegations'}
             for item in authority.values():
                 valid = valid and type(item['count']) is int and item['count'] >= 0 and bool(re.fullmatch(r'[0-9a-f]{64}', item['sha256']))
+        if 'audit' in baseline:
+            evidence = baseline['audit']
+            valid = valid and set(evidence) == {'policy','permission_history'}
+            policy = evidence['policy']
+            valid = valid and set(policy) == {'security_retention_days','security_max_records'}
+            valid = valid and type(policy['security_retention_days']) is int and 1 <= policy['security_retention_days'] <= 3650
+            valid = valid and type(policy['security_max_records']) is int and 1 <= policy['security_max_records'] <= 1000000
+            item = evidence['permission_history']
+            valid = valid and type(item['count']) is int and item['count'] >= 0 and bool(re.fullmatch(r'[0-9a-f]{64}', item['sha256']))
         if not valid:
             raise ValueError
     except (KeyError, TypeError, ValueError, AttributeError):
@@ -165,6 +180,12 @@ def compare_snapshot(report: dict, path: Path) -> None:
             differences.append('authorization')
     elif report.get('collaboration_activated'):
         differences.append('collaboration_policy_requires_new_baseline')
+    if 'audit' in baseline:
+        if baseline['audit'] != report.get('audit'):
+            differences.append('audit')
+    elif report.get('audit') != {'policy': {'security_retention_days':30,'security_max_records':10000},
+                                 'permission_history': _fingerprint(())}:
+        differences.append('audit_evidence_requires_new_baseline')
     report["comparison"] = {"matches": not differences, "different": differences}
     if differences:
         report["ok"] = False

@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 
+from contitext.audit import permission_success
 from contitext.auth import AuthenticationError, GRANT_OPERATIONS, PrincipalIdentity, TokenStore, active_principal
 from contitext.models import Credential, CredentialAudit, Principal, WorkspaceMember
 
@@ -111,6 +112,8 @@ def issue(session, principal_id: UUID, name: str, *, expires_at=None, workspace_
     session.add(item)
     session.flush()
     audit(session, item, "issued")
+    permission_success(session, 'credential_issue', subject_principal_id=item.principal_id,
+                       subject_credential_id=item.id, subject_credential_kind='database')
     return item, token
 
 
@@ -131,6 +134,8 @@ def revoke(session, credential_id: UUID) -> tuple[Credential, bool]:
     if changed:
         item.revoked_at = datetime.now(timezone.utc)
         audit(session, item, "revoked")
+    permission_success(session, 'credential_revoke', subject_principal_id=item.principal_id,
+                       subject_credential_id=item.id, subject_credential_kind='database')
     return item, changed
 
 
@@ -146,6 +151,8 @@ def rotate(session, credential_id: UUID, *, expires_at=None) -> tuple[Credential
                                delegation_id=previous.delegation_id, classification_revision=previous.classification_revision)
     previous.revoked_at = now
     audit(session, previous, "rotated", replacement.id)
+    permission_success(session, 'credential_rotate', subject_principal_id=previous.principal_id,
+                       subject_credential_id=replacement.id, subject_credential_kind='database', related_credential_id=previous.id)
     return replacement, token
 
 
@@ -163,6 +170,8 @@ def import_config(session, raw: str) -> dict:
         ).on_conflict_do_nothing(index_elements=[Credential.token_hash]).returning(Credential.id)).scalar_one_or_none()
         if inserted:
             audit(session, session.get(Credential, inserted), "imported")
+            permission_success(session, 'credential_import', subject_principal_id=identity.principal_id,
+                               subject_credential_id=inserted, subject_credential_kind='database')
             imported += 1
         else:
             item = session.scalar(select(Credential).where(Credential.token_hash == token_hash.hex()))

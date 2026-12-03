@@ -79,7 +79,7 @@ permissions. Human strict credentials must explicitly contain the requested
 operation. Human writers/owners may export; readers cannot. Authorized reads still
 permit copying already-returned data; export restrictions are not a DLP guarantee.
 
-`actor_manage`, `credential_manage` and `policy_manage` are opt-in strict human
+`actor_manage`, `credential_manage`, `policy_manage`, `audit_project` and `audit_workspace` are opt-in strict human
 credential rights reserved for the collaboration interfaces. Adding these names
 to an old wildcard/configuration credential does not create management authority.
 `accept_delegation` requires a currently authenticated human credential with
@@ -137,6 +137,6 @@ not a claim that every credential can exercise every listed grant.
 
 Identity erasure refuses active actor/sponsor dependencies. Once separately
 resolved, it scrubs retained delegated scope metadata while preserving minimal
-pseudonymous references and shared context history. Event authentication
-attribution and security-audit visibility/retention are covered by the following
-implementation stage; this candidate is not the complete release acceptance.
+pseudonymous references and shared context history. See [authenticated audit](authenticated-audit.md) for event authentication,
+permission views and finite security retention. Integration and native-client
+acceptance remain separate requirements before release.

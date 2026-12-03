@@ -316,6 +316,7 @@ class CollaborationOperatorV1(OperatorV1):
             if sponsor.principal_id != request.sponsor_principal_id:
                 raise AuthenticationError('acceptance must be from the new sponsor')
             require_human_operation(session, sponsor, request.workspace_ids, 'actor_manage')
+            session.info['contitext_audit_identity'] = sponsor
         def execute(session):
             actor = active_principal(session, request.principal_id)
             if actor.actor_kind not in {'agent', 'service_account'} or actor.id == sponsor.principal_id:

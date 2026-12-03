@@ -8,6 +8,7 @@ from uuid import UUID
 
 from sqlalchemy import select, text, tuple_
 
+from contitext.audit import audited_function, transaction
 from contitext.locking import acquire_project_transaction_lock
 from contitext.models import ContextEvent
 from contitext.namespaces import ProjectResolver
@@ -24,10 +25,11 @@ def point(value):
     return stamp,identifier
 
 
+@audited_function('export')
 def export_project(factory,principal,project_id,*,cursor=None,limit=100):
     principal.require_operation('export')
     if not 1<=limit<=100:raise ValueError('export limit must be between 1 and 100')
-    with factory.begin() as session:
+    with transaction(factory,principal,'export') as session:
         session.execute(text("SET LOCAL TIME ZONE 'UTC'"))
         project=ProjectResolver('').resolve(session,principal,project_id,operation='export')
         identity=[str(principal.principal_id),str(project.id)]
@@ -72,7 +74,7 @@ def export_project(factory,principal,project_id,*,cursor=None,limit=100):
         for row in rows[:limit]:
             parameters={'event':row.event_id,'reference':project.reference,'offset':fragment['offset'] if fragment else 0,'count':FRAGMENT_CHARACTERS}
             summary=session.execute(text("""SELECT octet_length(body),length(body),substring(body FROM :offset+1 FOR :count)
-                FROM (SELECT (to_jsonb(e)||jsonb_build_object('project_id',CAST(:reference AS text)))::text AS body
+                FROM (SELECT (to_jsonb(e)||jsonb_build_object('project_id',CAST(:reference AS text),'provenance',CASE WHEN e.authentication IS NULL THEN 'legacy_caller_supplied' ELSE 'authenticated' END))::text AS body
                       FROM context_events e WHERE event_id=:event) AS encoded"""),parameters).one()
             event_bytes,characters,piece=summary
             if fragment or event_bytes>MAX_PAGE_BYTES//4:

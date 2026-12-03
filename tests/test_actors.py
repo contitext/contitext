@@ -281,6 +281,10 @@ def test_real_http_open_session_rechecks_sponsor_and_never_trusts_agent_label(ac
                             'source_kind':'test','source_id':'spoofed-human','event_kind':'note','payload':{'summary':'Allowed as agent'},'idempotency_key':'http-one'}
                         event=await client.call_tool('context_record',request)
                         assert not event.isError
+                        proof=event.structuredContent['authentication']
+                        assert proof['principal_id']==str(ids['agent']) and proof['actor_kind']=='agent'
+                        assert proof['sponsor_principal_id']==str(ids['human'])
+                        assert event.meta['io.contitext/correlation_id']==proof['correlation_id']
                         with factory.begin() as session:
                             session.get(ProjectACL,(ids['project'],ids['human'])).role='reader'
                         denied=await client.call_tool('context_record',{**request,'idempotency_key':'http-two'})

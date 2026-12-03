@@ -17,7 +17,7 @@ from sqlalchemy import delete, select, text
 
 from contitext.auth import AuthenticationError, PrincipalIdentity, active_principal
 from contitext.credentials import digest, issue, metadata, revoke, validate_grant
-from contitext.models import ExternalGrant, ExternalIdentity, OperatorOperation, Principal, Workspace, WorkspaceMember, WorkspacePolicy, WorkspaceUsage, Credential, Project
+from contitext.models import ActorDelegation, OperationAudit, ExternalGrant, ExternalIdentity, OperatorOperation, Principal, Workspace, WorkspaceMember, WorkspacePolicy, WorkspaceUsage, Credential, Project
 from contitext.erasure import ErasureTarget, ErasurePreview, ErasureRequest, ErasureResult
 from contitext.namespaces import validate_slug
 from contitext.repository import IdempotencyConflictError
@@ -120,6 +120,18 @@ class OperatorV1:
         self.allowed_actors = frozenset(allowed_actors)
 
     def _run(self, action: str, request: Operation, execute: Callable, *, fingerprint=None, authorize=None) -> dict:
+        from contitext.audit import correlation, denied, failure_outcome
+        token = correlation.set(correlation.get() or uuid4())
+        try:
+            return self._run_impl(action, request, execute, fingerprint=fingerprint, authorize=authorize)
+        except Exception as error:
+            denied(self.session_factory, None, action, outcome=failure_outcome(error),
+                   operator_actor=request.actor if request.actor in self.allowed_actors else None)
+            raise
+        finally:
+            correlation.reset(token)
+
+    def _run_impl(self, action: str, request: Operation, execute: Callable, *, fingerprint=None, authorize=None) -> dict:
         if request.actor not in self.allowed_actors:
             raise AuthenticationError("operator actor is not authorized")
         data = fingerprint if fingerprint is not None else request.model_dump(mode="json")
@@ -139,11 +151,35 @@ class OperatorV1:
                     raise IdempotencyConflictError("operation ID already used for a different request")
                 if action != "erase_identity" and previous.result.get("principal_id"):
                     active_principal(session, UUID(previous.result["principal_id"]), required=False)
+                self._audit_result(session, action, request, previous.result)
                 return previous.result
+            session.info['contitext_operator_managed'] = True
             result = execute(session)
             session.add(OperatorOperation(actor=request.actor, operation_id=request.operation_id,
                 action=action, request_hash=request_hash, result=result))
+            self._audit_result(session, action, request, result)
             return result
+
+    def _audit_result(self, session, action, request, result):
+        from contitext.audit import operator_success
+        targets = {}
+        if result.get('principal_id'):
+            targets['subject_principal_id'] = UUID(result['principal_id'])
+        if result.get('credential_id'):
+            targets.update(subject_credential_id=UUID(result['credential_id']), subject_credential_kind='database')
+        elif result.get('grant_id'):
+            targets.update(subject_credential_id=UUID(result['grant_id']), subject_credential_kind='external')
+        if result.get('authorization_revision'):
+            targets['authorization_revision'] = UUID(result['authorization_revision'])
+        if getattr(request, 'replaces', None):
+            targets['related_credential_id'] = request.replaces
+        if result.get('workspace_id') and action != 'purge':
+            targets.update(workspace_id=UUID(result['workspace_id']), visibility='workspace')
+            workspace = session.get(Workspace, targets['workspace_id'])
+            if workspace is not None:
+                session.info['contitext_audit_workspace_policy'] = workspace.authorization_policy
+        operator_success(session, action, actor=request.actor,
+                         identity=session.info.get('contitext_audit_identity'), **targets)
 
     def provision(self, request: ProvisionRequest) -> ProvisionResult:
         def execute(session):
@@ -276,8 +312,18 @@ class OperatorV1:
                 rows=session.scalars(select(model).where(model.workspace_ids.contains([str(workspace.id)])).with_for_update())
                 for row in rows:
                     row.workspace_ids=[v for v in row.workspace_ids if v!=str(workspace.id)]
-                    if not row.workspace_ids:
+                    if row.project_ids is not None:
+                        row.project_ids=[v for v in row.project_ids if UUID(v) not in projects]
+                    if not row.workspace_ids or row.project_ids == []:
                         row.revoked_at=row.revoked_at or datetime.now(timezone.utc)
+            for delegation in session.scalars(select(ActorDelegation).where(
+                    ActorDelegation.workspace_ids.contains([str(workspace.id)])).with_for_update()):
+                delegation.workspace_ids=[v for v in delegation.workspace_ids if v!=str(workspace.id)]
+                delegation.project_ids=[v for v in delegation.project_ids if UUID(v) not in projects]
+                if not delegation.workspace_ids or not delegation.project_ids:
+                    delegation.revoked_at=delegation.revoked_at or datetime.now(timezone.utc)
+                    delegation.operations=[]
+            session.execute(delete(OperationAudit).where(OperationAudit.workspace_id==workspace.id))
             session.execute(delete(Project).where(Project.workspace_id==workspace.id))
             session.execute(delete(Workspace).where(Workspace.id==workspace.id))
             return {'workspace_id':str(workspace.id),'purged_projects':len(projects),'purged':True}

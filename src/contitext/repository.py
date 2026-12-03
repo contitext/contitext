@@ -12,6 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.sql import func
 
+from contitext.audit import audited, transaction, event_authentication
 from contitext.auth import AuthenticationError, PrincipalIdentity, ProjectNotFoundError, active_principal
 from contitext.namespaces import ProjectResolver
 from contitext.locking import acquire_project_transaction_lock
@@ -76,6 +77,7 @@ class Repository:
         except Exception:
             return False
 
+    @audited('project_list')
     def list_projects(
         self, principal: PrincipalIdentity, *, limit: int = 100, cursor: str | None = None,
     ) -> ProjectListPage:
@@ -94,7 +96,7 @@ class Repository:
                     raise ValueError
             except (ValueError, UnicodeError) as exc:
                 raise ValueError("invalid project cursor") from exc
-        with self._session_factory.begin() as session:
+        with transaction(self._session_factory, principal, 'project_list') as session:
             active_principal(session, principal.principal_id, required=False)
             statement = self.resolver.authorized(principal,operation='project_list').order_by(
                 Workspace.slug.collate("C"), Project.slug.collate("C"),
@@ -116,11 +118,12 @@ class Repository:
                 ).encode("utf-8")).decode("ascii").rstrip("=")
             return ProjectListPage(projects=projects, next_cursor=next_cursor)
 
+    @audited('project_create')
     def create_project(
         self, principal: PrincipalIdentity, request: CreateProjectRequest,
     ) -> AccessibleProject:
         principal.require_operation("project_create")
-        with self._session_factory.begin() as session:
+        with transaction(self._session_factory, principal, 'project_create') as session:
             active_principal(session, principal.principal_id, required=False)
             # Hold the identity against concurrent deletion until its owner grant commits.
             identity = session.execute(select(Principal.id).where(
@@ -141,18 +144,21 @@ class Repository:
                 membership_generation=session.scalar(select(WorkspaceMember.generation).where(
                     WorkspaceMember.workspace_id==workspace.id,WorkspaceMember.principal_id==principal.principal_id)),
             ))
+            session.info["contitext_audit_target"] = {"workspace_id": workspace.id, "project_id": created.id, "visibility": "project",
+                "subject_principal_id": principal.principal_id, "new_role": "owner"}
             return AccessibleProject(
                 project_id=self.resolver.reference(created, workspace), display_name=request.display_name,
                 status="active", role="owner",
             )
 
+    @audited('project_bind')
     def bind_project(
         self,
         principal: PrincipalIdentity,
         request: BindProjectRequest,
     ) -> ProjectBinding:
         principal.require_operation("project_bind")
-        with self._session_factory.begin() as session:
+        with transaction(self._session_factory, principal, 'project_bind') as session:
             active_principal(session, principal.principal_id, required=False)
             project = self.resolver.resolve(session, principal, request.project_id,operation='project_bind')
             statement = insert(ScopeBinding).values(
@@ -187,9 +193,10 @@ class Repository:
                               scope_id=binding.scope_id, session_id=binding.session_id,
                               updated_at=binding.updated_at)
 
+    @audited('project_current')
     def current_project(self, principal: PrincipalIdentity, scope_id: str) -> ProjectBinding:
         principal.require_operation("project_current")
-        with self._session_factory.begin() as session:
+        with transaction(self._session_factory, principal, 'project_current') as session:
             active_principal(session, principal.principal_id, required=False)
             binding = session.get(ScopeBinding, (principal.principal_id, scope_id))
             if binding is None:
@@ -200,13 +207,14 @@ class Repository:
                 raise BindingNotFoundError("scope is not bound") from None
             return self._binding_result(binding, project.reference)
 
+    @audited('context_record')
     def record_context(
         self,
         principal: PrincipalIdentity,
         request: RecordContextRequest | StoreContextEventRequest,
     ) -> ContextEventResult:
         principal.require_operation("context_handoff" if request.event_kind.value == "handoff" else "context_record")
-        with self._session_factory.begin() as session:
+        with transaction(self._session_factory, principal, 'context_handoff' if request.event_kind.value == 'handoff' else 'context_record') as session:
             active_principal(session, principal.principal_id, required=False)
             project = self.resolver.resolve(session, principal, request.project_id, "writer",
                 operation='context_handoff' if request.event_kind.value=='handoff' else 'context_record')
@@ -244,6 +252,8 @@ class Repository:
                     event_kind=request.event_kind.value,
                     payload=request.payload,
                     event_metadata=request.event_metadata.model_dump(mode="json") if request.event_metadata is not None else None,
+                    authentication=event_authentication(session, principal,
+                        "context_handoff" if request.event_kind.value == "handoff" else "context_record"),
                     idempotency_key=request.idempotency_key,
                     created_at=func.clock_timestamp(),
                 )
@@ -278,12 +288,14 @@ class Repository:
                 }
                 if event.principal_id != principal.principal_id or actual != expected:
                     raise IdempotencyConflictError("idempotency key already used for a different request")
+            session.info["contitext_audit_event"] = event.event_id
             return self._event_result(event, project.reference)
 
     @staticmethod
     def _event_result(event: ContextEvent, reference: str) -> ContextEventResult:
         return ContextEventResult.model_validate({**{column.name: getattr(event, column.name) for column in ContextEvent.__table__.columns}, "project_id": reference})
 
+    @audited('context_get')
     def get_context(
         self,
         principal: PrincipalIdentity,
@@ -293,7 +305,7 @@ class Repository:
         decision_limit: int = 20,
     ) -> ProjectContext:
         principal.require_operation("context_get")
-        with self._session_factory.begin() as session:
+        with transaction(self._session_factory, principal, 'context_get') as session:
             active_principal(session, principal.principal_id, required=False)
             project = self.resolver.resolve(session, principal, project_id)
             self._check_interactive_size(session, project.id)
@@ -319,10 +331,11 @@ class Repository:
                 latest_handoff=self._event_result(handoffs[0], project.reference) if handoffs else None,
             )
 
+    @audited('context_get')
     def assemble_context(self, principal, project_id, options):
         principal.require_operation("context_get")
         from contitext.assembly import assemble
-        with self._session_factory.begin() as session:
+        with transaction(self._session_factory, principal, 'context_get') as session:
             active_principal(session, principal.principal_id, required=False)
             project = self.resolver.resolve(session, principal, project_id)
             self._check_interactive_size(session, project.id)
@@ -349,6 +362,7 @@ class Repository:
         except (ValueError, TypeError, json.JSONDecodeError) as exc:
             raise ValueError("invalid search cursor") from exc
 
+    @audited('context_search')
     def search_context(
         self,
         principal: PrincipalIdentity,
@@ -404,7 +418,7 @@ class Repository:
                 EXISTS(SELECT 1 FROM authorized_project) AS authorized
             """
         )
-        with self._session_factory.begin() as session:
+        with transaction(self._session_factory, principal, 'context_search') as session:
             active_principal(session, principal.principal_id, required=False)
             project = self.resolver.resolve(session, principal, project_id,operation='context_search')
             self._check_interactive_size(session, project.id)

@@ -17,6 +17,7 @@ from sqlalchemy import select, text, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
+from contitext.audit import audited, transaction
 from contitext.auth import PrincipalIdentity
 from contitext.namespaces import ProjectResolver
 from contitext.locking import acquire_project_transaction_lock
@@ -65,11 +66,12 @@ class Projector:
         if "src_dir_fd" not in replace_parameters or "dst_dir_fd" not in replace_parameters:
             raise ProjectionSafetyError("secure relative replace is unavailable")
 
+    @audited('export')
     def project(self, principal: PrincipalIdentity, project_id: str) -> ProjectionResult:
         principal.require_operation("export")
         changed: list[str] = []
         projected_ids = []
-        with self._session_factory.begin() as session:
+        with transaction(self._session_factory, principal, 'export') as session:
             project = self.resolver.resolve(session, principal, project_id, "owner",operation='export')
             project_id = project.id
             acquire_project_transaction_lock(session, project_id)
@@ -295,10 +297,11 @@ def render_event(event: ContextEventResult) -> str:
         f"- principal_id: `{event.principal_id}`\n"
         f"- scope_id: `{event.scope_id}`\n"
         f"- session_id: `{event.session_id}`\n"
-        f"- agent_id: `{event.agent_id}`\n"
+        f"- agent_id (caller-supplied): `{event.agent_id}`\n"
         f"- source_kind: `{event.source_kind}`\n"
         f"- source_id: `{event.source_id}`\n\n"
         f"```json\n{payload}\n```\n"
+        + ("Authenticated attribution: " + event.authentication.model_dump_json() + "\n" if event.authentication else "Legacy attribution; caller-supplied provenance.\n")
         + ("Context metadata: " + event.event_metadata.model_dump_json() + "\n" if event.event_metadata else "")
         +
         f"<!-- contitext:event:{event.event_id}:end -->\n"

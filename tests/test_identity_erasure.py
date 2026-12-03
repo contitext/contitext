@@ -91,7 +91,12 @@ def test_shared_history_erasure_retry_and_no_personal_receipts(erasure):
     with factory() as session:
         principal = session.get(Principal,b.principal_id)
         assert principal.name == 'Erased principal' and principal.erased_at is not None
-        assert session.get(ContextEvent,event.event_id).payload == {'summary':'Keep this shared work'}
+        retained=session.get(ContextEvent,event.event_id)
+        assert retained.payload == {'summary':'Keep this shared work'}
+        assert retained.authentication['principal_id']==str(b.principal_id)
+        from contitext.models import OperationAudit
+        audits=[{column.name:str(getattr(row,column.name)) for column in row.__table__.columns} for row in session.scalars(select(OperationAudit))]
+        assert not any(value in json.dumps(audits) for value in ('Bob private','bob-private-subject','Keep this shared work'))
         assert session.get(ExternalIdentity,bob.identity_id) is None
         assert session.get(ExternalGrant,UUID(external['grant_id'])) is None
         assert session.get(ScopeBinding,(b.principal_id,'bob-scope')) is None
@@ -235,20 +240,31 @@ def test_concurrent_issue_invalidates_preview_or_cannot_follow_erasure(erasure):
         with factory.begin() as session:issue(session,b.principal_id,'Late credential')
 
 
-def test_additive_upgrade_preserves_snapshot_and_tombstone_blocks_downgrade(erasure):
-    engine,factory,op,alice,bob,a,b,repo,event=erasure
-    from contitext.upgrade import inspect_upgrade,compare_snapshot,write_snapshot
+def test_additive_upgrade_preserves_snapshot_and_tombstone_blocks_downgrade(migrated_database_url):
+    # Seed the actual old schema. Newly authenticated history must never be
+    # deleted simply to manufacture a downgrade fixture.
+    from contitext.upgrade import inspect_upgrade
     config=alembic_config()
     command.downgrade(config,'0006_hosting_policy')
-    before=inspect_upgrade(engine.url.render_as_string(hide_password=False))
-    assert before['ok']
-    command.upgrade(config,'head')
-    after=inspect_upgrade(engine.url.render_as_string(hide_password=False))
-    assert after['tables']==before['tables']
-    detach(factory,b.principal_id)
-    op.erase_identity(request_for(op,bob))
-    with pytest.raises(RuntimeError,match='erased identities'):
-        command.downgrade(config,'0006_hosting_policy')
+    principal_id=uuid4()
+    engine=create_engine(migrated_database_url)
+    try:
+        with engine.begin() as connection:
+            connection.execute(text("INSERT INTO principals(id,name) VALUES (:id,'Old local principal')"), {'id':principal_id})
+        before=inspect_upgrade(migrated_database_url)
+        assert before['ok']
+        command.upgrade(config,'head')
+        after=inspect_upgrade(migrated_database_url)
+        assert after['tables']==before['tables']
+        factory=create_session_factory(engine)
+        operator=OperatorV1(factory,allowed_actors={'test-operator'},erasure_key=KEY)
+        preview=operator.preview_erasure(ErasureTarget(actor='test-operator',principal_id=principal_id))
+        operator.erase_identity(ErasureRequest(actor='test-operator',operation_id='old-erasure',principal_id=principal_id,
+            expected_revision=preview.revision,local_only=True,expected_dormant_project_ids=frozenset()))
+        with pytest.raises(RuntimeError,match='audit history|erased identities'):
+            command.downgrade(config,'0006_hosting_policy')
+    finally:
+        engine.dispose()
 
 
 @pytest.mark.parametrize('auth_mode',['config','database'])

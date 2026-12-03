@@ -156,3 +156,12 @@ class ContextService:
         if self._projector is None:
             raise ProjectionUnavailableError("projection is not configured")
         return self._projector.project(principal, project_id)
+
+
+    def audit_project(self, principal, project_id, *, limit=100, cursor=None):
+        from contitext.audit_views import AuditReader
+        return AuditReader(self._repository._session_factory).project(principal, project_id, limit=limit, cursor=cursor)
+
+    def audit_workspace(self, principal, workspace, *, limit=100, cursor=None):
+        from contitext.audit_views import AuditReader
+        return AuditReader(self._repository._session_factory).workspace(principal, workspace, limit=limit, cursor=cursor)
