@@ -13,7 +13,7 @@ from sqlalchemy import delete, or_, select, text
 
 from contitext.auth import AuthenticationError
 from contitext.models import (ActorDelegation, Credential, ExternalGrant, ExternalIdentity, OperatorOperation,
-                             Principal, Project, ProjectACL, ScopeBinding, WorkspaceMember)
+                             Principal, Project, ProjectACL, ScopeBinding, Workspace, WorkspaceMember)
 
 
 class ErasureTarget(BaseModel):
@@ -105,6 +105,8 @@ def _inventory(session, principal, key):
     memberships = list(session.scalars(select(WorkspaceMember).where(
         WorkspaceMember.principal_id == principal.id).order_by(WorkspaceMember.workspace_id)))
     member_ids = {m.workspace_id for m in memberships}
+    generations = {m.workspace_id:m.generation for m in memberships}
+    policies = dict(session.execute(select(Workspace.id,Workspace.authorization_policy)).all())
     grants = list(session.execute(select(ProjectACL, Project.workspace_id).join(Project).where(
         ProjectACL.principal_id == principal.id).order_by(ProjectACL.project_id)))
     dependencies = [ErasureDependency(kind='workspace_membership', resource_id=m.workspace_id, role=m.role)
@@ -117,7 +119,8 @@ def _inventory(session, principal, key):
         for d in delegations if d.revoked_at is None)
     dormant = []
     for acl, workspace_id in grants:
-        if acl.role == 'owner' or workspace_id in member_ids:
+        active = workspace_id in member_ids and (policies.get(workspace_id) != 'collaboration-v1' or acl.membership_generation == generations[workspace_id])
+        if active or (acl.role == 'owner' and policies.get(workspace_id) != 'collaboration-v1'):
             dependencies.append(ErasureDependency(kind='project_grant', resource_id=acl.project_id, role=acl.role))
         else:
             dormant.append(acl.project_id)
@@ -134,7 +137,8 @@ def _inventory(session, principal, key):
     state = {'principal': values([principal]), 'identities': values(identities),
              'memberships': values(memberships), 'grants': values([a for a, _ in grants]),
              'credentials': values(credentials), 'external_grants': values(external_grants),
-             'bindings': values(bindings), 'delegations': values(delegations)}
+             'bindings': values(bindings), 'delegations': values(delegations),
+             'grant_workspace_policies': {str(w):policies.get(w) for _,w in grants}}
     preview = ErasurePreview(principal_id=principal.id, erased=principal.erased_at is not None,
                              revision=_fingerprint(key, state), external_identity_count=len(identities),
                              dependencies=dependencies, dormant_project_ids=dormant)

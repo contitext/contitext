@@ -288,6 +288,8 @@ def create_remote_app(factory, settings: RemoteSettings, *, introspection_client
     async def ready(request: Request):
         ok = await anyio.to_thread.run_sync(service.ready)
         return JSONResponse({'ok':ok},status_code=200 if ok else 503)
+    from contitext.management_http import install_remote
+    install_remote(server,factory)
     app = server.streamable_http_app()
     # The SDK's AnyHttpUrl normalizes a host-only issuer by adding '/'. Issuer
     # identifiers must remain exact in discovery, introspection and Core mapping.

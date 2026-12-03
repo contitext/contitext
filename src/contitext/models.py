@@ -32,6 +32,7 @@ class Workspace(Base):
     slug: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
     display_name: Mapped[str] = mapped_column(Text, nullable=False)
     authorization_policy: Mapped[str] = mapped_column(Text, nullable=False, server_default='legacy-v1')
+    membership_revision: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, server_default=text('gen_random_uuid()'))
     authorization_revision: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, server_default=text('gen_random_uuid()'))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
@@ -48,6 +49,7 @@ class WorkspaceMember(Base):
 
 class Project(Base):
     __tablename__ = "projects"
+    access_revision: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, server_default=text('gen_random_uuid()'))
 
     __table_args__ = (
         UniqueConstraint("workspace_id", "slug", name="uq_projects_workspace_slug"),
@@ -299,3 +301,20 @@ class OperationAudit(Base):
     outcome: Mapped[str] = mapped_column(Text, nullable=False)
     visibility: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp())
+
+
+class ManagementOperation(Base):
+    __tablename__ = 'management_operations'
+    __table_args__ = (
+        CheckConstraint("action IN ('membership','project_access','workspace_leave','project_leave')",name='ck_management_action'),
+        CheckConstraint("request_hash ~ '^[0-9a-f]{64}$'",name='ck_management_request_hash'),
+    )
+    principal_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True),ForeignKey('principals.id',ondelete='RESTRICT'),primary_key=True)
+    operation_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True),primary_key=True)
+    workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True),ForeignKey('workspaces.id',ondelete='CASCADE'),nullable=False)
+    project_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True),ForeignKey('projects.id',ondelete='CASCADE'),nullable=True)
+    subject_principal_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True),ForeignKey('principals.id',ondelete='RESTRICT'),nullable=False)
+    action: Mapped[str] = mapped_column(Text,nullable=False)
+    request_hash: Mapped[str] = mapped_column(Text,nullable=False)
+    result: Mapped[dict[str, Any]] = mapped_column(JSONB,nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),nullable=False,server_default=func.clock_timestamp())

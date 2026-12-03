@@ -4,7 +4,7 @@ from sqlalchemy import text
 
 READ_TABLES=('alembic_version','core_instance','workspaces','workspace_members','projects','project_acl','principals',
     'scope_bindings','context_events','credentials','external_identities','external_grants',
-    'workspace_policies','workspace_usage','actor_delegations','audit_policy','operation_audit')
+    'workspace_policies','workspace_usage','actor_delegations','audit_policy','operation_audit','management_operations')
 
 
 def grant_runtime_access(connection,role: str):
@@ -14,10 +14,14 @@ def grant_runtime_access(connection,role: str):
     connection.execute(text(f'GRANT USAGE ON SCHEMA public TO {quoted}'))
     for table in READ_TABLES:
         connection.execute(text(f'GRANT SELECT ON TABLE public.{table} TO {quoted}'))
-    for table in ('projects','project_acl','scope_bindings','context_events','workspace_usage','operation_audit'):
+    for table in ('projects','project_acl','scope_bindings','context_events','workspace_usage','operation_audit','workspace_members','management_operations'):
         connection.execute(text(f'GRANT INSERT ON TABLE public.{table} TO {quoted}'))
     for table in ('scope_bindings','workspace_usage'):
         connection.execute(text(f'GRANT UPDATE ON TABLE public.{table} TO {quoted}'))
+    for table in ('workspace_members','project_acl'):
+        connection.execute(text(f'GRANT DELETE ON TABLE public.{table} TO {quoted}'))
+    connection.execute(text(f'GRANT UPDATE (role) ON TABLE public.workspace_members TO {quoted}'))
+    connection.execute(text(f'GRANT UPDATE (role, membership_generation) ON TABLE public.project_acl TO {quoted}'))
     # PostgreSQL requires UPDATE on at least one column for SELECT FOR SHARE /
     # KEY SHARE. Core uses these grants only to fence ACL and workspace changes.
     for table,column in (('workspaces','id'),('workspace_members','workspace_id'),('project_acl','project_id'),('principals','id')):

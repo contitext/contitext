@@ -122,7 +122,8 @@ def test_readiness_fails_closed_without_database_and_openapi_is_exact(migrated_d
         service._repository._session_factory.configure(bind=create_engine("postgresql+psycopg://invalid:invalid@127.0.0.1:1/invalid", connect_args={"connect_timeout": 1}))
         assert client.get("/health/ready").status_code == 503
         paths = set(client.get("/openapi.json").json()["paths"])
-        assert paths == {
+        from contitext.management_http import ROUTES
+        assert paths == {path for _,path,_,_ in ROUTES} | {
             "/v1/scopes/{scope_id}/binding", "/v1/projects/{project_id}/context",
             "/v1/projects/{project_id}/search", "/v1/projects/{project_id}/events",
             "/v1/projects/{project_id}/handoffs", "/v1/projects/{project_id}/projection",
