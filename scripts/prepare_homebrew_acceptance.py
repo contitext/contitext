@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Adapt the pinned tap rehearsal to additive candidate schema migrations.
+"""Adapt the pinned tap rehearsal to additive schema migrations.
 
-Only changes a disposable CI checkout. Installing/upgrading the formula itself
-must never run a migration against a user's database.
+The rehearsal runs against a disposable database in CI. Installing/upgrading the
+formula itself must never run a migration against a user's database.
 """
 from pathlib import Path
 import sys
@@ -18,6 +18,8 @@ replacements = {
         '"$cli" --env-file "$root/private.env" upgrade-check --compare "$root/before.json"',
 }
 for before, after in replacements.items():
+    if source.count(after) == 1:
+        continue  # A previous stable release already updated this rehearsal.
     if source.count(before) != 1:
         raise SystemExit('Pinned acceptance script changed; review migration rehearsal before updating.')
     source = source.replace(before, after)

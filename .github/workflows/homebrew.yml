@@ -71,6 +71,9 @@ jobs:
         env:
           RELEASE_VERSION: ${{ inputs.version }}
         run: python source/scripts/update_homebrew.py "$RELEASE_VERSION" --output tap/Formula/contitext.rb
+      - name: Preserve upgrade integrity across additive schema migrations
+        if: steps.prepare.outputs.published != 'true'
+        run: python source/scripts/prepare_homebrew_acceptance.py tap/scripts/acceptance.sh
       - name: Commit the formula update
         if: steps.prepare.outputs.published != 'true'
         id: commit
@@ -80,7 +83,7 @@ jobs:
           cd tap
           git config user.name 'Contitext release automation'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add Formula/contitext.rb
+          git add Formula/contitext.rb scripts/acceptance.sh
           if ! git diff --cached --quiet; then
             git commit -m "Update Contitext to $RELEASE_VERSION"
           fi
