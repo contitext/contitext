@@ -4,6 +4,9 @@ Status: release preparation. Publication is not yet verified. The maintainer has
 conditionally authorized release after the Core gates pass. Outstanding device
 and native authorization evidence below must be resolved before publication.
 
+Track completion in [release issue #43](https://github.com/jessysw/contitext/issues/43)
+and [release PR #45](https://github.com/jessysw/contitext/pull/45).
+
 ## Scope and compatibility
 
 Core 0.9.0 adds authenticated remote MCP, scoped external identities and operator
@@ -18,7 +21,8 @@ approved cutover. Published artifacts do not upgrade any running installation.
 The independently versioned npm alpha still pins Python 0.8.4.
 
 Workspace purge does not erase shared principal, external identity, credential
-label or audit metadata. Complete identity erasure is a separate 0.9.1 follow-up;
+label or audit metadata. Complete identity erasure is a separate
+[0.9.1 follow-up](https://github.com/jessysw/contitext/issues/44);
 see [lifecycle limits](hosting-lifecycle.md). Core release does not establish
 readiness of an operated service or its account-deletion obligations.
 
@@ -53,9 +57,10 @@ rehearsal to take an integrity snapshot before upgrade, explicitly migrate the
 disposable database, and compare logical data after migration. The formula never
 migrates a user's database. Reapplying the rehearsal update is idempotent.
 
-Local Python 3.13 / PostgreSQL 18 regression passed all 368 tests. The final
-wheel and source distribution still require the release CI matrix, installed
-artifact checks and tag-bound publishing verification below.
+Local Python 3.13 / PostgreSQL 18 regression passed all 368 tests. Dependency
+consistency, wheel/source builds, Twine validation and archive checks passed.
+The final distributions still require the release CI matrix, installed artifact
+checks and tag-bound publishing verification below.
 
 ## Remaining release gates
 
