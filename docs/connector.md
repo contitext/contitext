@@ -1,4 +1,4 @@
-# Resilient local connector (Unreleased)
+# Resilient local connector
 
 The connector keeps the local MCP process alive when its remote SSH or HTTP
 connection fails. It supports offline startup and recovery in the same client

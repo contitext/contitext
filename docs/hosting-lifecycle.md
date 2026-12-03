@@ -1,4 +1,4 @@
-# Resource policies, export and lifecycle (Unreleased)
+# Resource policies, export and lifecycle
 
 New workspaces provisioned through `OperatorV1` receive an explicit default policy.
 Existing workspaces keep their behavior until an operator sets a policy. All
@@ -75,6 +75,14 @@ revoked. Shared principals, external identities and other workspaces remain inta
 The original operation ID reconciles a lost purge response after deletion.
 Receipts retain identifiers and outcomes for audit; backup retention and external
 cache cleanup remain operator responsibilities.
+
+Workspace purge is not complete account or principal erasure. Personal principal
+names, external issuer/subject associations, credential labels and operation/audit
+metadata can remain after the last workspace is removed. Core 0.9.0 has no supported
+identity-erasure operation. Do not mutate Core tables to work around this boundary
+or describe workspace purge as complete account deletion. A supported, idempotent
+identity-erasure interface is targeted as a separate 0.9.1 follow-up; operators
+requiring it must wait for a released and validated implementation.
 
 ## Database roles and migration
 

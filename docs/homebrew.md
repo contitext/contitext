@@ -81,8 +81,9 @@ brew test contitext
 "$(brew --prefix)/opt/contitext/bin/contitext" --env-file /absolute/private.env doctor
 ```
 
-The 0.8.4 update does not change the database schema. Follow the release's upgrade
-notes and back up your data before any later migration. Restart long-lived
+The 0.9 release adds migrations 0005/0006. Follow [the upgrade guide](upgrading-to-0.9.md),
+back up and rehearse on an isolated copy, then migrate explicitly. The package
+upgrade does not migrate your working database. Restart long-lived
 Contitext processes and reload MCP connections after a binary upgrade. Fresh
 stdio processes use the new version; an already running process does not change.
 

@@ -1,7 +1,7 @@
-# Remote MCP (Unreleased)
+# Remote MCP
 
 Core can run as an authenticated MCP resource server independently of an operator
-application. Install a candidate in an isolated environment, apply migrations with
+application. Install the pinned release, rehearse against an isolated database, apply migrations with
 a trusted migration role, and configure a limited runtime database role.
 
 ```sh

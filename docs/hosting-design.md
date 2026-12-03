@@ -1,9 +1,8 @@
-# Hosting-capable Core design (Unreleased)
+# Hosting-capable Core design
 
 This C0 decision record defines the implementation boundary for 0.9. Core remains
-usable by independent self-hosters. All changes remain review candidates until
-maintainer integration acceptance; this document does not authorize a merge or
-publication.
+usable by independent self-hosters. See the [release acceptance](acceptance-0.9.md)
+for validation evidence and remaining device-specific checks.
 
 ## Identity and grants
 

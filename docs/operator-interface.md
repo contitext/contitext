@@ -1,4 +1,4 @@
-# Operator interface v1 (Unreleased)
+# Operator interface v1
 
 `contitext.operator_v1.OperatorV1` is a trusted Python API over Core transactions.
 It is not exposed through MCP or a public administration route. The host must
