@@ -22,7 +22,7 @@ for name, path in archives.items():
             metadata_name, = [x for x in names if x.endswith('.dist-info/METADATA')]
             metadata = BytesParser().parsebytes(archive.read(metadata_name))
             assert metadata['Name'] == 'contitext' and metadata['Version'] == version, 'wheel metadata mismatch'
-            assert '<!-- mcp-name: io.github.jessysw/contitext -->' in metadata.get_payload(), 'missing Registry ownership marker'
+            assert '<!-- mcp-name: io.github.contitext/contitext -->' in metadata.get_payload(), 'missing Registry ownership marker'
             for source in (root / 'src/contitext').rglob('*.py'):
                 assert archive.read(source.relative_to(root / 'src').as_posix()) == source.read_bytes(), 'wheel source differs from checkout'
             for source in (root / 'src/contitext/plugin_templates').glob('*.mjs'):

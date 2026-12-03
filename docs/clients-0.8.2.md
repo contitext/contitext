@@ -2,7 +2,7 @@
 
 Status: implementation complete in PRs #21–#24; stable 0.8.2 release acceptance
 is tracked in the final release PR and [release evidence](acceptance-0.8.2.md).
-Track the complete effort in [issue #20](https://github.com/jessysw/contitext/issues/20).
+Track the complete effort in [issue #20](https://github.com/contitext/contitext/issues/20).
 
 Delivery sequence: four complete implementation PRs followed by one release-preparation PR:
 

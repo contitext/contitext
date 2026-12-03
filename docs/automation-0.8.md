@@ -3,7 +3,7 @@
 Status: the four functional deliveries form release 0.8.1, following the published
 0.8.0 baseline. Release preparation and publication evidence are tracked below.
 
-Track all deliveries in [issue #14](https://github.com/jessysw/contitext/issues/14).
+Track all deliveries in [issue #14](https://github.com/contitext/contitext/issues/14).
 
 ## Delivery order
 
@@ -45,17 +45,17 @@ support rather than claiming every MCP client provides the same lifecycle.
 
 ## Evidence and status
 
-- A: merged in [PR #15](https://github.com/jessysw/contitext/pull/15); all seven CI
+- A: merged in [PR #15](https://github.com/contitext/contitext/pull/15); all seven CI
   jobs passed. See [project resolution](project-resolution.md).
-- B: merged in [PR #16](https://github.com/jessysw/contitext/pull/16); all seven CI
+- B: merged in [PR #16](https://github.com/contitext/contitext/pull/16); all seven CI
   jobs passed. See [session start hooks](session-hooks.md). Native hooks cover
   Codex and Claude; other MCP clients retain the explicit workflow.
-- C: merged in [PR #17](https://github.com/jessysw/contitext/pull/17); all seven CI
+- C: merged in [PR #17](https://github.com/contitext/contitext/pull/17); all seven CI
   jobs passed. See [context assembly](context-assembly.md).
-- D: merged in [PR #18](https://github.com/jessysw/contitext/pull/18); all seven CI
+- D: merged in [PR #18](https://github.com/contitext/contitext/pull/18); all seven CI
   jobs passed. See [automatic checkpoints](checkpoints.md).
 - Release acceptance: [0.8.1 evidence](acceptance-0.8.1.md).
-- Published baseline: [0.8.0 release](https://github.com/jessysw/contitext/releases/tag/v0.8.0).
+- Published baseline: [0.8.0 release](https://github.com/contitext/contitext/releases/tag/v0.8.0).
 - Existing self-hosting and migration work: [0.8.0 plan](v0.8-plan.md).
 
 Optional memory integrations, public hosting, billing, OAuth/SSO, topic-based

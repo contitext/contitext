@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.9.1 — 2026-12-03
+
+- Repository moved to contitext/contitext; MCP Registry name is now
+  io.github.contitext/contitext; container images publish to
+  ghcr.io/contitext/contitext.
+- No product behavior, schema, package name or license changes. The separately
+  versioned npm alpha continues to pin Python 0.8.4; Homebrew stays in its existing tap.
+
 ## 0.9.0 — 2026-12-03
 
 - Add authenticated Streamable HTTP MCP with request-scoped identity, resource-bound

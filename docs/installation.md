@@ -1,6 +1,6 @@
 # Installation and operation
 
-Contitext 0.9.0 supports native and Docker deployments. Both use the same code, PostgreSQL
+Contitext 0.9.1 supports native and Docker deployments. Both use the same code, PostgreSQL
 schema, operator commands, and eight MCP tools. For authenticated remote hosting
 with a prebuilt OCI image and separate runtime role, see [remote self-hosting](remote-self-hosting.md).
 
@@ -26,7 +26,7 @@ installation. Existing deployments should follow the [upgrade guide](upgrading-t
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install contitext==0.9.0
+python -m pip install contitext==0.9.1
 ```
 
 Create a PostgreSQL 16+ database with your normal database administration tools.
@@ -57,7 +57,7 @@ contitext client-config --config-file /absolute/private.env --executable /absolu
 ```
 
 Merge the generated server entry into the client's configuration and install the
-[agent protocol](https://github.com/jessysw/contitext/blob/main/integrations/PROJECT-CONTEXT-PROTOCOL.md)
+[agent protocol](https://github.com/contitext/contitext/blob/main/integrations/PROJECT-CONTEXT-PROTOCOL.md)
 in its instruction mechanism. The client launches a stdio process as needed.
 **Native MCP does not require Docker or a running REST server.** If you also want
 REST, run this separately under your normal process supervisor:
@@ -76,7 +76,7 @@ Requires Docker with Compose, Git, and Python 3.11–3.14 for the dependency-fre
 bootstrap script. A separate host Python environment for Contitext is unnecessary.
 
 ```sh
-git clone --branch v0.9.0 --depth 1 https://github.com/jessysw/contitext.git
+git clone --branch v0.9.1 --depth 1 https://github.com/contitext/contitext.git
 cd contitext
 python3 scripts/bootstrap.py --project research --name "Research"
 docker compose up --build -d --wait
@@ -98,7 +98,7 @@ docker compose exec -T app contitext client-config --compose /absolute/path/to/c
 
 That path is the checkout directory on the Docker host, not a path inside the
 container. Merge the generated entry into your MCP client and install the same
-[agent protocol](https://github.com/jessysw/contitext/blob/main/integrations/PROJECT-CONTEXT-PROTOCOL.md).
+[agent protocol](https://github.com/contitext/contitext/blob/main/integrations/PROJECT-CONTEXT-PROTOCOL.md).
 If you used `docker compose -p NAME`, add `--compose-project NAME` when generating
 client configuration. For the synthetic demo, use the default `demo` bootstrap
 and follow the [README quick start](../README.md).

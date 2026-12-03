@@ -105,8 +105,8 @@ uses system `libpq` with the source-built Psycopg driver. The tap checks macOS
 Apple Silicon and x86-64 Linux before merging automated formula updates.
 
 The release job uses `HOMEBREW_TAP_TOKEN`: a fine-grained GitHub token owned by
-`jessysw`, limited to **homebrew-tap**, with **Contents: read/write** and
-**Pull requests: read/write**. Store it only as an Actions secret in the source
+the owner of `jessysw/homebrew-tap`, limited to **homebrew-tap**, with
+**Contents: read/write** and **Pull requests: read/write**. Store it only as an Actions secret in the source
 repository. The default repository-scoped `GITHUB_TOKEN` cannot push to the tap.
 Rotate the token before expiry; no admin, workflows or organization permission
 is needed. Dependency resolution runs before the token is supplied to the push
