@@ -57,6 +57,18 @@ def load_connection(path: Path) -> dict:
         if not isinstance(servers, dict) or set(servers) != {'contitext'}:
             raise ResolutionError('connection must name only the contitext MCP server')
         data = servers['contitext']
+    if isinstance(data, dict) and 'url' in data:
+        from contitext.urls import secure_url
+        if set(data) - {'url', 'credential_file'}:
+            raise ResolutionError('HTTP connection accepts url and a private credential_file reference only')
+        try:
+            url = secure_url(data['url'])
+        except (ValueError, TypeError):
+            raise ResolutionError('invalid remote MCP URL') from None
+        credential = data.get('credential_file')
+        if not isinstance(credential, str) or not Path(credential).is_absolute():
+            raise ResolutionError('HTTP connection requires an absolute private credential_file')
+        return {'url': url, 'credential_file': credential}
     if not isinstance(data, dict) or set(data) - {'command', 'args'}:
         raise ResolutionError('connection accepts command/args only; keep secrets in private server configuration')
     command, args = data.get('command'), data.get('args', [])
