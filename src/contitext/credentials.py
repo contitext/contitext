@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 
-from contitext.auth import AuthenticationError, GRANT_OPERATIONS, PrincipalIdentity, TokenStore
+from contitext.auth import AuthenticationError, GRANT_OPERATIONS, PrincipalIdentity, TokenStore, active_principal
 from contitext.models import Credential, CredentialAudit, Principal, WorkspaceMember
 
 
@@ -33,7 +33,7 @@ class DatabaseTokenStore:
             with self.session_factory() as session:
                 row = session.execute(
                     select(Principal, Credential).join(Credential, Credential.principal_id == Principal.id)
-                    .where(Credential.token_hash == digest(token), Credential.revoked_at.is_(None),
+                    .where(Credential.token_hash == digest(token), Credential.revoked_at.is_(None), Principal.erased_at.is_(None),
                            (Credential.expires_at.is_(None) | (Credential.expires_at > func.clock_timestamp())))
                 ).one_or_none()
                 if row is None:
@@ -54,6 +54,7 @@ def validate_grant(session, principal_id, workspace_ids, operations, expires_at)
             or not set(operations) <= GRANT_OPERATIONS or expires_at is None
             or expires_at.tzinfo is None or expires_at <= datetime.now(timezone.utc)):
         raise ValueError("a grant needs workspaces, supported operations and a future aware expiry")
+    active_principal(session, principal_id)
     expected = {UUID(str(v)) for v in workspace_ids}
     found = set(session.scalars(select(WorkspaceMember.workspace_id).where(
         WorkspaceMember.principal_id == principal_id,
@@ -80,8 +81,7 @@ def audit(session, item: Credential, action: str, related_id: UUID | None = None
 def issue(session, principal_id: UUID, name: str, *, expires_at=None, workspace_ids=None, operations=None, token=None, resource=None) -> tuple[Credential, str]:
     if not name.strip():
         raise ValueError("credential name must not be empty")
-    if session.get(Principal, principal_id) is None:
-        raise ValueError("principal does not exist")
+    active_principal(session, principal_id)
     if expires_at is not None and expires_at <= datetime.now(timezone.utc):
         raise ValueError("credential expiry must be in the future")
     if workspace_ids is not None or operations is not None:
@@ -100,6 +100,10 @@ def issue(session, principal_id: UUID, name: str, *, expires_at=None, workspace_
 
 
 def locked(session, credential_id: UUID) -> Credential:
+    owner = session.scalar(select(Credential.principal_id).where(Credential.id == credential_id))
+    if owner is None:
+        raise ValueError("credential does not exist")
+    active_principal(session, owner)
     item = session.scalar(select(Credential).where(Credential.id == credential_id).with_for_update())
     if item is None:
         raise ValueError("credential does not exist")
@@ -133,7 +137,7 @@ def import_config(session, raw: str) -> dict:
     store = TokenStore.from_json(raw)
     imported = existing = 0
     for token_hash, identity in store.hashed_credentials():
-        if session.get(Principal, identity.principal_id) is None:
+        if active_principal(session, identity.principal_id, required=False) is None:
             raise ValueError("configuration credential refers to an unprovisioned principal")
         item_id = uuid4()
         inserted = session.execute(insert(Credential).values(

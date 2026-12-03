@@ -16,7 +16,7 @@ import time
 from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 
-from contitext.auth import AuthenticationError, ProjectNotFoundError
+from contitext.auth import AuthenticationError, ProjectNotFoundError, active_principal
 from contitext.config import Settings
 from contitext.db import create_database_engine, create_session_factory
 from contitext.models import ContextEvent, Principal, Project, ProjectACL
@@ -48,8 +48,7 @@ def snapshot(engine, identity, project_ids: list[str] | None = None) -> list[dic
     identity.require_operation("export")
     with create_session_factory(engine)() as session, session.begin():
         session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
-        if session.get(Principal, identity.principal_id) is None:
-            raise AuthenticationError("authenticated principal is not provisioned")
+        active_principal(session, identity.principal_id, lock=False)
         from contitext.namespaces import ProjectResolver
         resolver = ProjectResolver()
         rows = session.execute(resolver.authorized(identity).order_by(Project.id)).all()
@@ -220,7 +219,11 @@ def run(args) -> int:
     try:
         resolver = settings.credential_resolver(create_session_factory(engine))
         token = os.environ.get("CONTITEXT_MCP_TOKEN", "")
-        identity = resolver.resolve(token)
+        # Static identity only locates the caller-owned reading copy. Perform
+        # live authentication inside the refresh loop so outages/erasure mark
+        # existing files stale instead of bypassing the refresh error protocol.
+        initial_resolver = settings.token_store if settings.auth_mode == "config" else resolver
+        identity = initial_resolver.resolve(token)
         output = ReaderDirectory(args.output, str(identity.principal_id))
         while True:
             try:

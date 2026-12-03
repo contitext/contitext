@@ -12,7 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.sql import func
 
-from contitext.auth import AuthenticationError, PrincipalIdentity, ProjectNotFoundError
+from contitext.auth import AuthenticationError, PrincipalIdentity, ProjectNotFoundError, active_principal
 from contitext.namespaces import ProjectResolver
 from contitext.locking import acquire_project_transaction_lock
 from contitext.models import ContextEvent, Principal, Project, ProjectACL, ScopeBinding, Workspace
@@ -95,6 +95,7 @@ class Repository:
             except (ValueError, UnicodeError) as exc:
                 raise ValueError("invalid project cursor") from exc
         with self._session_factory.begin() as session:
+            active_principal(session, principal.principal_id, required=False)
             statement = self.resolver.authorized(principal).order_by(
                 Workspace.slug.collate("C"), Project.slug.collate("C"),
             ).limit(limit + 1)
@@ -120,6 +121,7 @@ class Repository:
     ) -> AccessibleProject:
         principal.require_operation("project_create")
         with self._session_factory.begin() as session:
+            active_principal(session, principal.principal_id, required=False)
             # Hold the identity against concurrent deletion until its owner grant commits.
             identity = session.execute(select(Principal.id).where(
                 Principal.id == principal.principal_id,
@@ -149,6 +151,7 @@ class Repository:
     ) -> ProjectBinding:
         principal.require_operation("project_bind")
         with self._session_factory.begin() as session:
+            active_principal(session, principal.principal_id, required=False)
             project = self.resolver.resolve(session, principal, request.project_id)
             statement = insert(ScopeBinding).values(
                 principal_id=principal.principal_id, scope_id=request.scope_id,
@@ -185,6 +188,7 @@ class Repository:
     def current_project(self, principal: PrincipalIdentity, scope_id: str) -> ProjectBinding:
         principal.require_operation("project_current")
         with self._session_factory.begin() as session:
+            active_principal(session, principal.principal_id, required=False)
             binding = session.get(ScopeBinding, (principal.principal_id, scope_id))
             if binding is None:
                 raise BindingNotFoundError("scope is not bound")
@@ -201,6 +205,7 @@ class Repository:
     ) -> ContextEventResult:
         principal.require_operation("context_handoff" if request.event_kind.value == "handoff" else "context_record")
         with self._session_factory.begin() as session:
+            active_principal(session, principal.principal_id, required=False)
             project = self.resolver.resolve(session, principal, request.project_id, "writer")
             # Serialize writes with rebinds of the same principal/conversation.
             # Session IDs may change when a conversation resumes; project identity may not.
@@ -286,6 +291,7 @@ class Repository:
     ) -> ProjectContext:
         principal.require_operation("context_get")
         with self._session_factory.begin() as session:
+            active_principal(session, principal.principal_id, required=False)
             project = self.resolver.resolve(session, principal, project_id)
             self._check_interactive_size(session, project.id)
             project_id = project.id
@@ -314,6 +320,7 @@ class Repository:
         principal.require_operation("context_get")
         from contitext.assembly import assemble
         with self._session_factory.begin() as session:
+            active_principal(session, principal.principal_id, required=False)
             project = self.resolver.resolve(session, principal, project_id)
             self._check_interactive_size(session, project.id)
             return assemble(session, project, options)
@@ -395,6 +402,7 @@ class Repository:
             """
         )
         with self._session_factory.begin() as session:
+            active_principal(session, principal.principal_id, required=False)
             project = self.resolver.resolve(session, principal, project_id)
             self._check_interactive_size(session, project.id)
             parameters["project_id"] = project.id

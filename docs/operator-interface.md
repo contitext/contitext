@@ -20,6 +20,11 @@ allowlist. Methods accept the corresponding Pydantic request objects:
 | `purge` | `PurgeRequest` | Reconciliable workspace purge receipt |
 | `usage` | `WorkspaceRequest` | Read-only logical data/request counts |
 
+The unreleased 0.10 extension adds `preview_erasure(ErasureTarget) -> ErasurePreview`
+and `erase_identity(ErasureRequest) -> ErasureResult`; see
+[identity erasure](identity-erasure.md) for types, activation, confirmation,
+retention and restore requirements. These methods are not available in 0.9.x.
+
 See [resource policies and lifecycle](hosting-lifecycle.md) for C4 ownership checks,
 export and database roles. `usage` is read-only and does not consume an operation ID.
 Every request has `actor` and `operation_id`. Identical retries return the original

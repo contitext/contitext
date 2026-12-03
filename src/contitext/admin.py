@@ -108,7 +108,10 @@ def seed_database(database_url: str, document: SeedDocument, *, if_empty: bool =
                     ~exists(select(Project.id).where(Project.workspace_id == Workspace.id)),
                     ~exists(select(WorkspaceMember.principal_id).where(WorkspaceMember.workspace_id == Workspace.id)),
                 ))
-            for item in document.principals:
+            for item in sorted(document.principals, key=lambda p: str(p.id)):
+                existing = session.scalar(select(Principal).where(Principal.id == item.id).with_for_update())
+                if existing is not None and existing.erased_at is not None:
+                    raise AuthenticationError("principal is erased")
                 session.execute(insert(Principal).values(id=item.id, name=item.name).on_conflict_do_update(
                     index_elements=[Principal.id], set_={"name": item.name}))
             for item in document.workspaces:
@@ -275,6 +278,11 @@ def manage(args) -> dict:
             return {"id": created.project_id, "display_name": created.display_name,
                     "status": created.status, "owner": str(identity.principal_id)}
         with factory.begin() as session:
+            from contitext.auth import active_principal
+            if args.command == "access" and getattr(args, "principal_id", None):
+                active_principal(session, args.principal_id)
+            if args.command == "project" and args.action == "create" and args.owner is not None:
+                active_principal(session, args.owner)
             if args.command == "workspace":
                 if args.action == "create":
                     owner = args.owner or caller().principal_id

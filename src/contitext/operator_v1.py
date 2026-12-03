@@ -15,9 +15,10 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from sqlalchemy import delete, select, text
 
-from contitext.auth import AuthenticationError, PrincipalIdentity
+from contitext.auth import AuthenticationError, PrincipalIdentity, active_principal
 from contitext.credentials import digest, issue, metadata, revoke, validate_grant
 from contitext.models import ExternalGrant, ExternalIdentity, OperatorOperation, Principal, Workspace, WorkspaceMember, WorkspacePolicy, WorkspaceUsage, Credential, Project
+from contitext.erasure import ErasureTarget, ErasurePreview, ErasureRequest, ErasureResult
 from contitext.namespaces import validate_slug
 from contitext.repository import IdempotencyConflictError
 
@@ -109,9 +110,12 @@ class PurgeRequest(WorkspaceRequest):
 
 
 class OperatorV1:
-    def __init__(self, session_factory, *, allowed_actors: frozenset[str]):
+    def __init__(self, session_factory, *, allowed_actors: frozenset[str], erasure_key: bytes | None = None):
         if not allowed_actors or not all(isinstance(a, str) and a.strip() for a in allowed_actors):
             raise ValueError("configure explicit authenticated operator actors")
+        if erasure_key is not None and (not isinstance(erasure_key, bytes) or len(erasure_key) < 32):
+            raise ValueError("erasure_key must contain at least 32 private random bytes")
+        self.erasure_key = erasure_key
         self.session_factory = session_factory
         self.allowed_actors = frozenset(allowed_actors)
 
@@ -131,6 +135,8 @@ class OperatorV1:
             if previous is not None:
                 if previous.action != action or previous.request_hash != request_hash:
                     raise IdempotencyConflictError("operation ID already used for a different request")
+                if action != "erase_identity" and previous.result.get("principal_id"):
+                    active_principal(session, UUID(previous.result["principal_id"]), required=False)
                 return previous.result
             result = execute(session)
             session.add(OperatorOperation(actor=request.actor, operation_id=request.operation_id,
@@ -150,6 +156,7 @@ class OperatorV1:
                 session.flush()
                 identity = ExternalIdentity(id=uuid4(), issuer=request.issuer, subject=request.subject, principal_id=principal.id)
                 session.add(identity)
+            active_principal(session, identity.principal_id)
             workspace = session.scalar(select(Workspace).where(Workspace.slug == request.workspace_slug))
             if workspace is None:
                 workspace = Workspace(id=uuid4(), slug=request.workspace_slug, display_name=request.workspace_name)
@@ -182,6 +189,7 @@ class OperatorV1:
 
     def issue_credential(self, request: CredentialRequest) -> dict:
         def execute(session):
+            active_principal(session, request.principal_id)
             if request.replaces is not None:
                 from contitext.credentials import locked
                 previous = locked(session, request.replaces)
@@ -205,12 +213,23 @@ class OperatorV1:
 
     def revoke_grant(self, request: RevokeGrantRequest) -> dict:
         def execute(session):
+            owner = session.scalar(select(ExternalIdentity.principal_id).join(ExternalGrant).where(ExternalGrant.id == request.grant_id))
+            if owner is not None:
+                active_principal(session, owner)
             grant = session.scalar(select(ExternalGrant).where(ExternalGrant.id == request.grant_id).with_for_update())
             if grant is None:
                 raise ValueError("grant does not exist")
             grant.revoked_at = grant.revoked_at or datetime.now(timezone.utc)
             return {"grant_id": str(grant.id), "revoked_at": grant.revoked_at.isoformat()}
         return self._run("revoke_grant", request, execute)
+
+    def preview_erasure(self, request: ErasureTarget) -> ErasurePreview:
+        from contitext.erasure import preview_erasure
+        return preview_erasure(self, request)
+
+    def erase_identity(self, request: ErasureRequest) -> ErasureResult:
+        from contitext.erasure import erase_identity
+        return erase_identity(self, request)
 
     @staticmethod
     def _workspace(session, request):
@@ -283,7 +302,7 @@ def resolve_external_grant(session_factory, *, issuer: str, subject: str, grant_
         row = session.execute(select(ExternalGrant, Principal).join(
             ExternalIdentity, ExternalGrant.identity_id == ExternalIdentity.id).join(
             Principal, Principal.id == ExternalIdentity.principal_id).where(
-                ExternalGrant.id == grant_id, ExternalIdentity.issuer == issuer,
+                Principal.erased_at.is_(None), ExternalGrant.id == grant_id, ExternalIdentity.issuer == issuer,
                 ExternalIdentity.subject == subject, ExternalGrant.revoked_at.is_(None),
                 ExternalGrant.expires_at > datetime.now(timezone.utc))).one_or_none()
         if row is None:

@@ -6,6 +6,7 @@ from uuid import uuid4
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
+from contitext.auth import active_principal
 from contitext.models import Principal, Workspace, WorkspaceMember
 from contitext.namespaces import validate_slug
 
@@ -18,8 +19,7 @@ def create_workspace(session, slug, display_name, owner):
     validate_slug(slug)
     if not display_name.strip():
         raise ValueError("workspace name must not be blank")
-    if session.get(Principal, owner) is None:
-        raise ValueError("owner principal does not exist")
+    active_principal(session, owner)
     workspace = session.execute(insert(Workspace).values(
         id=uuid4(), slug=slug, display_name=display_name,
     ).on_conflict_do_nothing(index_elements=[Workspace.slug]).returning(Workspace)).scalar_one_or_none()
@@ -31,6 +31,8 @@ def create_workspace(session, slug, display_name, owner):
 
 
 def workspace_for_admin(session, slug, principal_id, *, operator=False):
+    if principal_id is not None and not operator:
+        active_principal(session, principal_id)
     # Serialize all membership mutations, including two concurrent last-owner
     # removals. Native operators can repair an unowned migrated workspace.
     workspace = session.execute(select(Workspace).where(
@@ -45,9 +47,9 @@ def workspace_for_admin(session, slug, principal_id, *, operator=False):
 def change_membership(session, slug, actor, target, role, *, operator=False):
     if role not in (None, "member", "owner"):
         raise ValueError("invalid workspace role")
+    for identifier in sorted({target, *([actor] if actor and not operator else [])}, key=str):
+        active_principal(session, identifier)
     workspace = workspace_for_admin(session, slug, actor, operator=operator)
-    if session.get(Principal, target) is None:
-        raise ValueError("principal does not exist")
     existing = session.get(WorkspaceMember, (workspace.id, target))
     if existing is not None and existing.role == "owner" and role != "owner":
         owners = session.scalar(select(func.count()).select_from(WorkspaceMember).where(

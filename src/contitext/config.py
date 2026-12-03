@@ -25,7 +25,10 @@ class Settings:
             return DatabaseTokenStore(session_factory)
         if self.token_store is None:
             raise AuthenticationError("local bearer token resolver is required")
-        return self.token_store
+        if session_factory is None:
+            return self.token_store
+        from contitext.auth import LiveTokenStore
+        return LiveTokenStore(self.token_store, session_factory)
 
     @classmethod
     def from_env(

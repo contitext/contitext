@@ -79,7 +79,7 @@ class RemoteVerifier:
     def database_token(self, token):
         with self.factory() as session:
             row = session.execute(select(Credential, Principal).join(Principal).where(
-                Credential.token_hash == digest(token), Credential.revoked_at.is_(None),
+                Credential.token_hash == digest(token), Credential.revoked_at.is_(None), Principal.erased_at.is_(None),
                 Credential.expires_at > datetime.now(timezone.utc),
                 Credential.resource == self.settings.resource_url,
             )).one_or_none()
