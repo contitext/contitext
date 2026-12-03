@@ -182,9 +182,25 @@ def main(argv: list[str] | None = None, *, prog: str = "contitext-admin") -> Non
 
 def add_management_commands(commands) -> None:
     """Local operator commands. These are deliberately not exposed to MCP clients."""
-    project = commands.add_parser("project", help="Manage projects using trusted database access.")
-    actions = project.add_subparsers(dest="action", required=True)
-    actions.add_parser("list", help="List projects.")
+    project = commands.add_parser(
+        "project",
+        help="List, show, create, or update projects (trusted database access).",
+        description="Manage projects using trusted access to the configured database.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Examples:\n"
+            "  contitext project list\n"
+            "  contitext project show WORKSPACE/PROJECT\n"
+            '  contitext project create WORKSPACE/PROJECT --name "My Project"\n'
+            "\n"
+            "Use 'contitext project ACTION --help' for action-specific options."
+        ),
+    )
+    actions = project.add_subparsers(dest="action", required=True, title="project commands", metavar="ACTION")
+    actions.add_parser(
+        "list", help="List projects.",
+        description="List projects using trusted access to the configured database.",
+    )
     show = actions.add_parser("show", help="Show project metadata and access grants.")
     show.add_argument("project_id")
     create = actions.add_parser("create", help="Create a project and its first owner atomically.")
