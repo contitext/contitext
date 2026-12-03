@@ -51,7 +51,7 @@ caches are not shared implicitly.
 
 [compose.remote.yaml](../compose.remote.yaml) requires both `CONTITEXT_IMAGE` and
 `CONTITEXT_REMOTE_ENV_FILE`; neither has a production default. Supply an exact
-local candidate reference for testing or a released `ghcr.io/jessysw/contitext@sha256:…`
+local candidate reference for testing or a released `ghcr.io/contitext/contitext@sha256:…`
 digest. The image runs as UID 10001, with a read-only root filesystem,
 no Linux capabilities and no privilege escalation.
 

@@ -1,6 +1,6 @@
 # Upgrade to 0.9 and recovery rehearsal
 
-Rehearse against a restored copy before any live cutover. Use the exact 0.9.0
+Rehearse against a restored copy before any live cutover. Use the exact 0.9.1
 wheel/image digest selected for deployment. Image rollback is not schema rollback. Do not run an
 upgrade migration on a working deployment as an installation side effect.
 

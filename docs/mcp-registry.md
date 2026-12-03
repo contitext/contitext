@@ -1,11 +1,13 @@
 # MCP Registry setup
 
-Contitext's official MCP Registry name is `io.github.jessysw/contitext`. Its
-`server.json` describes release 0.9.0. Its version-pinned PyPI stdio
+From 0.9.1, Contitext's official MCP Registry name is `io.github.contitext/contitext`.
+The pre-0.9.1 entry, `io.github.jessysw/contitext`, remains historical release
+metadata; use the new name for current versions. The package name remains
+`contitext`. The `server.json` manifest describes release 0.9.1. Its version-pinned PyPI stdio
 launcher is:
 
 ```sh
-uvx --python 3.12 contitext==0.9.0 mcp
+uvx --python 3.12 contitext==0.9.1 mcp
 ```
 
 The package supports standard CPython 3.11–3.14. The Registry launcher pins
@@ -65,7 +67,7 @@ command is:
   "mcpServers": {
     "contitext": {
       "command": "uvx",
-      "args": ["--python", "3.12", "contitext==0.9.0", "mcp"]
+      "args": ["--python", "3.12", "contitext==0.9.1", "mcp"]
     }
   }
 }
@@ -77,7 +79,7 @@ environment will not work, and registration does not automatically install or
 configure the server in every client.
 
 If a manual client can access a native installation's protected configuration file,
-its command may instead be `uvx --python 3.12 contitext==0.9.0 --env-file
+its command may instead be `uvx --python 3.12 contitext==0.9.1 --env-file
 /absolute/private.env mcp`. This explicitly loads the private configuration; it does not change the Registry
 manifest's inputs.
 

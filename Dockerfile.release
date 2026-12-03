@@ -3,7 +3,7 @@ ARG VERSION
 ARG REVISION
 ARG WHEEL_SHA256
 LABEL org.opencontainers.image.title="Contitext Core" \
-      org.opencontainers.image.source="https://github.com/jessysw/contitext" \
+      org.opencontainers.image.source="https://github.com/contitext/contitext" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}" \

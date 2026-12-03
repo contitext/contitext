@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "contitext"
-version = "0.9.0"
+version = "0.9.1"
 description = "Project continuity for AI agents: state, decisions, checkpoints, and handoffs."
 readme = "README.md"
 license = "Apache-2.0"
@@ -32,10 +32,10 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/jessysw/contitext"
-Repository = "https://github.com/jessysw/contitext"
-Issues = "https://github.com/jessysw/contitext/issues"
-Documentation = "https://github.com/jessysw/contitext/blob/main/docs/installation.md"
+Homepage = "https://github.com/contitext/contitext"
+Repository = "https://github.com/contitext/contitext"
+Issues = "https://github.com/contitext/contitext/issues"
+Documentation = "https://github.com/contitext/contitext/blob/main/docs/installation.md"
 
 [project.scripts]
 contitext = "contitext.cli:main"

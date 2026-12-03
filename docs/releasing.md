@@ -9,7 +9,7 @@ with a pending publisher for the first release. Configure:
 | Field | Value |
 | --- | --- |
 | PyPI project | `contitext` |
-| GitHub owner | `jessysw` |
+| GitHub owner | `contitext` |
 | Repository | `contitext` |
 | Workflow filename | `publish.yml` |
 | GitHub environment | `pypi` |
@@ -20,7 +20,7 @@ name has been reserved: the project is created by its first successful upload.
 
 Keep the version in `pyproject.toml`, `src/contitext/__init__.py`, the REST API,
 `server.json` (both the server and package versions), and installation examples
-in sync. The README must retain its `mcp-name: io.github.jessysw/contitext` ownership
+in sync. The README must retain its `mcp-name: io.github.contitext/contitext` ownership
 marker so it is included in the published PyPI description.
 
 The API takes its version from the package. Documentation tests compare current
@@ -76,7 +76,7 @@ claim a live deployment was upgraded merely because a release was published.
 
 ## MCP Registry
 
-The namespace `io.github.jessysw/contitext` is authenticated by the GitHub repository
+The namespace `io.github.contitext/contitext` is authenticated by the GitHub repository
 owner. No Registry account, personal access token, or additional publishing secret
 is required for the OIDC workflow. The publisher binary is version-pinned and its
 Sigstore signature is verified before execution.
@@ -89,7 +89,7 @@ use **Re-run failed jobs** when the existing tagged workflow can safely be retri
 Do not dispatch the entire workflow again: PyPI does not allow replacing an
 existing distribution. A source or workflow correction needs a new tested version
 and tag. Confirm the exact server name, version, and package in the
-[Registry API](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.jessysw%2Fcontitext)
+[Registry API](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.contitext%2Fcontitext)
 after publication.
 
 Official references: [GitHub Actions publishing](https://modelcontextprotocol.io/registry/github-actions)
@@ -108,6 +108,6 @@ required reviewers for that environment before the first image release. No
 in release evidence. See [remote self-hosting](remote-self-hosting.md) and the
 [upgrade rehearsal](upgrading-to-0.9.md).
 
-During 0.9 development, keep PRs draft and unmerged until integration acceptance.
-Do not create release tags, dispatch publication or bump release references as a
-side effect of producing an isolated candidate.
+Keep incomplete release work in draft until its acceptance gates pass. Do not
+create release tags or dispatch publication as a side effect of producing an
+isolated candidate.

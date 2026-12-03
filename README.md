@@ -1,6 +1,6 @@
 # Contitext
 
-<!-- mcp-name: io.github.jessysw/contitext -->
+<!-- mcp-name: io.github.contitext/contitext -->
 
 **Project continuity for AI agents.**
 
@@ -12,10 +12,12 @@ An agent finishes a session by recording what changed and what comes next. Anoth
 agent resumes from the same project context, selected manually or resolved through
 opt-in trusted mappings, and continues from the recorded handoff.
 
-**Current stable release: [0.9.0](https://github.com/jessysw/contitext/releases/tag/v0.9.0).**
+**Current stable release: [0.9.1](https://github.com/contitext/contitext/releases/tag/v0.9.1).**
 Install with `brew install jessysw/tap/contitext`, `python -m pip install contitext`,
-or pin `contitext==0.9.0` for a reproducible Python setup. This release adds
-authenticated remote MCP, a recovering local connector,
+or pin `contitext==0.9.1` for a reproducible Python setup. Version 0.9.1 moves the
+repository and release metadata to the Contitext organization without changing
+product behavior. The 0.9 series includes authenticated remote MCP, a recovering
+local connector,
 scoped identity and operator interfaces, workspace limits and lifecycle operations,
 and verified multi-platform OCI images.
 Existing deployments should follow [the 0.9 upgrade guide](docs/upgrading-to-0.9.md).
@@ -31,14 +33,14 @@ The [0.8.x automation plan](docs/automation-0.8.md) records the feature deliveri
 See [agent coverage](docs/agent-coverage.md), [hook diagnostics](docs/hook-diagnostics.md)
 and the [completed client plan](docs/clients-0.8.2.md) for capabilities and boundaries.
 Releases use maintainer review, automated checks and documented operational
-rehearsals. User feedback is welcome through [GitHub issues](https://github.com/jessysw/contitext/issues).
+rehearsals. User feedback is welcome through [GitHub issues](https://github.com/contitext/contitext/issues).
 Contributions follow the [PR workflow](CONTRIBUTING.md#development-workflow).
 
 ## Installation options
 
 An [alpha npm launcher](npm/README.md) is available for macOS/Linux users with
 Node.js and uv. That separately versioned alpha still pins Python 0.8.4; it does
-not expose the new 0.9 capabilities. Use a stable installation path below for 0.9.0.
+not expose the new 0.9 capabilities. Use a stable installation path below for 0.9.1.
 
 The stable options below run the same Contitext Core implementation and expose
 the same eight MCP tools.
@@ -46,11 +48,14 @@ the same eight MCP tools.
 | Option | Requirements | Operation |
 | --- | --- | --- |
 | Homebrew | Homebrew on Apple Silicon macOS / x86-64 Linux and your PostgreSQL 16+ database | `brew install jessysw/tap/contitext`; isolated native CLI/MCP |
-| Python package | Standard CPython 3.11–3.14 and your PostgreSQL 16+ database | Install `contitext==0.9.0` from PyPI; run native stdio MCP and optionally REST |
+| Python package | Standard CPython 3.11–3.14 and your PostgreSQL 16+ database | Install `contitext==0.9.1` from PyPI; run native stdio MCP and optionally REST |
 | Docker Compose | Docker with Compose, Git, and Python 3.11–3.14 for bootstrap | Build the release source; Compose runs Contitext and PostgreSQL together |
-| Remote Core OCI image | Docker, a separately managed PostgreSQL database and TLS proxy | Pin the published `ghcr.io/jessysw/contitext:0.9.0` digest; [remote self-hosting](docs/remote-self-hosting.md) |
+| Remote Core OCI image | Docker, a separately managed PostgreSQL database and TLS proxy | Pin the published `ghcr.io/contitext/contitext:0.9.1` digest; [remote self-hosting](docs/remote-self-hosting.md) |
 
-Use the [installation guide](https://github.com/jessysw/contitext/blob/main/docs/installation.md)
+The historical 0.9.0 image remains at `ghcr.io/jessysw/contitext:0.9.0`.
+Images from 0.9.1 onward publish under `ghcr.io/contitext/contitext`.
+
+Use the [installation guide](https://github.com/contitext/contitext/blob/main/docs/installation.md)
 for setup and the [Homebrew guide](docs/homebrew.md) for package upgrades.
 Native installation does not require Docker. The database is required in every case; Contitext is not a standalone in-memory or SQLite store.
 A native MCP client can launch `contitext mcp` directly without a REST process.
@@ -63,7 +68,7 @@ alive through SSH/HTTP outages; new offline writes fail explicitly and are not q
 Requires Docker with Compose, Git, and standard CPython 3.11–3.14.
 
 ```sh
-git clone --branch v0.9.0 --depth 1 https://github.com/jessysw/contitext.git
+git clone --branch v0.9.1 --depth 1 https://github.com/contitext/contitext.git
 cd contitext
 python3 scripts/bootstrap.py
 docker compose up --build -d --wait
@@ -86,18 +91,18 @@ the real HTTP API. Its final output includes:
 
 The API listens on localhost. PostgreSQL has no published host port. Data persists
 in a Compose volume; `docker compose down` stops the service and preserves it.
-See [installation](https://github.com/jessysw/contitext/blob/main/docs/installation.md) for Python-package setup, administration,
+See [installation](https://github.com/contitext/contitext/blob/main/docs/installation.md) for Python-package setup, administration,
 backup, and remote access.
 
 For a real project, use `python3 scripts/bootstrap.py --project research --name "Research"`
-and skip the synthetic demo. The [self-hosting workflow](https://github.com/jessysw/contitext/blob/main/docs/self-hosting.md)
+and skip the synthetic demo. The [self-hosting workflow](https://github.com/contitext/contitext/blob/main/docs/self-hosting.md)
 covers project creation, access management, client setup, and backup recovery.
 These commands are included in both the PyPI package and the Compose release.
 
 ## Connect an MCP client
 
-The MCP Registry identifier is `io.github.jessysw/contitext`. The
-[Registry setup guide](https://github.com/jessysw/contitext/blob/main/docs/mcp-registry.md)
+The MCP Registry identifier is `io.github.contitext/contitext`. The
+[Registry setup guide](https://github.com/contitext/contitext/blob/main/docs/mcp-registry.md)
 explains the PyPI/stdio installation and required database configuration.
 
 After the quick start, add this server to a client that supports stdio MCP. Replace
@@ -115,9 +120,9 @@ the directory with your own absolute checkout path:
 ```
 
 Client configuration formats differ. The same command can be used by any stdio MCP
-client. Load [the agent protocol](https://github.com/jessysw/contitext/blob/main/integrations/PROJECT-CONTEXT-PROTOCOL.md) into the
+client. Load [the agent protocol](https://github.com/contitext/contitext/blob/main/integrations/PROJECT-CONTEXT-PROTOCOL.md) into the
 client's instruction mechanism and restart its MCP session. Client settings are changed only when you explicitly run the
-[adapter installer](https://github.com/jessysw/contitext/blob/main/docs/agent-installation.md). The MCP server runs locally inside the
+[adapter installer](https://github.com/contitext/contitext/blob/main/docs/agent-installation.md). The MCP server runs locally inside the
 existing app container and shares its database.
 
 | Tool | Purpose |
@@ -138,7 +143,7 @@ automatically from a configured full Git remote or directory. Existing selection
 take precedence; unmatched or ambiguous mappings do not bind a project. Agents
 read the resulting binding and never guess a project from a repository name.
 Workspace membership and project ACLs are enforced on the server.
-[API contracts and limits](https://github.com/jessysw/contitext/blob/main/docs/api.md)
+[API contracts and limits](https://github.com/contitext/contitext/blob/main/docs/api.md)
 describe what the server enforces and what the agent protocol requires.
 
 ## Commands
@@ -182,7 +187,7 @@ show help and unknown commands show an error with available commands. Arguments
 are preserved without Unicode normalization. These are agent instructions, not terminal
 subcommands. The terminal CLI currently runs and administers the service; it does
 not implement chat actions such as `use`, `status`, or `search`, and it does not
-set a global default project. See the [command reference](https://github.com/jessysw/contitext/blob/main/docs/commands.md) for
+set a global default project. See the [command reference](https://github.com/contitext/contitext/blob/main/docs/commands.md) for
 CLI options, compatibility entry points, and conversation scope behavior.
 
 ## Optional automation
@@ -244,15 +249,15 @@ status. Native installs use `contitext --env-file /absolute/private.env export
 --output /absolute/reader-vault --watch 60`.
 
 This is a generated, one-way reading copy. Edits are not imported. Keep personal
-notes elsewhere. See the [reader guide](https://github.com/jessysw/contitext/blob/main/docs/obsidian.md)
+notes elsewhere. See the [reader guide](https://github.com/contitext/contitext/blob/main/docs/obsidian.md)
 for existing-install permissions, remote copies, and troubleshooting.
 
 ## Development
 
-See [CONTRIBUTING.md](https://github.com/jessysw/contitext/blob/main/CONTRIBUTING.md) for the isolated PostgreSQL test setup.
-See [SECURITY.md](https://github.com/jessysw/contitext/blob/main/SECURITY.md) for trust boundaries and vulnerability reporting.
-Repository: [jessysw/contitext](https://github.com/jessysw/contitext).
+See [CONTRIBUTING.md](https://github.com/contitext/contitext/blob/main/CONTRIBUTING.md) for the isolated PostgreSQL test setup.
+See [SECURITY.md](https://github.com/contitext/contitext/blob/main/SECURITY.md) for trust boundaries and vulnerability reporting.
+Repository: [contitext/contitext](https://github.com/contitext/contitext).
 
 ## License
 
-[Apache License 2.0](https://github.com/jessysw/contitext/blob/main/LICENSE).
+[Apache License 2.0](https://github.com/contitext/contitext/blob/main/LICENSE).

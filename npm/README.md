@@ -37,7 +37,7 @@ For reproducible use, replace `@alpha` with `@0.8.4-alpha.1`.
 If you already installed the Python/Homebrew `contitext` executable, prefer `npx`
 over a global npm installation to avoid competing executables on `PATH`.
 
-After completing the [official setup](https://github.com/jessysw/contitext/blob/main/docs/installation.md):
+After completing the [official setup](https://github.com/contitext/contitext/blob/main/docs/installation.md):
 
 ```sh
 npx contitext@alpha --env-file /absolute/private.env doctor
@@ -64,12 +64,12 @@ For a client that accepts this configuration shape:
 ```
 
 Keep the private environment file outside version control. Use the
-[Registry setup guide](https://github.com/jessysw/contitext/blob/main/docs/mcp-registry.md)
+[Registry setup guide](https://github.com/contitext/contitext/blob/main/docs/mcp-registry.md)
 for required configuration. Installing this launcher does not create a database,
 seed a project, bind a conversation, or install client hooks.
 
 Chat instructions still use `contitext: <command>`; terminal arguments use the
-Python CLI syntax. See the [command reference](https://github.com/jessysw/contitext/blob/main/docs/commands.md).
+Python CLI syntax. See the [command reference](https://github.com/contitext/contitext/blob/main/docs/commands.md).
 
 ## Development and publication
 
