@@ -40,8 +40,8 @@ An [alpha npm launcher](npm/README.md) is available for macOS/Linux users with
 Node.js and uv. That separately versioned alpha still pins Python 0.8.4; it does
 not expose the new 0.9 capabilities. Use a stable installation path below for 0.9.0.
 
-The stable options below run the same Contitext implementation and expose the
-same eight MCP tools. None requires a private repository or a paid service.
+The stable options below run the same Contitext Core implementation and expose
+the same eight MCP tools.
 
 | Option | Requirements | Operation |
 | --- | --- | --- |
