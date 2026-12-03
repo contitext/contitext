@@ -137,6 +137,13 @@ def create_app(
         except AuthenticationError as exc:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
 
+    from contitext.limits import ResourceLimitError
+    @app.exception_handler(ResourceLimitError)
+    async def resource_limit(_: Request, exc: ResourceLimitError):
+        from fastapi.responses import JSONResponse
+        return JSONResponse({'error':exc.code},status_code=429 if exc.retry_after else 413,
+            headers={'Retry-After':str(exc.retry_after)} if exc.retry_after else {})
+
     @app.exception_handler(GrantDeniedError)
     async def grant_denied(_: Request, __: GrantDeniedError):
         return _json_error(403, "credential does not permit this operation")

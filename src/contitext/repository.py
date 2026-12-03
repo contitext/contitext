@@ -51,9 +51,19 @@ class ProjectCreationConflictError(RuntimeError):
 class Repository:
     """Only exposes project-filtered, authorization-aware operations."""
 
-    def __init__(self, session_factory: sessionmaker[Session], *, compatibility_workspace: str | None = None) -> None:
+    def __init__(self, session_factory: sessionmaker[Session], *, compatibility_workspace: str | None = None, max_event_read_bytes: int | None = None) -> None:
         self._session_factory = session_factory
         self.resolver = ProjectResolver(compatibility_workspace)
+        self.max_event_read_bytes = max_event_read_bytes
+
+    def _check_interactive_size(self, session, project_id):
+        if self.max_event_read_bytes is not None:
+            oversized = session.scalar(text("""SELECT EXISTS (SELECT 1 FROM context_events e
+                WHERE project_id=:project AND octet_length(row_to_json(e)::text)>:maximum)"""),
+                {'project':project_id,'maximum':self.max_event_read_bytes})
+            if oversized:
+                from contitext.limits import ResourceLimitError
+                raise ResourceLimitError('interactive_event_too_large_use_export')
 
     def ready(self) -> bool:
         try:
@@ -84,13 +94,16 @@ class Repository:
                     raise ValueError
             except (ValueError, UnicodeError) as exc:
                 raise ValueError("invalid project cursor") from exc
-        with self._session_factory() as session:
+        with self._session_factory.begin() as session:
             statement = self.resolver.authorized(principal).order_by(
                 Workspace.slug.collate("C"), Project.slug.collate("C"),
             ).limit(limit + 1)
             if after is not None:
                 statement = statement.where(tuple_(Workspace.slug.collate("C"), Project.slug.collate("C")) > tuple_(after[1], after[2]))
             rows = session.execute(statement).all()
+            from contitext.limits import admit
+            for workspace_id in sorted({w.id for _,w,_ in rows},key=str):
+                admit(session,workspace_id)
             projects = [AccessibleProject(
                 project_id=self.resolver.reference(p, w), display_name=p.display_name, status=p.status, role=role,
             ) for p, w, role in rows[:limit]]
@@ -114,6 +127,8 @@ class Repository:
             if identity is None:
                 raise AuthenticationError("authenticated principal is not provisioned")
             workspace, slug = self.resolver.workspace_for_creation(session, principal, request.project_id)
+            from contitext.limits import check_project_growth
+            check_project_growth(session,workspace.id)
             created = session.execute(insert(Project).values(
                 id=uuid4(), workspace_id=workspace.id, slug=slug, display_name=request.display_name, status="active",
             ).on_conflict_do_nothing(index_elements=[Project.workspace_id, Project.slug]).returning(Project)).scalar_one_or_none()
@@ -202,6 +217,9 @@ class Repository:
                 ContextEvent.project_id == project.id, ContextEvent.idempotency_key == request.idempotency_key,
             ))
             if existing_key is None:
+                from contitext.limits import policy, serialize_growth
+                if policy(session,project.workspace.id) is not None:
+                    serialize_growth(session,project.workspace.id)
                 from contitext.assembly import validate_lifecycle
                 validate_lifecycle(session, project.id, request)
             statement = (
@@ -227,6 +245,9 @@ class Repository:
                 .returning(ContextEvent)
             )
             event = session.execute(statement).scalar_one_or_none()
+            if event is not None:
+                from contitext.limits import check_event_growth
+                check_event_growth(session,project.workspace.id,event.event_id)
             if event is None:
                 event = session.execute(
                     select(ContextEvent).where(
@@ -266,6 +287,7 @@ class Repository:
         principal.require_operation("context_get")
         with self._session_factory.begin() as session:
             project = self.resolver.resolve(session, principal, project_id)
+            self._check_interactive_size(session, project.id)
             project_id = project.id
 
             def events(kind: str, limit: int, *, unresolved: bool = False) -> list[ContextEvent]:
@@ -293,6 +315,7 @@ class Repository:
         from contitext.assembly import assemble
         with self._session_factory.begin() as session:
             project = self.resolver.resolve(session, principal, project_id)
+            self._check_interactive_size(session, project.id)
             return assemble(session, project, options)
 
     @staticmethod
@@ -373,6 +396,7 @@ class Repository:
         )
         with self._session_factory.begin() as session:
             project = self.resolver.resolve(session, principal, project_id)
+            self._check_interactive_size(session, project.id)
             parameters["project_id"] = project.id
             cursor_identity = [str(principal.principal_id), str(project.id), query]
             if cursor:

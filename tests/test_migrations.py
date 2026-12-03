@@ -29,6 +29,8 @@ EXPECTED_TABLES = {
     "external_identities",
     "external_grants",
     "operator_operations",
+    "workspace_policies",
+    "workspace_usage",
 }
 
 

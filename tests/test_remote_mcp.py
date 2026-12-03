@@ -155,6 +155,52 @@ def test_remote_configuration_rejects_unsafe_urls():
             RemoteSettings(resource_url=url,issuer_url='https://issuer.example')
 
 
+def test_http_export_rechecks_scope_acl_suspension_and_revocation(remote):
+    from contitext.auth import PrincipalIdentity
+    from contitext.repository import Repository
+    from contitext.schemas import CreateProjectRequest, BindProjectRequest, RecordContextRequest
+    from contitext.operator_v1 import SuspensionRequest
+    factory,operator,url=remote
+    one,token,credential=key(operator,'one',url)
+    _,other,_=key(operator,'two',url)
+    repo=Repository(factory,compatibility_workspace='')
+    principal=PrincipalIdentity(one.principal_id,'One')
+    repo.create_project(principal,CreateProjectRequest(project_id='one/research',display_name='One'))
+    repo.bind_project(principal,BindProjectRequest(project_id='one/research',scope_id='s',session_id='s'))
+    saved=repo.record_context(principal,RecordContextRequest(project_id='one/research',scope_id='s',session_id='s',
+        agent_id=str(one.principal_id),source_kind='test',source_id='one',event_kind='note',payload={'text':'export'},idempotency_key='one'))
+    endpoint=url.replace('/mcp','/v1/export/one/research')
+    with httpx.Client(trust_env=False) as client:
+        assert client.get(endpoint).status_code==401
+        assert client.get(endpoint,headers={'Authorization':'Bearer '+other}).status_code==404
+        response=client.get(endpoint,headers={'Authorization':'Bearer '+token})
+        assert response.status_code==200, response.text
+        assert response.json()['events'][0]['event_id']==str(saved.event_id)
+        assert client.get(endpoint+'?cursor=invalid',headers={'Authorization':'Bearer '+token}).status_code==422
+        operator.suspend(SuspensionRequest(actor='test-operator',operation_id='suspend-export',workspace_id=one.workspace_id,
+            owner_principal_id=one.principal_id,suspended=True))
+        assert client.get(endpoint,headers={'Authorization':'Bearer '+token}).status_code==404
+        operator.revoke_credential(RevokeRequest(actor='test-operator',operation_id='revoke-export',credential_id=credential['credential_id']))
+        assert client.get(endpoint,headers={'Authorization':'Bearer '+token}).status_code==401
+
+
+def test_response_limit_counts_both_sdk_representations():
+    from types import SimpleNamespace
+    from uuid import uuid4
+    from mcp import types
+    from contitext.auth import PrincipalIdentity
+    from contitext.mcp_server import create_mcp_server
+    value=SimpleNamespace(model_dump=lambda **kw: {'summary':'x'*600000})
+    service=SimpleNamespace(get_context=lambda *a,**kw: value)
+    server=create_mcp_server(service,PrincipalIdentity(uuid4(),'Test'),run_in_threads=True)
+    request=types.CallToolRequest(method='tools/call',params=types.CallToolRequestParams(
+        name='context_get',arguments={'project_id':'test/project'}))
+    response=asyncio.run(server._mcp_server.request_handlers[types.CallToolRequest](request)).root
+    assert response.isError
+    assert 'response_too_large' in response.content[0].text
+    assert len(response.model_dump_json().encode())<1048576
+
+
 @pytest.mark.parametrize('issuer',['https://issuer.example','https://issuer.example/'])
 def test_metadata_preserves_exact_issuer_identifier(issuer):
     with running_server(None,issuer=issuer) as url:

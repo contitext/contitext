@@ -17,7 +17,7 @@ FORMAT = "contitext-upgrade-snapshot-v1"
 TABLES = ("projects", "principals", "project_acl", "scope_bindings", "context_events",
           "projection_offsets", "credentials", "credential_audit")
 CHECKS = (*TABLES, "effective_project_access", "project_creation_access")
-SUPPORTED = {"0001_foundation", "0002_credentials", "0003_workspaces", "0004_context_metadata", HEAD_REVISION}
+SUPPORTED = {"0001_foundation", "0002_credentials", "0003_workspaces", "0004_context_metadata", "0005_hosting_identity", HEAD_REVISION}
 
 
 def _fingerprint(rows):
@@ -41,7 +41,7 @@ def inspect_upgrade(database_url: str) -> dict:
             if revision not in SUPPORTED:
                 report["errors"].append("unsupported or uninitialized schema; use a fresh database for initialization or the matching release's upgrade procedure")
                 return report
-            namespaced = revision in {"0003_workspaces", "0004_context_metadata", HEAD_REVISION}
+            namespaced = revision in {"0003_workspaces", "0004_context_metadata", "0005_hosting_identity", HEAD_REVISION}
             workspaces = dict(session.execute(text("SELECT id::text, slug FROM workspaces")).all()) if namespaced else {}
             project_rows = list(session.scalars(text("SELECT row_to_json(p) FROM projects p")))
             references = {str(p["id"]): f"{workspaces[str(p['workspace_id'])]}/{p['slug']}" if namespaced else f"legacy/{p['id']}" for p in project_rows}

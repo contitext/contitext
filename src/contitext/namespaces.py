@@ -9,7 +9,7 @@ from uuid import UUID
 from sqlalchemy import select
 
 from contitext.auth import PrincipalIdentity, ProjectNotFoundError, ROLE_LEVEL
-from contitext.models import Project, ProjectACL, Workspace, WorkspaceMember
+from contitext.models import Project, ProjectACL, Workspace, WorkspaceMember, WorkspacePolicy
 
 SLUG = r"[A-Za-z0-9][A-Za-z0-9._-]*"
 
@@ -64,6 +64,8 @@ class ProjectResolver:
         principal_id = identity.principal_id if identity else principal_id
         statement = (select(Project, Workspace, ProjectACL.role)
                 .join(Workspace, Project.workspace_id == Workspace.id)
+                .outerjoin(WorkspacePolicy,WorkspacePolicy.workspace_id == Workspace.id)
+                .where(WorkspacePolicy.suspended_at.is_(None))
                 .join(WorkspaceMember, (WorkspaceMember.workspace_id == Workspace.id)
                       & (WorkspaceMember.principal_id == principal_id))
                 .join(ProjectACL, (ProjectACL.project_id == Project.id)
@@ -79,11 +81,14 @@ class ProjectResolver:
         if lock:
             # SHARE conflicts with both role updates and deletion. A revocation
             # waits for an already-authorized transaction; later calls fail closed.
-            statement = statement.with_for_update(read=True, of=(WorkspaceMember, ProjectACL))
+            statement = statement.with_for_update(read=True, of=(Workspace, WorkspaceMember, ProjectACL))
         row = session.execute(statement).one_or_none()
         if row is None or ROLE_LEVEL[row[2]] < ROLE_LEVEL[minimum_role]:
             raise ProjectNotFoundError("project not found")
         project, workspace, role = row
+        if lock:
+            from contitext.limits import admit
+            admit(session,workspace.id)
         return ResolvedProject(project, workspace, role, self.reference(project, workspace))
 
     def resolve(self, session, principal_id: UUID, reference: str, minimum_role="reader", *, lock=True):
@@ -97,12 +102,15 @@ class ProjectResolver:
         workspace_slug, project_slug = self.split(reference)
         identity = principal_id if isinstance(principal_id, PrincipalIdentity) else None
         principal_id = identity.principal_id if identity else principal_id
-        statement = select(Workspace).join(WorkspaceMember).where(
+        statement = select(Workspace).join(WorkspaceMember).outerjoin(WorkspacePolicy,WorkspacePolicy.workspace_id == Workspace.id).where(
+            WorkspacePolicy.suspended_at.is_(None),
             Workspace.slug == workspace_slug, WorkspaceMember.principal_id == principal_id,
-        ).with_for_update(read=True, of=WorkspaceMember)
+        ).with_for_update(read=True, of=(Workspace,WorkspaceMember))
         if identity is not None and identity.workspace_ids is not None:
             statement = statement.where(Workspace.id.in_(identity.workspace_ids))
         row = session.execute(statement).scalar_one_or_none()
         if row is None:
             raise ProjectNotFoundError("project not found")
+        from contitext.limits import admit
+        admit(session,row.id)
         return row, project_slug

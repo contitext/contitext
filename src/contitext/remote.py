@@ -180,7 +180,7 @@ def create_remote_app(factory, settings: RemoteSettings, *, introspection_client
     client = introspection_client or httpx.AsyncClient(timeout=5,trust_env=False,follow_redirects=False)
     verifier = RemoteVerifier(factory,settings,client)
     origin = urlsplit(settings.resource_url)
-    service = ContextService(Repository(factory,compatibility_workspace=''))
+    service = ContextService(Repository(factory,compatibility_workspace='',max_event_read_bytes=262144))
     server = create_mcp_server(service, request_identity,
         run_in_threads=True, token_verifier=verifier,
         auth=AuthSettings(issuer_url=settings.issuer_url,resource_server_url=settings.resource_url,
@@ -188,6 +188,34 @@ def create_remote_app(factory, settings: RemoteSettings, *, introspection_client
         stateless_http=True,json_response=True,max_request_body_size=settings.max_body_bytes,
         transport_security=TransportSecuritySettings(allowed_hosts=list(settings.allowed_hosts or (origin.netloc,)),
             allowed_origins=list(settings.allowed_origins or (origin.scheme+'://'+origin.netloc,))))
+    @server.custom_route('/v1/export/{workspace}/{project}', methods=['GET'])
+    async def export(request: Request):
+        from functools import partial
+        from contitext.auth import GrantDeniedError, ProjectNotFoundError
+        from contitext.limits import ResourceLimitError
+        from contitext.portable import export_project
+        token=get_access_token()
+        if not isinstance(token,CoreAccessToken):
+            return JSONResponse({'error':'authentication_required'},401)
+        if 'contitext' not in token.scopes:
+            return JSONResponse({'error':'insufficient_scope'},403)
+        try:
+            result=await anyio.to_thread.run_sync(partial(export_project,factory,token.identity,
+                request.path_params['workspace']+'/'+request.path_params['project'],
+                cursor=request.query_params.get('cursor'),limit=int(request.query_params.get('limit','100'))),abandon_on_cancel=True)
+            return JSONResponse(result)
+        except ProjectNotFoundError:
+            return JSONResponse({'error':'project_not_found'},404)
+        except GrantDeniedError:
+            return JSONResponse({'error':'insufficient_scope'},403)
+        except ResourceLimitError as error:
+            return JSONResponse({'error':error.code},429 if error.retry_after else 413,
+                headers={'Retry-After':str(error.retry_after)} if error.retry_after else {})
+        except ValueError:
+            return JSONResponse({'error':'invalid_export_request'},422)
+        except SQLAlchemyError:
+            return JSONResponse({'error':'storage_unavailable'},503)
+
     @server.custom_route('/health/ready', methods=['GET'])
     async def ready(request: Request):
         ok = await anyio.to_thread.run_sync(service.ready)
@@ -223,7 +251,13 @@ def app_from_env():
     from sqlalchemy import create_engine
     engine = create_engine(settings.database_url,pool_pre_ping=True,pool_size=5,max_overflow=5,pool_timeout=5,
         connect_args={'connect_timeout':5,'options':'-c statement_timeout=10000 -c lock_timeout=5000'})
-    app = create_remote_app(create_session_factory(engine),RemoteSettings.from_env())
+    from contitext.database_roles import require_runtime_role
+    try:
+        require_runtime_role(engine)
+        app = create_remote_app(create_session_factory(engine),RemoteSettings.from_env())
+    except BaseException:
+        engine.dispose()
+        raise
     previous = app.router.lifespan_context
     @asynccontextmanager
     async def lifespan(application):

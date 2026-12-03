@@ -146,6 +146,6 @@ def test_084_upgrade_preserves_legacy_credentials_and_refuses_grant_loss(migrate
     assert identity.principal_id == principal_id and identity.operations is None and identity.workspace_ids is None
     operator = OperatorV1(factory,allowed_actors=frozenset({'test-operator'}))
     provision(operator)
-    with pytest.raises(RuntimeError,match='hosting identity data'):
+    with pytest.raises(RuntimeError,match='hosting identity data|workspace policies'):
         command.downgrade(config,'0004_context_metadata')
     engine.dispose()

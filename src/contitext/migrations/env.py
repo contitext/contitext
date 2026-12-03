@@ -4,7 +4,7 @@ from logging.config import fileConfig
 import os
 
 from alembic import context
-from sqlalchemy import engine_from_config, pool
+from sqlalchemy import engine_from_config, pool, text
 
 from contitext.models import Base
 
@@ -38,9 +38,19 @@ def run_migrations_online() -> None:
         poolclass=pool.NullPool,
     )
     with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
-        with context.begin_transaction():
-            context.run_migrations()
+        # One migrator per database, including independently launched replicas.
+        acquired = connection.scalar(text("SELECT pg_try_advisory_lock(hashtextextended('contitext:schema-migration',0))"))
+        connection.commit()
+        if not acquired:
+            raise RuntimeError("another Core migration is running; retry after it finishes")
+        try:
+            context.configure(connection=connection, target_metadata=target_metadata)
+            with context.begin_transaction():
+                context.run_migrations()
+        finally:
+            connection.rollback()
+            connection.execute(text("SELECT pg_advisory_unlock(hashtextextended('contitext:schema-migration',0))"))
+            connection.commit()
 
 
 if context.is_offline_mode():
