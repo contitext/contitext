@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Add explicit human, agent and service-account identities, project-bounded
+  credentials, current human sponsorship and reviewed collaboration-policy
+  activation. Binary/schema upgrades retain legacy policy and permissions.
+- Store authenticated event attribution separately from caller-supplied labels;
+  add atomic permission audit, bounded security retention and separately
+  authorized project/workspace/operator audit views.
+- Add authorized human sharing APIs and a named-connection remote sharing CLI,
+  with exact revisions, recipient generations, idempotent receipts, last-owner
+  protection and removal/readmission fences. Invitation orchestration remains a
+  consumer responsibility with an executable acceptance contract.
+- Add published 0.9.0/0.9.1 upgrade rehearsals and opt-in actual Codex MCP
+  acceptance. See the [0.10 acceptance record](docs/acceptance-0.10.md) for
+  validated boundaries and remaining release gates. This work is unreleased.
+
 - Add conversation-local route selection with revision checks, original-target
   handoffs, partial-failure reports and binding fences on scoped calls. Named
   connectors retain eight Core tools; a local helper performs explicit selection.

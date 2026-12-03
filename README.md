@@ -30,7 +30,10 @@ deployment paths, two independently authenticated agents and a visible handoff.
 See [release validation](docs/acceptance-0.9.md), [workspaces](docs/workspaces.md),
 [upgrade and recovery](docs/upgrading-to-0.9.md), and [the release plan](docs/v0.9-plan.md).
 The [roadmap](docs/roadmap.md) separates released behavior from the planned
-0.10 collaboration and 0.11 migration/onboarding work.
+0.10 collaboration and 0.11 migration/onboarding work. The unmerged 0.10 candidate
+has [implementation and acceptance evidence](docs/acceptance-0.10.md); it is not a
+published upgrade. Candidate operators should review the
+[0.10 compatibility and upgrade procedure](docs/upgrading-to-0.10.md).
 The [0.8.x automation plan](docs/automation-0.8.md) records the feature deliveries.
 See [agent coverage](docs/agent-coverage.md), [hook diagnostics](docs/hook-diagnostics.md)
 and the [completed client plan](docs/clients-0.8.2.md) for capabilities and boundaries.
