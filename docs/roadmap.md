@@ -1,5 +1,22 @@
 # Roadmap
 
+## Agreed release sequence
+
+Planning direction reviewed on 2026-12-03. Future rows describe intended work,
+not shipped capabilities or authorization to change running deployments.
+
+| Version | Goal | State |
+| --- | --- | --- |
+| 0.9.0 | Validate Core remote operation and hosting integration | Released; an operated service has separate acceptance gates |
+| [0.9.1](v0.9.1-plan.md) | Multi-user, multi-agent, multi-instance project continuity: connections, identity, workspace access, sharing and audit | Planned; extend the existing Workspace/ACL model |
+| [0.9.2](v0.9.2-plan.md) | Bidirectional project migration, onboarding and improvements from real use | Planned; preserve self-hosting and exit portability |
+
+Broader promotion targets completion of the 0.9.1 product and security acceptance
+plus the hosting operator's operational gates. A small invitation beta need not
+wait for every 0.9.1 feature, provided its supported use, remaining limitations,
+recovery readiness and admission have been explicitly accepted. A Core release
+does not open a hosted service. This update sets no 1.0 scope or schedule.
+
 ## v0.5: standalone foundation
 
 PostgreSQL event storage, REST, six stdio MCP tools, explicit scope selection,
@@ -32,7 +49,7 @@ reader guidance are included in 0.8.0. Maintainer-run validation is recorded in
 [release evidence](acceptance-0.8.md). External user feedback is welcome and is not
 a prerequisite for a release.
 
-## Before v1.0
+## Ongoing work from v0.8
 
 The [v0.8.0 plan](v0.8-plan.md) records the completed self-hosting work.
 The [subsequent 0.8.x plan](automation-0.8.md) covers deterministic project
@@ -72,9 +89,17 @@ describes the generic interfaces and requirements for operators consuming Core.
 Core 0.9.0 delivers these capabilities. See [release acceptance](acceptance-0.9.md)
 for the tested client modes and limits.
 
-The 0.9.1 follow-up targets an idempotent trusted-operator interface for complete
-identity erasure, including dependency refusal and minimum retained audit data.
-It is not part of 0.9.0; workspace purge alone does not erase all identity metadata.
+The [0.9.1 plan](v0.9.1-plan.md) retains the complete identity-erasure follow-up
+and adds explicit multi-instance connections, independent identities, shared
+workspace/project access and authenticated audit attribution. Existing Workspace,
+membership, project ACL and credential mechanisms are the starting point, not
+features to replace or claim as newly implemented. Workspace purge alone does
+not erase all identity metadata.
+
+The [0.9.2 plan](v0.9.2-plan.md) adds verified project import/migration in both
+directions between independent installations, better onboarding and explicit,
+opt-in project/connection resolution. Portable export already exists; a tested
+cross-instance import/cutover workflow does not.
 
 Self-hosters retain the complete Core product. Account sites, hosting operations
 and provider-specific policy are outside this repository's development plan.
