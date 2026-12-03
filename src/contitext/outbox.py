@@ -75,10 +75,15 @@ def stage(args, event):
     if not isinstance(summary,str) or not summary.strip():
         return None
     scope, session = identity(args.client,event)
-    connection = load_connection(args.connection)
+    from contitext.routes import effective_connection, pinned_route
+    connection = effective_connection(args.connection,scope)
     path = state_path(args.state_dir, connection, scope)
     with mapping_lock(path), mapping_lock(args.state_dir / 'outbox'):
-        state = read_local_json(path,private=True)
+        from contitext.state_migration import blocked
+        if blocked(args.state_dir,connection,scope):
+            raise ResolutionError('legacy capture is blocked by an explicit state migration; use its verified destination')
+        state = ({'version':1,'connection':connection_key(connection),'binding':pinned_route(connection,scope)[1]['binding']}
+                 if '_contitext' in connection else read_local_json(path,private=True))
         if state.get('version') != 1 or state.get('connection') != connection_key(connection):
             return None
         binding = state.get('binding')
@@ -112,6 +117,16 @@ def stage(args, event):
 
 
 async def flush(client, args, connection, binding):
+    from contitext.routes import guard
+    async with guard(client,connection,binding['scope_id'],binding=binding):
+        with mapping_lock(args.state_dir / 'outbox'):
+            return await _flush(client,args,connection,binding)
+
+
+async def _flush(client, args, connection, binding):
+    from contitext.state_migration import blocked
+    if blocked(args.state_dir,connection,binding['scope_id']):
+        return 0
     tools = await client.list_tools()
     tool = next((t for t in tools.tools if t.name == 'context_record'),None)
     properties = tool.inputSchema.get('properties',{}) if tool else {}

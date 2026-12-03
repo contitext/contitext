@@ -57,7 +57,7 @@ def load_verified_profile(path):
         raise ResolutionError('verified profile requires connection, instance and principal UUIDs')
     identity = {k: _uuid(v) for k, v in identity.items()}
     transport = validate_transport(data['transport'])
-    return {**transport, '_contitext': identity}
+    return {**transport, '_contitext': identity, '_contitext_path': str(path.absolute())}
 
 
 def load_registry(path):
@@ -96,6 +96,8 @@ def _write(path, data):
         with os.fdopen(fd, 'wb') as stream:
             stream.write(content); stream.flush(); os.fsync(stream.fileno())
         os.replace(temporary, path)
+        from contitext.outbox import sync_directory
+        sync_directory(path.parent)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
@@ -155,7 +157,7 @@ async def enroll(path, name, source, expected_instance, expected_principal, *, t
             raise ResolutionError('connection profile path already exists')
         identity = dict(connection_id=identifier, instance_id=expected_instance, principal_id=expected_principal)
         _write(profile_path, {'version': 2, 'identity': identity,
-                              'transport': {k: v for k, v in transport.items() if k != '_contitext'}})
+                              'transport': {k: v for k, v in transport.items() if not k.startswith('_contitext')}})
         registry['connections'][name] = {**identity, 'profile': str(profile_path),
                                          'enrolled_at': datetime.now(timezone.utc).isoformat()}
         try:
@@ -255,6 +257,10 @@ async def remote_project(args, profile):
 def add_arguments(commands):
     parser = commands.add_parser('connection', help='Manage named, identity-pinned remote connections.')
     actions = parser.add_subparsers(dest='connection_action', required=True)
+    from contitext.routes import add_arguments as route_arguments
+    route_arguments(actions)
+    from contitext.state_migration import add_arguments as migration_arguments
+    migration_arguments(actions)
     actions.add_parser('list', help='List enrolled identities; does not probe health or select a project.')
     inspect = actions.add_parser('inspect', help='Read authenticated server identity before enrollment.')
     inspect.add_argument('--profile', type=Path, required=True)
@@ -271,6 +277,12 @@ def add_arguments(commands):
 
 def manage(args):
     action, path = args.connection_action, args.connections_file
+    if action == 'route':
+        from contitext.routes import manage as manage_routes
+        return manage_routes(args)
+    if action == 'migrate-state':
+        from contitext.state_migration import manage as migrate_state
+        return migrate_state(args)
     if action in {'add', 'inspect'} and not .1 <= args.timeout <= 30:
         raise ResolutionError('connection timeout must be between 0.1 and 30 seconds')
     if action == 'list': return list_connections(path)

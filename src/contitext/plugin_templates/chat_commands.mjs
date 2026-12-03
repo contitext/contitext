@@ -5,6 +5,26 @@ export const commands = Object.freeze(['help', 'list', 'create', 'use', 'current
 export const help = `Contitext chat commands: ${commands.join(', ')}. Use contitext: <command> [args].`;
 const prefix = /^[ \t\u3000]*contitext[ \t\u3000]*[:\uff1a][ \t\u3000]*/i;
 
+function selectionArguments(result) {
+  const invalid = value => ({...value, action: 'error', message: 'Invalid Contitext selection arguments.'});
+  const command = result.command;
+  let args = result.args;
+  if (!['list', 'create', 'use'].includes(command)) {
+    return ['current', 'get', 'status'].includes(command) && args.replace(/[ \t\u3000]/g, '') ? invalid(result) : result;
+  }
+  if (args.startsWith('--connection')) {
+    const match = /^--connection[ \t\u3000]+([A-Za-z][A-Za-z0-9_-]{0,63})(?=[ \t\u3000]|$(?![\s\S]))/.exec(args);
+    if (!match) return invalid(result);
+    args = args.slice(match[0].length).replace(/^[ \t\u3000]+/, '');
+    result = {...result, connection: match[1], args};
+  }
+  const creation = /^[^ \t\u3000\r\n-][^ \t\u3000\r\n]*[ \t\u3000]+--name[ \t\u3000]+"((?:[^"\r\n\\]|\\.)*)"[ \t\u3000]*$(?![\s\S])/.exec(args);
+  const valid = command === 'list' ? !args.replace(/[ \t\u3000]/g, '') : command === 'use'
+    ? /^[^ \t\u3000\r\n-][^ \t\u3000\r\n]*[ \t\u3000]*$(?![\s\S])/.test(args)
+    : creation && Boolean(creation[1].replace(/^[ \t\u3000]+|[ \t\u3000]+$/g, ''));
+  return valid ? result : invalid(result);
+}
+
 export function parseChatCommand(text) {
   if (typeof text !== 'string') return {match: false};
   const match = prefix.exec(text);
@@ -17,5 +37,5 @@ export function parseChatCommand(text) {
   const result = {match: true, command, args};
   if (!command || command === 'help') return {...result, action: 'help', message: help};
   if (!commands.includes(command)) return {...result, action: 'error', message: `Unknown Contitext command. ${help}`};
-  return {...result, action: 'dispatch'};
+  return selectionArguments({...result, action: 'dispatch'});
 }

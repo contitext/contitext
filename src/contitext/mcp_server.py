@@ -133,6 +133,7 @@ def create_mcp_server(service: ContextService, principal: PrincipalIdentity | Ca
         current: list[str] | None = None,
         blockers: list[str] | None = None,
         event_metadata: EventMetadata | None = None,
+        expected_binding_updated_at: datetime | None = None,
     ) -> ContextEventResult:
         return service.create_handoff(identity(), HandoffRequest(
             project_id=project_id,
@@ -148,6 +149,7 @@ def create_mcp_server(service: ContextService, principal: PrincipalIdentity | Ca
             blockers=blockers or [],
             idempotency_key=idempotency_key,
             event_metadata=event_metadata,
+            expected_binding_updated_at=expected_binding_updated_at,
         ))
 
     @tool(name="project_list", structured_output=True)

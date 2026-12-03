@@ -48,16 +48,19 @@ async def verify():
             '--expect-instance', identity['instance_id'], '--expect-principal', identity['principal_id'])
     config = cli('connection', 'client-config')['mcpServers']
     scope = 'installed-named-' + uuid4().hex
+    selected=cli('connection','route','select','--connection','first','--scope-id',scope,
+                 '--session-id',scope,'--project',args.project,'--expect-revision','unbound')
+    bound=selected['route']['binding']
     with (args.directory/'connector-diagnostics.log').open('w') as errors:
         async with stdio_client(StdioServerParameters(**config['contitext-first']), errlog=errors) as (r, w):
             async with ClientSession(r, w) as client:
                 await client.initialize()
                 assert len((await client.list_tools()).tools) == 8
                 await available(client, 'project_list', {})
-                result = await client.call_tool('project_bind',
-                    {'scope_id':scope, 'session_id':scope, 'project_id':args.project})
-                assert not result.isError
-                bound = result.structuredContent
+                assert (await client.call_tool('project_bind',
+                    {'scope_id':scope, 'session_id':scope, 'project_id':args.project})).isError
+                assert not (await client.call_tool('context_get',
+                    {'project_id':bound['project_id'],'route_scope_id':scope})).isError
                 cli('connection', 'use', 'second')
                 cli('connection', 'rename', 'first', 'renamed')
                 renamed = cli('connection', 'client-config')['mcpServers']['contitext-renamed']
@@ -68,6 +71,12 @@ async def verify():
                     async with ClientSession(r2, w2) as second:
                         await second.initialize()
                         assert await available(second, 'project_current', {'scope_id':scope}) == bound
+                async with stdio_client(StdioServerParameters(**config['contitext-second']), errlog=errors) as (r3, w3):
+                    async with ClientSession(r3,w3) as inactive:
+                        await inactive.initialize()
+                        await available(inactive,'project_list',{})
+                        assert (await inactive.call_tool('context_get',
+                            {'project_id':bound['project_id'],'route_scope_id':scope})).isError
     print('Installed named connector: authenticated enrollment, generated launch, default/alias invariance and restart passed')
 
 

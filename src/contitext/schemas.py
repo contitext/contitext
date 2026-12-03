@@ -123,6 +123,7 @@ class HandoffRequest(BaseModel):
     blockers: list[str] = Field(default_factory=list)
     idempotency_key: str = Field(min_length=1)
     event_metadata: EventMetadata | None = None
+    expected_binding_updated_at: datetime | None = None
 
 
 class ContextEventResult(BaseModel):

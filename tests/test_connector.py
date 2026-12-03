@@ -183,7 +183,8 @@ def test_real_stdio_offline_initialize_catalog_and_error(tmp_path):
     asyncio.run(run())
 
 
-def test_real_stdio_remote_process_loss_recovers_same_local_session(migrated_database_url,tmp_path):
+@pytest.mark.parametrize('verified',[False,True])
+def test_real_stdio_remote_process_loss_recovers_same_local_session(migrated_database_url,tmp_path,verified):
     from datetime import datetime, timedelta, timezone
     from sqlalchemy import create_engine
     from contitext.auth import GRANT_OPERATIONS
@@ -213,9 +214,23 @@ threading.Thread(target=watch,daemon=True).start()
 from contitext.cli import main
 main(['--env-file',sys.argv[2],'mcp'])
 ''')
+    import contitext
+    worker.write_text(worker.read_text().replace('from contitext.cli import main',
+        'sys.path.insert(0,'+repr(str(Path(contitext.__file__).parents[1]))+')\nfrom contitext.cli import main'))
     profile=tmp_path/'remote.json';profile.write_text(json.dumps({'command':sys.executable,'args':[str(worker),str(gate),str(env)]}))
+    registry=tmp_path/'connections.json'
+    if verified:
+        from contitext.connections import enroll,entry_for
+        from contitext.instance import instance_id
+        gate.touch()
+        asyncio.run(enroll(registry,'local',profile,str(instance_id(factory)),str(owner.principal_id)))
+        gate.unlink()
+        profile=Path(entry_for(registry,'local')[1]['profile'])
+    launcher=tmp_path/'connector.py'
+    launcher.write_text('import sys\nsys.path.insert(0,'+repr(str(Path(contitext.__file__).parents[1]))+')\n'
+                        'from contitext.cli import main\nmain()\n')
     async def run():
-        params=StdioServerParameters(command=sys.executable,args=['-m','contitext.cli','connect','--connection',str(profile)])
+        params=StdioServerParameters(command=sys.executable,args=[str(launcher),'connect','--connection',str(profile)])
         async with stdio_client(params) as (read,write):
             async with ClientSession(read,write) as session:
                 await session.initialize()
@@ -230,7 +245,11 @@ main(['--env-file',sys.argv[2],'mcp'])
                             await asyncio.sleep(.1)
                 await restored('project_list',{})
                 assert not (await session.call_tool('project_create',{'project_id':'one/research','display_name':'Recovery'})).isError
-                binding=(await session.call_tool('project_bind',{'project_id':'one/research','scope_id':'same','session_id':'same'})).structuredContent
+                if verified:
+                    from contitext.routes import select
+                    binding=(await select(registry,'local','same','same','one/research','unbound'))['route']['binding']
+                else:
+                    binding=(await session.call_tool('project_bind',{'project_id':'one/research','scope_id':'same','session_id':'same'})).structuredContent
                 gate.unlink()
                 await asyncio.sleep(.1)
                 assert (await session.call_tool('project_current',{'scope_id':'same'})).isError
@@ -238,6 +257,8 @@ main(['--env-file',sys.argv[2],'mcp'])
                 gate.touch()
                 current=(await restored('project_current',{'scope_id':'same'})).structuredContent
                 assert current==binding
+                if verified:
+                    assert not (await session.call_tool('context_get',{'project_id':'one/research','route_scope_id':'same'})).isError
     try:
         asyncio.run(run())
     finally:

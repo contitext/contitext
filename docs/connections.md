@@ -1,11 +1,11 @@
-# Named connections (unreleased 0.10 foundation)
+# Named connections (unreleased 0.10)
 
 A named connection is a private local profile for one authenticated Core instance
 and one principal. Each generated MCP entry runs its own persistent connector.
-This foundation does not yet implement conversation route switching, chat
-`--connection` syntax, or migration of existing hook/outbox state. Those are
-separate C10-1 acceptance requirements. Keep existing installations on their
-original profiles until that migration is available.
+Conversation routing uses a private local helper and explicit selections. Native
+host acceptance remains separate from installed-package and SDK tests; see the
+supported-host requirements below. Keep existing pending state on its original
+profile until explicitly verifying and migrating it.
 
 ## Enroll an authenticated endpoint
 
@@ -59,7 +59,7 @@ as owner, and neither operation binds a conversation. Output identifies the loca
 connection, instance and principal UUIDs. A failed creation can have an unknown
 outcome; inspect the original project before retrying.
 
-Only remote project list/create are included in this foundation. Unsupported
+Only remote project list/create are included in this interface. Unsupported
 remote actions fail; they never retry against a local database. Once a CLI
 remote default is selected, trusted database administration requires explicit
 `--local-operator` before the command, for example:
@@ -125,3 +125,110 @@ identity from a verified same-deployment backup, or explicitly enroll the new
 identity. Do not work around this check by replacing a verified profile with an
 unversioned one. Tombstone-related downgrade restrictions from migration 0007
 still apply; see [identity erasure](identity-erasure.md).
+
+## Conversation selection
+
+A CLI default never selects a conversation. Installed named adapters include the
+exact helper executable/registry and immutable identities. The agent reads its
+private route, then verifies the selected server's `project_current`. Only
+`list`, `create`, and `use` accept a leading chat `--connection NAME`:
+
+```text
+contitext: list --connection private
+contitext: create --connection private team/launch --name "Launch"
+contitext: use --connection private team/launch
+```
+
+List/create do not bind or switch. Without a flag, use the active route or the
+sole configured entry; multiple entries with no route require explicit choice.
+All other project commands use the selected route. Text resembling flags inside
+search/record/checkpoint/handoff payloads remains literal.
+
+The equivalent helper operations are:
+
+```sh
+contitext connection route current --scope-id codex:stable-conversation
+contitext connection route select --connection private \
+  --scope-id codex:stable-conversation --session-id stable-session \
+  --project team/launch --expect-revision unbound
+```
+
+Use the returned revision for later selections. An existing target requires
+`--handoff-file /absolute/private/handoff.json` if material work is unsaved, or
+`--no-unsaved-work` if there is none. The handoff file is a complete Core
+`context_handoff` request for the original binding, including its revision and
+original idempotency key. The helper performs that authenticated handoff before
+binding/reading the destination. Selecting the identical target needs no empty
+handoff. It never generates or repeats an application write automatically.
+
+Routes are caller-owned 0600 files under the registry directory's private
+`.contitext-routes` directory, keyed by a hash of the stable conversation scope.
+The route stores the immutable identity tuple, exact profile path, authoritative
+binding and revision. Selection serializes with local scoped calls and publishes
+only after the target has been bound, read and rechecked. A concurrent selection
+with an old revision fails. A remote binding change fences writes until explicit
+selection refreshes it. The agent still decides whether chat contains unsaved
+work; local state cannot infer that from arbitrary conversation text.
+
+Selection errors report the phase, observed local revision, acknowledged old
+handoff event and known destination binding. A destination binding may exist even
+though its context read failed and the original route remains selected. A write
+whose acknowledgement was lost is marked potentially unknown. Reconcile against
+the original target/key; do not claim rollback across independent instances.
+
+The eight Core context tool names are unchanged. Verified **local connectors**
+require `route_scope_id` on `context_get`/`context_search` and strip it before
+forwarding. Scoped writes use their existing `scope_id`; the connector confirms
+both identity and binding and supplies `expected_binding_updated_at`. That optional
+revision fence now also exists on Core `context_handoff`. Direct local
+`project_bind` on a verified connector directs the caller to the helper, which
+performs the underlying Core bind before publishing the route. Legacy profiles
+retain their original signatures and binding behavior.
+
+Supported hosts must expose independently named MCP entries and permit the
+installed local helper through their normal execution permissions. A host with
+only MCP tool access cannot persist verified routes with this design; report that
+limitation without pretending to save state. Native Codex, Claude Code and Zed/ACP
+version/transport acceptance must be recorded before a release claim. The helper
+is a one-shot client of Core, not a multiplexing MCP server.
+
+## Lifecycle state and explicit migration
+
+Verified hooks follow only the conversation's saved route, even when their
+initial profile points at another configured connection. They never recover a
+missing route from a directory, CLI default or matching scope on another server.
+New candidates use the selected immutable identity and binding; old pending
+requests keep their original destination/revision and are not retagged on a
+switch. An alias change or same-principal credential rotation keeps the state key.
+Existing direct database readers remain local operator interfaces; remote CLI
+selection cannot redirect their output or enable unsupported remote export.
+
+Before migration, stop old hook workers and upgrade the local installed package.
+Back up the private state and retain the original unversioned transport profile.
+Enroll the endpoint, explicitly select the existing conversation/project, and
+confirm the returned binding revision without rebinding it unnecessarily:
+
+```sh
+contitext connection migrate-state private \
+  --legacy-profile /absolute/private/old-profile.json \
+  --state-dir /absolute/private/outbox \
+  --scope-id codex:stable-conversation \
+  --expect-binding-revision EXACT_RETURNED_TIMESTAMP
+```
+
+The original endpoint must now provide authenticated metadata proving the same
+instance/principal as the enrolled profile. Both must return the identical
+original binding; legacy servers without metadata cannot be verified. The
+migration preserves each complete request, payload, source and idempotency key.
+Only private routing envelopes/filenames change. Add both `--mappings OLD` and
+`--output-mappings NEW` to copy explicit mappings to the verified identity key;
+the source is retained and different existing output is refused.
+
+A durable migration receipt blocks the old source before any copy and blocks
+incomplete destination delivery. Resume with the identical arguments after an
+interruption. Once complete, acknowledged destination files may disappear
+normally. Candidates pinned to other revisions remain unchanged, blocked and
+counted as unresolved; they require explicit reconciliation. Do not edit the
+receipt to unblock old binaries. Older workers do not understand this fence,
+which is why stopping/upgrading them first is required. Migration is local only;
+it never copies context across instances or sends pending application writes.

@@ -119,3 +119,28 @@ installing an agent adapter does not enable or select a vault.
 
 Optional native lifecycle hooks are installed separately through [session start](session-hooks.md)
 and [candidate checkpoints](checkpoints.md). MCP installation alone does not enable capture.
+
+## Named profiles (unreleased 0.10)
+
+After [authenticated enrollment](connections.md), generate all named entries and
+supply the same explicit registry to the installer from the candidate source:
+
+```sh
+contitext connection client-config > named-client.json
+sh scripts/install-agent-adapters.sh --config named-client.json \
+  --connections-file /absolute/private/connections.json \
+  --target codex --target claude --target zed --dry-run
+```
+
+Apply by omitting `--dry-run`. The registry, arguments and profile paths must match
+the generated configuration. Each target gets one launcher per connection and
+trusted instructions containing the exact local route helper and immutable
+identities. Unrelated entries and restrictions are preserved. Installation does
+not select a route or change the CLI default. An existing legacy `contitext`
+entry requires explicit `--replace-server contitext`; never leave an ambiguous
+legacy entry beside the new named set. Reload the client after activation.
+
+Hosts need both named MCP entries and local helper execution. Configuration tests
+cover all installer targets, but do not establish real-host routing/recovery
+acceptance. Use [the conversation and migration rules](connections.md) and record
+actual client versions before claiming release support.
