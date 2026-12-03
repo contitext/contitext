@@ -8,14 +8,17 @@ not shipped capabilities or authorization to change running deployments.
 | Version | Goal | State |
 | --- | --- | --- |
 | 0.9.0 | Validate Core remote operation and hosting integration | Released; an operated service has separate acceptance gates |
-| [0.9.1](v0.9.1-plan.md) | Multi-user, multi-agent, multi-instance project continuity: connections, identity, workspace access, sharing and audit | Planned; extend the existing Workspace/ACL model |
-| [0.9.2](v0.9.2-plan.md) | Bidirectional project migration, onboarding and improvements from real use | Planned; preserve self-hosting and exit portability |
+| [0.10](v0.10-plan.md) | Multi-user, multi-agent, multi-instance project continuity: connections, identity, workspace access, sharing, audit and complete identity erasure | Planned; extend the existing Workspace/ACL model |
+| [0.11](v0.11-plan.md) | Bidirectional project migration, onboarding and improvements from real use | Planned; developed alongside the invitation beta |
 
-Broader promotion targets completion of the 0.9.1 product and security acceptance
-plus the hosting operator's operational gates. A small invitation beta need not
-wait for every 0.9.1 feature, provided its supported use, remaining limitations,
-recovery readiness and admission have been explicitly accepted. A Core release
-does not open a hosted service. This update sets no 1.0 scope or schedule.
+0.9.x patch releases contain only fixes to 0.9.0. New capabilities and schema
+changes use minor versions, so a dependency pinned to `~=0.9.0` never receives a
+collaboration migration.
+
+A hosted invitation beta starts only after 0.10 passes its Core product and
+security acceptance and the hosting operator passes its operational and privacy
+gates. 0.11 does not gate the beta; it is developed with beta feedback. A Core
+release does not open a hosted service. This update sets no 1.0 scope or schedule.
 
 ## v0.5: standalone foundation
 
@@ -89,14 +92,14 @@ describes the generic interfaces and requirements for operators consuming Core.
 Core 0.9.0 delivers these capabilities. See [release acceptance](acceptance-0.9.md)
 for the tested client modes and limits.
 
-The [0.9.1 plan](v0.9.1-plan.md) retains the complete identity-erasure follow-up
+The [0.10 plan](v0.10-plan.md) retains the complete identity-erasure follow-up
 and adds explicit multi-instance connections, independent identities, shared
 workspace/project access and authenticated audit attribution. Existing Workspace,
 membership, project ACL and credential mechanisms are the starting point, not
 features to replace or claim as newly implemented. Workspace purge alone does
 not erase all identity metadata.
 
-The [0.9.2 plan](v0.9.2-plan.md) adds verified project import/migration in both
+The [0.11 plan](v0.11-plan.md) adds verified project import/migration in both
 directions between independent installations, better onboarding and explicit,
 opt-in project/connection resolution. Portable export already exists; a tested
 cross-instance import/cutover workflow does not.

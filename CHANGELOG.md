@@ -23,8 +23,11 @@
 - Reject erased identities across credentials, existing sessions and administration;
   add migration 0007 with downgrade refusal after erasure. This is unreleased 0.10 work.
 
-- Document the planned 0.9.1 collaboration/connection work and 0.9.2 portability,
+- Document the planned 0.10 collaboration/connection work and 0.11 portability,
+
   onboarding and feedback work. These plans add no runtime capabilities.
+- Retarget the identity-erasure follow-up from the initial 0.9.1 plan to 0.10;
+  reserve 0.9.x for fixes to 0.9.0.
 
 ## 0.9.1 — 2026-12-03
 
@@ -33,7 +36,6 @@
   ghcr.io/contitext/contitext.
 - No product behavior, schema, package name or license changes. The separately
   versioned npm alpha continues to pin Python 0.8.4; Homebrew stays in its existing tap.
-
 
 ## 0.9.0 — 2026-12-03
 
