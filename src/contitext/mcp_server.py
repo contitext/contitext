@@ -33,7 +33,7 @@ from contitext.service import ContextService
 
 
 def create_mcp_server(service: ContextService, principal: PrincipalIdentity | Callable[[], PrincipalIdentity],
-                      *, run_in_threads: bool = False, **server_options) -> FastMCP:
+                      *, run_in_threads: bool = False, instance_id=None, **server_options) -> FastMCP:
     server = FastMCP("contitext", log_level="WARNING", **server_options)
 
     def tool(**options):
@@ -170,8 +170,10 @@ def create_mcp_server(service: ContextService, principal: PrincipalIdentity | Ca
     from mcp.types import ListToolsResult
     @server._mcp_server.list_tools()
     async def authenticated_catalog():
-        return ListToolsResult(tools=await server.list_tools(),
-                               _meta={"io.contitext/principal_id": str(identity().principal_id)})
+        metadata = {"io.contitext/principal_id": str(identity().principal_id)}
+        if instance_id is not None:
+            metadata.update({"io.contitext/instance_id": str(instance_id), "io.contitext/connection_protocol": 1})
+        return ListToolsResult(tools=await server.list_tools(), _meta=metadata)
 
     if run_in_threads:
         # The SDK emits both structuredContent and text. Bound their combined
@@ -203,7 +205,8 @@ def server_from_env() -> FastMCP:
         engine.dispose()
         raise
     service = ContextService(Repository(factory))
-    server = create_mcp_server(service, lambda: resolver.resolve(token))
+    from contitext.instance import instance_id
+    server = create_mcp_server(service, lambda: resolver.resolve(token), instance_id=instance_id(factory))
     # Keep the engine alive for the stdio server lifetime without exposing it as a tool.
     server._contitext_engine = engine
     return server

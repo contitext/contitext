@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from uuid import UUID
 import re
 
 from sqlalchemy import text
@@ -17,7 +18,7 @@ FORMAT = "contitext-upgrade-snapshot-v1"
 TABLES = ("projects", "principals", "project_acl", "scope_bindings", "context_events",
           "projection_offsets", "credentials", "credential_audit")
 CHECKS = (*TABLES, "effective_project_access", "project_creation_access")
-SUPPORTED = {"0001_foundation", "0002_credentials", "0003_workspaces", "0004_context_metadata", "0005_hosting_identity", "0006_hosting_policy", HEAD_REVISION}
+SUPPORTED = {"0001_foundation", "0002_credentials", "0003_workspaces", "0004_context_metadata", "0005_hosting_identity", "0006_hosting_policy", "0007_identity_erasure", HEAD_REVISION}
 
 
 def _fingerprint(rows):
@@ -41,7 +42,8 @@ def inspect_upgrade(database_url: str) -> dict:
             if revision not in SUPPORTED:
                 report["errors"].append("unsupported or uninitialized schema; use a fresh database for initialization or the matching release's upgrade procedure")
                 return report
-            namespaced = revision in {"0003_workspaces", "0004_context_metadata", "0005_hosting_identity", "0006_hosting_policy", HEAD_REVISION}
+            report["instance_id"] = str(session.scalar(text("SELECT instance_id FROM core_instance WHERE singleton=1"))) if "core_instance" in tables else None
+            namespaced = revision in {"0003_workspaces", "0004_context_metadata", "0005_hosting_identity", "0006_hosting_policy", "0007_identity_erasure", HEAD_REVISION}
             workspaces = dict(session.execute(text("SELECT id::text, slug FROM workspaces")).all()) if namespaced else {}
             project_rows = list(session.scalars(text("SELECT row_to_json(p) FROM projects p")))
             references = {str(p["id"]): f"{workspaces[str(p['workspace_id'])]}/{p['slug']}" if namespaced else f"legacy/{p['id']}" for p in project_rows}
@@ -108,11 +110,15 @@ def compare_snapshot(report: dict, path: Path) -> None:
         valid = baseline.get("format") == FORMAT and set(baseline["tables"]) == set(CHECKS)
         for item in baseline["tables"].values():
             valid = valid and type(item["count"]) is int and item["count"] >= 0 and bool(re.fullmatch(r"[0-9a-f]{64}", item["sha256"]))
+        if baseline.get("instance_id") is not None:
+            UUID(baseline["instance_id"])
         if not valid:
             raise ValueError
     except (KeyError, TypeError, ValueError, AttributeError):
         raise ValueError("invalid upgrade snapshot") from None
     differences = [name for name in CHECKS if baseline["tables"][name] != report["tables"].get(name)]
+    if baseline.get("instance_id") is not None and baseline["instance_id"] != report.get("instance_id"):
+        differences.append("instance_id")
     report["comparison"] = {"matches": not differences, "different": differences}
     if differences:
         report["ok"] = False

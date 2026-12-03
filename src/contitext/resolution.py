@@ -52,6 +52,15 @@ def read_local_json(path: Path, *, private: bool = False) -> dict:
 
 def load_connection(path: Path) -> dict:
     data = read_local_json(path)
+    if "version" in data:
+        from contitext.connections import load_verified_profile
+        return load_verified_profile(path)
+    return validate_transport(data)
+
+
+def validate_transport(data: dict) -> dict:
+    if not isinstance(data, dict):
+        raise ResolutionError("connection transport must be an object")
     if set(data) == {'mcpServers'}:
         servers = data['mcpServers']
         if not isinstance(servers, dict) or set(servers) != {'contitext'}:
@@ -80,6 +89,9 @@ def load_connection(path: Path) -> dict:
 
 
 def connection_key(connection: dict) -> str:
+    if "_contitext" in connection:
+        identity = connection["_contitext"]
+        return hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     return hashlib.sha256(json.dumps(connection, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 

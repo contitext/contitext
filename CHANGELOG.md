@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Add named private connection profiles pinned to authenticated instance/principal
+  UUIDs, independent persistent MCP entries and an explicit remote CLI default.
+  Alias/default changes retain profile identity; remote failures never fall back
+  to local database administration. See [named connections](docs/connections.md).
+- Add migration 0008 for a stable deployment UUID, authenticated catalog metadata,
+  upgrade integrity checks and an offline independent-clone identity operation.
+  Conversation routing and old outbox migration remain separate 0.10 work.
 - Add an opt-in trusted-operator identity-erasure interface with exact identity
   confirmation, dependency previews, private keyed fingerprints and atomic retry
   receipts. Preserve shared events through non-authenticating principal tombstones.

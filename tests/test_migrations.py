@@ -16,6 +16,7 @@ from sqlalchemy.exc import IntegrityError
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPECTED_TABLES = {
     "alembic_version",
+    "core_instance",
     "projects",
     "principals",
     "project_acl",

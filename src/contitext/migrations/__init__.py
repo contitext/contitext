@@ -1,1 +1,1 @@
-HEAD_REVISION = "0007_identity_erasure"
+HEAD_REVISION = "0008_instance_identity"

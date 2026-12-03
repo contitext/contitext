@@ -21,7 +21,7 @@ from mcp.server.stdio import stdio_server
 
 from contitext import __version__
 from contitext.resolution import ResolutionError, load_connection
-from contitext.session_client import ConnectionAuthenticationError, connect
+from contitext.session_client import ConnectionAuthenticationError, ConnectionIdentityError, connect
 
 WRITES = frozenset({'project_create','project_bind','context_record','context_handoff'})
 
@@ -56,6 +56,8 @@ def classify(error):
             return 'account_changed',False
         if isinstance(item,IncompatibleServer):
             return 'incompatible_server',False
+        if isinstance(item,ConnectionIdentityError):
+            return 'connection_identity_changed',False
         if isinstance(item,ConnectionAuthenticationError):
             return 'authentication_required',False
         if isinstance(item,(ResolutionError,FileNotFoundError)):
@@ -73,6 +75,7 @@ def error_result(code, *, outcome='not_sent', retryable=True, arguments=None, ca
         'connection_unavailable':'Contitext is temporarily offline; retry after connectivity returns.',
         'authentication_required':'Contitext needs valid credentials or SSH configuration.',
         'configuration_required':'Check the explicitly configured Contitext connection.',
+        'connection_identity_changed':'The enrolled instance or account changed; explicitly re-enroll before starting a new connector.',
         'account_changed':'The remote account changed; review the connection before starting a new connector.',
         'incompatible_server':'The remote server does not support this connector or request.',
         'result_unknown':'The request was sent but its outcome is unknown; reconcile before repeating a write.',
@@ -165,7 +168,7 @@ class Connector:
             if not self.retryable:
                 # Account changes require an explicitly restarted connector. A
                 # tool call may recheck corrected credentials/configuration.
-                if self.code=='account_changed':
+                if self.code in {'account_changed','connection_identity_changed'}:
                     await asyncio.Future()
                 await self.wake.wait()
                 continue
@@ -178,7 +181,7 @@ class Connector:
     async def call(self,name,arguments):
         client,generation=self.client,self.generation
         if client is None:
-            if not self.retryable and self.code!='account_changed':
+            if not self.retryable and self.code not in {'account_changed','connection_identity_changed'}:
                 self.wake.set()
             return error_result(self.code,retryable=self.retryable,arguments=arguments)
         tool=self.remote_tools.get(name)

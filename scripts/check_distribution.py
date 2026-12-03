@@ -32,6 +32,9 @@ for name, path in archives.items():
         assert any(x.endswith('contitext/migrations/versions/0006_hosting_policy.py') for x in names), 'missing hosting policy migration'
         assert any(x.endswith('contitext/migrations/versions/0007_identity_erasure.py') for x in names), 'missing identity erasure migration'
         assert any(x.endswith('contitext/erasure.py') for x in names), 'missing identity erasure interface'
+        assert any(x.endswith('contitext/migrations/versions/0008_instance_identity.py') for x in names), 'missing instance identity migration'
+        assert any(x.endswith('contitext/instance.py') for x in names), 'missing instance identity interface'
+        assert any(x.endswith('contitext/connections.py') for x in names), 'missing named connections'
         assert any(x.endswith('contitext/upgrade.py') for x in names), 'missing upgrade command'
     else:
         with tarfile.open(path) as archive:

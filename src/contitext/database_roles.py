@@ -2,7 +2,7 @@
 import re
 from sqlalchemy import text
 
-READ_TABLES=('alembic_version','workspaces','workspace_members','projects','project_acl','principals',
+READ_TABLES=('alembic_version','core_instance','workspaces','workspace_members','projects','project_acl','principals',
     'scope_bindings','context_events','credentials','external_identities','external_grants',
     'workspace_policies','workspace_usage')
 
