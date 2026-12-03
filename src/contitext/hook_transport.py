@@ -44,6 +44,8 @@ async def hook_connection(connection):
             try:
                 async with ClientSession(reader, writer) as client:
                     await client.initialize()
+                    from contitext.session_client import verify_connection
+                    await verify_connection(client, connection)
                     yield client
             finally:
                 tasks.cancel_scope.cancel()

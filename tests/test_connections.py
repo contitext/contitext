@@ -211,3 +211,38 @@ def test_instance_change_is_detected_by_upgrade_inventory(migrated_database_url,
     assert changed==after['instance_id'] and changed!=before['instance_id']
     compare_snapshot(after,baseline)
     assert not after['comparison']['matches'] and after['comparison']['different']==['instance_id']
+
+
+def test_supervised_stdio_hook_verifies_enrolled_identity(migrated_database_url,monkeypatch,tmp_path):
+    import sys
+    import contitext
+    from test_cli import cli, BIN_DIR
+    from contitext.hook_transport import hook_connection
+    from contitext.connector import failures
+    monkeypatch.setenv('DATABASE_URL',migrated_database_url)
+    server=tmp_path/'hook-server.env'
+    initialized=cli('init','--project','demo','--output',str(server),cwd=tmp_path)
+    assert initialized.returncode==0
+    assert cli('--env-file',str(server),'admin','seed','--if-empty',cwd=tmp_path).returncode==0
+    engine=create_engine(migrated_database_url)
+    try:
+        # The supervised transport deliberately does not inherit PYTHONPATH.
+        # Point this source test explicitly at the candidate package; installed
+        # launcher acceptance separately runs with the packaged interpreter.
+        launcher=tmp_path/'candidate.py'
+        launcher.write_text('import sys\nsys.path.insert(0,'+repr(str(Path(contitext.__file__).parents[1]))+')\n'
+                            'from contitext.cli import main\nmain()\n')
+        profile={'command':sys.executable,'args':[str(launcher),'--env-file',str(server),'mcp'],
+                 '_contitext':{'connection_id':str(uuid4()),
+                 'instance_id':str(instance_id(create_session_factory(engine))),
+                 'principal_id':json.loads(initialized.stdout)['principal_id']}}
+        async def scenario():
+            async with hook_connection(profile) as client:
+                assert not (await client.call_tool('project_list',{})).isError
+            profile['_contitext']['instance_id']=str(uuid4())
+            with pytest.raises(Exception) as error:
+                async with hook_connection(profile):
+                    pytest.fail('unverified hook session must not be yielded')
+            assert any(isinstance(item,ConnectionIdentityError) for item in failures(error.value))
+        asyncio.run(scenario())
+    finally:engine.dispose()
