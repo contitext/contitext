@@ -63,13 +63,18 @@ status field is descriptive metadata and does not revoke access or prevent write
 Prefer reversible archival that preserves history before considering permanent
 deletion, including its effects on bindings and references.
 
-## Planned v0.9: remote MCP and hosting support
+## v0.9: remote MCP and hosting support
 
-The [v0.9 Core development plan](v0.9-plan.md) proposes authenticated remote MCP,
+The [v0.9 Core development plan](v0.9-plan.md) defines authenticated remote MCP,
 request-scoped authorization, remote client/automation support and published OCI
 images. The [hosting integration contract](hosting-integration-contract.md)
 describes the generic interfaces and requirements for operators consuming Core.
-These are planned capabilities, not features shipped in 0.8.4.
+Core 0.9.0 delivers these capabilities. See [release acceptance](acceptance-0.9.md)
+for the tested client modes and limits.
+
+The 0.9.1 follow-up targets an idempotent trusted-operator interface for complete
+identity erasure, including dependency refusal and minimum retained audit data.
+It is not part of 0.9.0; workspace purge alone does not erase all identity metadata.
 
 Self-hosters retain the complete Core product. Account sites, hosting operations
 and provider-specific policy are outside this repository's development plan.

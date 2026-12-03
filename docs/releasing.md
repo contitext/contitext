@@ -68,7 +68,7 @@ Before publishing:
    non-prerelease GitHub Release and mark it Latest. Confirm the default public
    versions and close the release tracker.
 
-See [recorded validation](acceptance-0.8.md). Maintainer and automated tests are
+See [recorded validation](acceptance-0.9.md). Maintainer and automated tests are
 not independent user testing; describe the evidence accurately. External feedback
 is welcome after release and informs fixes, but does not block publication or
 promotion. Never overwrite an uploaded artifact, rewrite a published tag, or
@@ -95,7 +95,7 @@ after publication.
 Official references: [GitHub Actions publishing](https://modelcontextprotocol.io/registry/github-actions)
 and [PyPI ownership verification](https://modelcontextprotocol.io/registry/package-types).
 
-## Hosting Core candidate images (Unreleased)
+## Hosting Core OCI publication
 
 The OCI candidate workflow validates the same wheel used for release, exports
 both supported architectures with provenance/SBOM, scans each image and runs

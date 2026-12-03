@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+## 0.9.0 — 2026-12-03
+
+- Add authenticated Streamable HTTP MCP with request-scoped identity, resource-bound
+  credentials, authoritative token introspection and bounded remote requests.
+- Add external-subject identity mapping and a trusted versioned operator interface
+  for provisioning, scoped credentials, policy, suspension and workspace purge.
+- Add a persistent local SSH/HTTP connector with offline startup, bounded recovery,
+  account pinning and explicit unknown-write reconciliation without a write queue.
+- Enforce workspace quotas across processes and credentials; provide complete
+  authorized portable export and restricted runtime database roles.
+- Add verified linux/amd64 and linux/arm64 OCI images built from the release wheel,
+  with provenance, SBOM, scans, remote MCP and backup/restore checks.
+- Add additive schema migrations 0005/0006 and upgrade/recovery guidance. Existing
+  stdio/REST tools, project identities, bindings and opt-in hooks remain compatible.
+- Workspace purge preserves shared identity and audit records. Complete principal
+  identity erasure is not included; it is tracked as a separate 0.9.1 follow-up.
+- Rehearse Homebrew upgrades with an explicit disposable-database migration and
+  logical integrity comparison, including repeated stable releases.
 - Show common project commands and nested help examples in top-level CLI help,
   with clearer project action descriptions and documentation.
 - Add an alpha npm launcher for the published Python 0.8.4 CLI/MCP server,

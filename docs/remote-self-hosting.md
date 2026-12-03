@@ -1,9 +1,8 @@
-# Remote self-hosting (Unreleased)
+# Remote self-hosting
 
-This is a Core deployment example for an operator-controlled environment. The
-candidate interface is not part of the current stable package. Use an immutable
-candidate wheel/OCI archive for isolated integration; after release, pin the
-published image digest. Installing a package or pulling an image starts no
+This is a Core deployment example for an operator-controlled environment. Pin the
+published Core package or OCI image digest. Rehearse upgrades in an isolated
+environment before changing a working deployment. Installing a package or pulling an image starts no
 listener and performs no database migration.
 
 ## Prepare database roles and configuration
@@ -53,7 +52,7 @@ caches are not shared implicitly.
 [compose.remote.yaml](../compose.remote.yaml) requires both `CONTITEXT_IMAGE` and
 `CONTITEXT_REMOTE_ENV_FILE`; neither has a production default. Supply an exact
 local candidate reference for testing or a released `ghcr.io/jessysw/contitext@sha256:…`
-digest after release. The image runs as UID 10001, with a read-only root filesystem,
+digest. The image runs as UID 10001, with a read-only root filesystem,
 no Linux capabilities and no privilege escalation.
 
 ```sh

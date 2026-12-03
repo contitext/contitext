@@ -1,4 +1,4 @@
-"""Authenticated, request-scoped MCP HTTP resource server (Unreleased)."""
+"""Authenticated, request-scoped MCP HTTP resource server."""
 from __future__ import annotations
 
 import asyncio

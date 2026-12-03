@@ -1,7 +1,7 @@
-# Remote MCP (Unreleased)
+# Remote MCP
 
 Core can run as an authenticated MCP resource server independently of an operator
-application. Install a candidate in an isolated environment, apply migrations with
+application. Install the pinned release, rehearse against an isolated database, apply migrations with
 a trusted migration role, and configure a limited runtime database role.
 
 ```sh
@@ -53,6 +53,15 @@ not unvalidated client input. Core rechecks membership and project ACLs for data
 operations. Revoked credentials/grants fail on the next authenticated request;
 already authorized operations can finish.
 
+The issuer must authorize Core's confidential introspection client to inspect
+these tokens. Some issuers require that client's ID in `aud` in addition to the
+exact Core resource URL; preserve both requirements. Configure the native client's
+refresh scopes and corresponding user/client permissions, including `offline_access`
+when requested. Preserve the standard subject claim when customizing token mappers.
+Pre-registered clients need an exact supported callback and PKCE S256. DCR or CIMD
+requires an explicitly supported issuer/client policy; discovery alone does not
+establish support. Keep client secrets and authorization caches private.
+
 Introspection has a five-second deadline, a 64 KiB response limit, disabled redirects
 and disabled ambient proxies. Failure fails closed. No positive token cache delays
 revocation. Core stores neither introspection responses nor bearer tokens in logs.
@@ -81,6 +90,7 @@ workspace limits and the separate runtime database role.
 Automated tests exercise actual loopback HTTP with the official client, all eight
 tools, simultaneous identities using identical scope/key values, revocation,
 resource mismatch, metadata, Host/Origin checks and introspection failures. These
-are transport and reference-verifier tests, not real-host OAuth acceptance. The
-client/authorization-server matrix and maintainer integration acceptance remain
-required before release.
+are transport and reference-verifier tests. Separate native Codex/Keycloak
+pre-registered-client PKCE, refresh and revocation acceptance has passed; actual
+Codex/Claude scoped-credential handoff also passed. See the exact versions, modes
+and device boundaries in [release acceptance](acceptance-0.9.md).

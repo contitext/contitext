@@ -1,9 +1,8 @@
-# Hosting Core upgrade and recovery rehearsal (Unreleased)
+# Upgrade to 0.9 and recovery rehearsal
 
-Rehearse against a restored copy before any live cutover. Use the exact candidate
-wheel/image digest under review; the stable installation instructions remain
-unchanged until release. Image rollback is not schema rollback. Do not run a
-candidate migration on a working deployment as an installation side effect.
+Rehearse against a restored copy before any live cutover. Use the exact 0.9.0
+wheel/image digest selected for deployment. Image rollback is not schema rollback. Do not run an
+upgrade migration on a working deployment as an installation side effect.
 
 ## Back up and establish a baseline
 
@@ -19,7 +18,7 @@ candidate migration on a working deployment as an installation side effect.
    the protected database backup procedure. Restore it to a new private database
    with no production clients. PostgreSQL dumps do not provision login roles;
    create the required roles separately before restoring.
-4. With the candidate installed, run `contitext --env-file ./rehearsal.env
+4. With the new version installed, run `contitext --env-file ./rehearsal.env
    upgrade-check --snapshot ./before.json` against the restored old schema. This
    writes a new private fingerprint report, not a backup or raw context export.
    The command refuses to overwrite a baseline.

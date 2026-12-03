@@ -1,17 +1,20 @@
 # Security
 
-Contitext is intended for trusted, self-hosted use. Report vulnerabilities
-privately through the repository's GitHub security advisory reporting feature.
+Contitext supports self-hosted and authenticated remote Core deployments. Report
+vulnerabilities privately through the repository's GitHub security advisory reporting feature.
 Do not include tokens, database dumps, personal conversations, or project secrets
 in public issues. If private reporting is unavailable, open an issue requesting a
 private contact without disclosing exploit details.
 
 Bearer credentials authorize a server-side principal. Project reader/writer/owner
 ACLs are checked for REST and MCP calls. Database credentials, Docker access, and
-the seed administrator are trusted administrative capabilities. This release has
-no OAuth authorization server, browser login, encryption at rest, or hosted-tenant
-management. In configuration authentication mode, rotate tokens through configuration
-and restart affected processes. Use TLS for HTTP access outside localhost.
+the seed administrator are trusted administrative capabilities. Remote MCP uses
+a restricted runtime role, request-scoped identity and bounded resource grants;
+trusted provisioning uses a separate operator interface. Core has
+no OAuth authorization server, browser login or encryption at rest. Hosting
+operators provide those infrastructure and account services. In configuration
+authentication mode, rotate tokens through configuration and restart affected
+processes. Use TLS for HTTP access outside localhost.
 
 Version 0.8.2 includes opt-in [database credentials](docs/credentials.md)
 with expiry and per-request revocation checks. Configuration authentication remains
@@ -32,3 +35,9 @@ that folder like a backup. ACL revocation prevents future database reads, but
 cannot recall copies already downloaded. Generated pages escape stored HTML and explicit
 Markdown link/embed syntax. Readers may still auto-link plain URLs. Obsidian
 community plugins are not required.
+
+For shared remote deployments, follow [remote MCP](docs/remote-mcp.md) and
+[remote self-hosting](docs/remote-self-hosting.md). Core does not claim PostgreSQL
+RLS; protect database access and preserve the documented application authorization
+boundary. Workspace purge preserves shared identity/audit metadata and does not
+provide complete account erasure; see [lifecycle limits](docs/hosting-lifecycle.md).

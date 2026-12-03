@@ -1,6 +1,8 @@
 """Release metadata must not create unpinned or injectable Homebrew resources."""
 import importlib.util
 from pathlib import Path
+import subprocess
+import sys
 
 import pytest
 
@@ -51,3 +53,29 @@ def test_formula_has_no_implicit_service_database_or_agent_configuration():
     assert 'psycopg[c]' in text
     for forbidden in ('service do', 'def post_install', 'admin seed', 'hooks install', 'migrate'):
         assert forbidden not in text
+
+
+def test_upgrade_rehearsal_supports_schema_changes_and_repeated_releases(tmp_path):
+    script = Path(__file__).parents[1] / 'scripts/prepare_homebrew_acceptance.py'
+    target = tmp_path / 'acceptance.sh'
+    target.write_text('''"$python" "$GITHUB_WORKSPACE/scripts/data_snapshot.py" "$root/before.json"
+brew upgrade --build-from-source jessysw/tap/contitext
+cmp "$root/private.env" "$root/private.env.original"
+"$cli" --env-file "$root/private.env" doctor
+"$python" "$GITHUB_WORKSPACE/scripts/data_snapshot.py" "$root/after.json"
+cmp "$root/before.json" "$root/after.json"
+''')
+    subprocess.run([sys.executable, str(script), str(target)], check=True)
+    prepared = target.read_bytes()
+    lines = prepared.decode().splitlines()
+    assert 'upgrade-check --snapshot' in lines[0]
+    assert lines[1].startswith('brew upgrade')
+    assert lines[2] == 'cmp "$root/private.env" "$root/private.env.original"'
+    assert lines[3].endswith(' migrate') and lines[4].endswith(' doctor')
+    assert 'upgrade-check --compare' in lines[5]
+    subprocess.run([sys.executable, str(script), str(target)], check=True)
+    assert target.read_bytes() == prepared
+    target.write_text('unexpected upstream script\n')
+    result = subprocess.run([sys.executable, str(script), str(target)], capture_output=True)
+    assert result.returncode != 0
+    assert target.read_text() == 'unexpected upstream script\n'
