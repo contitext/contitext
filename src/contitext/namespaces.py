@@ -8,7 +8,7 @@ from uuid import UUID
 
 from sqlalchemy import select
 
-from contitext.auth import ProjectNotFoundError, ROLE_LEVEL
+from contitext.auth import PrincipalIdentity, ProjectNotFoundError, ROLE_LEVEL
 from contitext.models import Project, ProjectACL, Workspace, WorkspaceMember
 
 SLUG = r"[A-Za-z0-9][A-Za-z0-9._-]*"
@@ -59,13 +59,18 @@ class ProjectResolver:
         return f"{workspace.slug}/{project.slug}"
 
     @staticmethod
-    def authorized(principal_id: UUID):
-        return (select(Project, Workspace, ProjectACL.role)
+    def authorized(principal_id: UUID | PrincipalIdentity):
+        identity = principal_id if isinstance(principal_id, PrincipalIdentity) else None
+        principal_id = identity.principal_id if identity else principal_id
+        statement = (select(Project, Workspace, ProjectACL.role)
                 .join(Workspace, Project.workspace_id == Workspace.id)
                 .join(WorkspaceMember, (WorkspaceMember.workspace_id == Workspace.id)
                       & (WorkspaceMember.principal_id == principal_id))
                 .join(ProjectACL, (ProjectACL.project_id == Project.id)
                       & (ProjectACL.principal_id == principal_id)))
+        if identity is not None and identity.workspace_ids is not None:
+            statement = statement.where(Workspace.id.in_(identity.workspace_ids))
+        return statement
 
     def _resolve(self, session, principal_id, predicate, minimum_role, *, lock=True):
         if minimum_role not in ROLE_LEVEL:
@@ -90,9 +95,14 @@ class ProjectResolver:
 
     def workspace_for_creation(self, session, principal_id: UUID, reference: str):
         workspace_slug, project_slug = self.split(reference)
-        row = session.execute(select(Workspace).join(WorkspaceMember).where(
+        identity = principal_id if isinstance(principal_id, PrincipalIdentity) else None
+        principal_id = identity.principal_id if identity else principal_id
+        statement = select(Workspace).join(WorkspaceMember).where(
             Workspace.slug == workspace_slug, WorkspaceMember.principal_id == principal_id,
-        ).with_for_update(read=True, of=WorkspaceMember)).scalar_one_or_none()
+        ).with_for_update(read=True, of=WorkspaceMember)
+        if identity is not None and identity.workspace_ids is not None:
+            statement = statement.where(Workspace.id.in_(identity.workspace_ids))
+        row = session.execute(statement).scalar_one_or_none()
         if row is None:
             raise ProjectNotFoundError("project not found")
         return row, project_slug

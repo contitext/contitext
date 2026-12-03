@@ -45,16 +45,17 @@ def project_filename(project_id: str) -> str:
 
 def snapshot(engine, identity, project_ids: list[str] | None = None) -> list[dict]:
     """Read ACLs and events from one consistent PostgreSQL read-only transaction."""
+    identity.require_operation("export")
     with create_session_factory(engine)() as session, session.begin():
         session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
         if session.get(Principal, identity.principal_id) is None:
             raise AuthenticationError("authenticated principal is not provisioned")
         from contitext.namespaces import ProjectResolver
         resolver = ProjectResolver()
-        rows = session.execute(resolver.authorized(identity.principal_id).order_by(Project.id)).all()
+        rows = session.execute(resolver.authorized(identity).order_by(Project.id)).all()
         selected = {p.id for p, _, _ in rows}
         if project_ids is not None:
-            selected = {resolver.resolve(session, identity.principal_id, ref, lock=False).id for ref in project_ids}
+            selected = {resolver.resolve(session, identity, ref, lock=False).id for ref in project_ids}
         events = defaultdict(list)
         if selected:
             for e in session.scalars(select(ContextEvent).where(

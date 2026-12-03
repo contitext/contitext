@@ -69,6 +69,7 @@ class Repository:
     def list_projects(
         self, principal: PrincipalIdentity, *, limit: int = 100, cursor: str | None = None,
     ) -> ProjectListPage:
+        principal.require_operation("project_list")
         if not 1 <= limit <= 100:
             raise ValueError("limit must be between 1 and 100")
         after = None
@@ -84,7 +85,7 @@ class Repository:
             except (ValueError, UnicodeError) as exc:
                 raise ValueError("invalid project cursor") from exc
         with self._session_factory() as session:
-            statement = self.resolver.authorized(principal.principal_id).order_by(
+            statement = self.resolver.authorized(principal).order_by(
                 Workspace.slug.collate("C"), Project.slug.collate("C"),
             ).limit(limit + 1)
             if after is not None:
@@ -104,6 +105,7 @@ class Repository:
     def create_project(
         self, principal: PrincipalIdentity, request: CreateProjectRequest,
     ) -> AccessibleProject:
+        principal.require_operation("project_create")
         with self._session_factory.begin() as session:
             # Hold the identity against concurrent deletion until its owner grant commits.
             identity = session.execute(select(Principal.id).where(
@@ -111,7 +113,7 @@ class Repository:
             ).with_for_update(read=True, key_share=True)).scalar_one_or_none()
             if identity is None:
                 raise AuthenticationError("authenticated principal is not provisioned")
-            workspace, slug = self.resolver.workspace_for_creation(session, principal.principal_id, request.project_id)
+            workspace, slug = self.resolver.workspace_for_creation(session, principal, request.project_id)
             created = session.execute(insert(Project).values(
                 id=uuid4(), workspace_id=workspace.id, slug=slug, display_name=request.display_name, status="active",
             ).on_conflict_do_nothing(index_elements=[Project.workspace_id, Project.slug]).returning(Project)).scalar_one_or_none()
@@ -130,8 +132,9 @@ class Repository:
         principal: PrincipalIdentity,
         request: BindProjectRequest,
     ) -> ProjectBinding:
+        principal.require_operation("project_bind")
         with self._session_factory.begin() as session:
-            project = self.resolver.resolve(session, principal.principal_id, request.project_id)
+            project = self.resolver.resolve(session, principal, request.project_id)
             statement = insert(ScopeBinding).values(
                 principal_id=principal.principal_id, scope_id=request.scope_id,
                 project_id=project.id, session_id=request.session_id,
@@ -148,7 +151,7 @@ class Repository:
                         ScopeBinding.principal_id == principal.principal_id,
                         ScopeBinding.scope_id == request.scope_id,
                     ).with_for_update()).scalar_one()
-                    existing = self.resolver.resolve_uuid(session, principal.principal_id, binding.project_id)
+                    existing = self.resolver.resolve_uuid(session, principal, binding.project_id)
                     return self._binding_result(binding, existing.reference)
                 return self._binding_result(binding, project.reference)
             statement = statement.on_conflict_do_update(
@@ -165,12 +168,13 @@ class Repository:
                               updated_at=binding.updated_at)
 
     def current_project(self, principal: PrincipalIdentity, scope_id: str) -> ProjectBinding:
+        principal.require_operation("project_current")
         with self._session_factory.begin() as session:
             binding = session.get(ScopeBinding, (principal.principal_id, scope_id))
             if binding is None:
                 raise BindingNotFoundError("scope is not bound")
             try:
-                project = self.resolver.resolve_uuid(session, principal.principal_id, binding.project_id)
+                project = self.resolver.resolve_uuid(session, principal, binding.project_id)
             except ProjectNotFoundError:
                 raise BindingNotFoundError("scope is not bound") from None
             return self._binding_result(binding, project.reference)
@@ -180,8 +184,9 @@ class Repository:
         principal: PrincipalIdentity,
         request: RecordContextRequest | StoreContextEventRequest,
     ) -> ContextEventResult:
+        principal.require_operation("context_handoff" if request.event_kind.value == "handoff" else "context_record")
         with self._session_factory.begin() as session:
-            project = self.resolver.resolve(session, principal.principal_id, request.project_id, "writer")
+            project = self.resolver.resolve(session, principal, request.project_id, "writer")
             # Serialize writes with rebinds of the same principal/conversation.
             # Session IDs may change when a conversation resumes; project identity may not.
             binding = session.execute(select(ScopeBinding).where(
@@ -258,8 +263,9 @@ class Repository:
         question_limit: int = 20,
         decision_limit: int = 20,
     ) -> ProjectContext:
+        principal.require_operation("context_get")
         with self._session_factory.begin() as session:
-            project = self.resolver.resolve(session, principal.principal_id, project_id)
+            project = self.resolver.resolve(session, principal, project_id)
             project_id = project.id
 
             def events(kind: str, limit: int, *, unresolved: bool = False) -> list[ContextEvent]:
@@ -283,9 +289,10 @@ class Repository:
             )
 
     def assemble_context(self, principal, project_id, options):
+        principal.require_operation("context_get")
         from contitext.assembly import assemble
         with self._session_factory.begin() as session:
-            project = self.resolver.resolve(session, principal.principal_id, project_id)
+            project = self.resolver.resolve(session, principal, project_id)
             return assemble(session, project, options)
 
     @staticmethod
@@ -318,6 +325,7 @@ class Repository:
         limit: int = 20,
         cursor: str | None = None,
     ) -> ContextSearchPage:
+        principal.require_operation("context_search")
         query = query.strip()
         if not query:
             raise ValueError("search query must not be empty")
@@ -364,7 +372,7 @@ class Repository:
             """
         )
         with self._session_factory.begin() as session:
-            project = self.resolver.resolve(session, principal.principal_id, project_id)
+            project = self.resolver.resolve(session, principal, project_id)
             parameters["project_id"] = project.id
             cursor_identity = [str(principal.principal_id), str(project.id), query]
             if cursor:

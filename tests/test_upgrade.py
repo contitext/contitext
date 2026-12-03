@@ -55,10 +55,12 @@ def test_legacy_integrity_access_and_old_binding_survive(test_database_url, post
     owner, reader, other, unassigned = seed_legacy(test_database_url)
     token = None
     if revision == "0002_credentials":
-        from contitext.credentials import issue
+        from contitext.credentials import digest
         engine = create_engine(test_database_url)
-        with create_session_factory(engine).begin() as session:
-            _, token = issue(session, owner, "Pre-workspace agent")
+        token = "ctx_" + "historical-credential" * 3
+        with engine.begin() as connection:
+            connection.execute(text("INSERT INTO credentials (id,principal_id,name,token_hash) VALUES (:id,:principal,'Pre-workspace agent',:digest)"),
+                {"id":uuid4(),"principal":owner,"digest":digest(token)})
         engine.dispose()
     before = inspect_upgrade(test_database_url)
     if token:
