@@ -1,0 +1,168 @@
+"""Real HTTP transport, identity isolation and authoritative grant verification."""
+import asyncio
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+import socket
+import threading
+import time
+from uuid import UUID
+
+import httpx
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+import pytest
+from sqlalchemy import create_engine
+import uvicorn
+
+from contitext.db import create_session_factory
+from contitext.operator_v1 import OperatorV1, CredentialRequest, GrantRequest, RevokeRequest
+from contitext.remote import RemoteSettings, RemoteVerifier, create_remote_app
+from test_hosting_identity import provision
+
+
+@contextmanager
+def running_server(factory,issuer="https://issuer.example"):
+    sock = socket.socket()
+    sock.bind(('127.0.0.1',0))
+    port = sock.getsockname()[1]
+    url = f'http://127.0.0.1:{port}/mcp'
+    settings = RemoteSettings(resource_url=url,issuer_url=issuer)
+    app = create_remote_app(factory,settings)
+    server = uvicorn.Server(uvicorn.Config(app,log_level='critical',lifespan='on'))
+    thread = threading.Thread(target=lambda:server.run(sockets=[sock]),daemon=True)
+    thread.start()
+    deadline = time.monotonic()+5
+    while not server.started and thread.is_alive() and time.monotonic()<deadline:
+        time.sleep(.01)
+    assert server.started
+    try:
+        yield url
+    finally:
+        server.should_exit=True
+        thread.join(5)
+        sock.close()
+        assert not thread.is_alive()
+
+
+@pytest.fixture
+def remote(migrated_database_url):
+    engine=create_engine(migrated_database_url)
+    factory=create_session_factory(engine)
+    operator=OperatorV1(factory,allowed_actors=frozenset({'test-operator'}))
+    with running_server(factory) as url:
+        yield factory,operator,url
+    engine.dispose()
+
+
+def key(operator,subject,url,operations=None):
+    owner=provision(operator,subject=subject,workspace=subject)
+    from contitext.auth import GRANT_OPERATIONS
+    token='ctx_'+subject*40
+    result=operator.issue_credential(CredentialRequest(actor='test-operator',operation_id='key-'+subject,
+        principal_id=owner.principal_id,name='Test',token=token,resource=url,
+        workspace_ids={owner.workspace_id},operations=operations or GRANT_OPERATIONS,
+        expires_at=datetime.now(timezone.utc)+timedelta(hours=1)))
+    return owner,token,result
+
+
+def test_real_remote_all_tools_cross_principal_and_revocation(remote):
+    factory,operator,url=remote
+    one,token1,credential=key(operator,'one',url)
+    two,token2,_=key(operator,'two',url)
+    async def use(token,workspace):
+        async with httpx.AsyncClient(headers={'Authorization':'Bearer '+token},trust_env=False) as http:
+            async with streamable_http_client(url,http_client=http) as (read,write,_):
+                async with ClientSession(read,write) as session:
+                    await session.initialize()
+                    catalog=await session.list_tools()
+                    assert len(catalog.tools)==8
+                    assert catalog.meta['io.contitext/principal_id']==str(one.principal_id if workspace=='one' else two.principal_id)
+                    async def call(name,**args):
+                        result=await session.call_tool(name,args)
+                        assert not result.isError, result
+                        return result.structuredContent
+                    await call('project_create',project_id=workspace+'/research',display_name=workspace)
+                    binding=await call('project_bind',project_id=workspace+'/research',scope_id='same',session_id='same')
+                    assert binding['project_id']==workspace+'/research'
+                    current=await call('project_current',scope_id='same')
+                    assert current['principal_id']==str(one.principal_id if workspace=='one' else two.principal_id)
+                    request=dict(project_id=workspace+'/research',scope_id='same',session_id='same',
+                        agent_id=current['principal_id'],source_kind='test',source_id='same',idempotency_key='same')
+                    event=await call('context_record',**request,event_kind='note',payload={'text':'searchable '+workspace})
+                    assert (await call('context_record',**request,event_kind='note',payload={'text':'searchable '+workspace}))['event_id']==event['event_id']
+                    await call('context_handoff',**{**request,'idempotency_key':'handoff'},summary=workspace,next_action='Continue')
+                    assert (await call('context_get',project_id=workspace+'/research'))['latest_handoff']['payload']['summary']==workspace
+                    assert (await call('context_search',project_id=workspace+'/research',query='searchable'))['results']
+                    assert [p['project_id'] for p in (await call('project_list'))['projects']]==[workspace+'/research']
+                    denied=await session.call_tool('context_get',{'project_id':('two' if workspace=='one' else 'one')+'/research'})
+                    assert denied.isError
+    async def run():
+        await asyncio.gather(use(token1,'one'),use(token2,'two'))
+    asyncio.run(run())
+    with httpx.Client(trust_env=False) as http:
+        operator.revoke_credential(RevokeRequest(actor='test-operator',operation_id='revoke',credential_id=credential['credential_id']))
+        response=http.post(url,json={'jsonrpc':'2.0','id':1,'method':'tools/list'},headers={'Authorization':'Bearer '+token1,'Accept':'application/json, text/event-stream'})
+        assert response.status_code==401
+
+
+def test_auth_metadata_host_origin_body_and_resource_checks(remote):
+    _,operator,url=remote
+    with httpx.Client(trust_env=False) as http:
+        response=http.post(url,json={})
+        assert response.status_code==401 and 'resource_metadata=' in response.headers['www-authenticate']
+        discovery=http.get(url.replace('/mcp','/.well-known/oauth-protected-resource/mcp'))
+        assert discovery.status_code==200 and discovery.json()['resource']==url
+        assert discovery.json()['authorization_servers']==['https://issuer.example']
+        _,token,_=key(operator,'one','https://other.example/mcp')
+        assert http.post(url,json={},headers={'Authorization':'Bearer '+token}).status_code==401
+        assert http.post(url,json={},headers={'Host':'attacker.example'}).status_code==421
+        assert http.post(url,json={},headers={'Origin':'https://attacker.example'}).status_code==403
+        _,token,_=key(operator,'two',url)
+        assert http.post(url,content=b'x'*262145,headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'}).status_code==413
+
+
+@pytest.mark.parametrize("issuer",["https://issuer.example","https://issuer.example/"])
+def test_introspection_claims_grant_binding_expiry_and_outage(remote,issuer):
+    factory,operator,url=remote
+    owner=provision(operator,issuer=issuer)
+    grant=operator.grant(GrantRequest(actor='test-operator',operation_id='grant',identity_id=owner.identity_id,
+        workspace_ids={owner.workspace_id},operations={'project_list'},expires_at=datetime.now(timezone.utc)+timedelta(hours=1)))
+    claims={'active':True,'iss':issuer,'sub':'one','aud':url,'exp':int(time.time())+60,
+        'scope':'contitext','contitext_grant_id':grant['grant_id']}
+    settings=RemoteSettings(resource_url=url,issuer_url=issuer,
+        introspection_url='https://issuer.example/introspect',introspection_client_id='resource',introspection_client_secret='test-only')
+    async def run():
+        async def handler(request):
+            assert str(request.url)=='https://issuer.example/introspect'
+            return httpx.Response(200,json=claims)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            verifier=RemoteVerifier(factory,settings,client)
+            assert (await verifier.verify_token('opaque')).identity.principal_id==owner.principal_id
+            for field,value in [('active','true'),('iss',issuer[:-1] if issuer.endswith('/') else issuer+'/'),('iss','https://other.example'),('sub','other'),('aud','https://other.example/mcp'),('exp',0),('contitext_grant_id','invalid')]:
+                old=claims[field];claims[field]=value
+                assert await verifier.verify_token('opaque') is None
+                claims[field]=old
+        async def unavailable(request):
+            raise httpx.ConnectError('private verifier details')
+        async with httpx.AsyncClient(transport=httpx.MockTransport(unavailable)) as client:
+            assert await RemoteVerifier(factory,settings,client).verify_token('opaque') is None
+    asyncio.run(run())
+
+
+def test_remote_configuration_rejects_unsafe_urls():
+    for url in ('http://public.example/mcp','https://user:secret@example.com/mcp','https://example.com/mcp?token=x','https://example.com/mcp\r\n'):
+        with pytest.raises(ValueError):
+            RemoteSettings(resource_url=url,issuer_url='https://issuer.example')
+
+
+@pytest.mark.parametrize('issuer',['https://issuer.example','https://issuer.example/'])
+def test_metadata_preserves_exact_issuer_identifier(issuer):
+    with running_server(None,issuer=issuer) as url:
+        with httpx.Client(trust_env=False) as client:
+            metadata=client.get(url.replace('/mcp','/.well-known/oauth-protected-resource/mcp'))
+            assert metadata.status_code==200
+            assert metadata.json()['authorization_servers']==[issuer]
+    settings=RemoteSettings(resource_url='https://context.example/mcp',issuer_url=issuer,
+        introspection_url='https://issuer.example/introspect/',introspection_client_id='test',introspection_client_secret='test')
+    assert settings.issuer_url==issuer
+    assert settings.introspection_url.endswith('/introspect/')

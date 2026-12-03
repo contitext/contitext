@@ -32,31 +32,48 @@ from contitext.schemas import (
 from contitext.service import ContextService
 
 
-def create_mcp_server(service: ContextService, principal: PrincipalIdentity | Callable[[], PrincipalIdentity]) -> FastMCP:
-    server = FastMCP("contitext", log_level="WARNING")
+def create_mcp_server(service: ContextService, principal: PrincipalIdentity | Callable[[], PrincipalIdentity],
+                      *, run_in_threads: bool = False, **server_options) -> FastMCP:
+    server = FastMCP("contitext", log_level="WARNING", **server_options)
+
+    def tool(**options):
+        def decorate(function):
+            if run_in_threads:
+                from functools import wraps, partial
+                import anyio
+                @wraps(function)
+                async def threaded(*args, **kwargs):
+                    from sqlalchemy.exc import SQLAlchemyError
+                    try:
+                        return await anyio.to_thread.run_sync(partial(function, *args, **kwargs), abandon_on_cancel=True)
+                    except SQLAlchemyError:
+                        raise RuntimeError("Contitext storage is temporarily unavailable") from None
+                return server.tool(**options)(threaded)
+            return server.tool(**options)(function)
+        return decorate
 
     def identity() -> PrincipalIdentity:
         return principal() if callable(principal) else principal
 
-    @server.tool(name="project_bind", structured_output=True)
+    @tool(name="project_bind", structured_output=True)
     def project_bind(scope_id: str, project_id: str, session_id: str, if_unbound: bool = False) -> ProjectBinding:
         """Bind explicitly, or preserve any existing authorized binding when if_unbound is true."""
         return service.bind_project(identity(), BindProjectRequest(
             project_id=project_id, scope_id=scope_id, session_id=session_id, if_unbound=if_unbound,
         ))
 
-    @server.tool(name="project_current", structured_output=True)
+    @tool(name="project_current", structured_output=True)
     def project_current(scope_id: str) -> ProjectBinding:
         return service.current_project(identity(), scope_id)
 
-    @server.tool(name="context_get", structured_output=True)
+    @tool(name="context_get", structured_output=True)
     def context_get(project_id: str, task_id: str | None = None, token_budget: int | None = None) -> dict[str, Any]:
         """Get legacy context, or request task-aware assembly with a conservative token budget."""
         # Keep the original top-level object: an MCP union return annotation
         # wraps it in {"result": ...}, which would break existing clients.
         return service.get_context(identity(), project_id, task_id=task_id, token_budget=token_budget).model_dump(mode="json")
 
-    @server.tool(name="context_search", structured_output=True)
+    @tool(name="context_search", structured_output=True)
     def context_search(
         project_id: str,
         query: str,
@@ -67,7 +84,7 @@ def create_mcp_server(service: ContextService, principal: PrincipalIdentity | Ca
             identity(), project_id, query, limit=limit, cursor=cursor
         )
 
-    @server.tool(name="context_record", structured_output=True)
+    @tool(name="context_record", structured_output=True)
     def context_record(
         project_id: str,
         scope_id: str,
@@ -95,7 +112,7 @@ def create_mcp_server(service: ContextService, principal: PrincipalIdentity | Ca
             expected_binding_updated_at=expected_binding_updated_at,
         ))
 
-    @server.tool(name="context_handoff", structured_output=True)
+    @tool(name="context_handoff", structured_output=True)
     def context_handoff(
         project_id: str,
         scope_id: str,
@@ -127,7 +144,7 @@ def create_mcp_server(service: ContextService, principal: PrincipalIdentity | Ca
             event_metadata=event_metadata,
         ))
 
-    @server.tool(name="project_list", structured_output=True)
+    @tool(name="project_list", structured_output=True)
     def project_list(
         limit: Annotated[int, Field(ge=1, le=100)] = 100,
         cursor: str | None = None,
@@ -135,12 +152,20 @@ def create_mcp_server(service: ContextService, principal: PrincipalIdentity | Ca
         """List projects accessible to the authenticated caller without selecting one."""
         return service.list_projects(identity(), limit=limit, cursor=cursor)
 
-    @server.tool(name="project_create", structured_output=True)
+    @tool(name="project_create", structured_output=True)
     def project_create(project_id: str, display_name: str) -> AccessibleProject:
         """Create a project owned by the authenticated caller; does not bind a conversation."""
         return service.create_project(identity(), CreateProjectRequest(
             project_id=project_id, display_name=display_name,
         ))
+
+    # Additive authenticated metadata lets a reconnecting bridge pin the account
+    # without introducing another user tool or guessing identity from arguments.
+    from mcp.types import ListToolsResult
+    @server._mcp_server.list_tools()
+    async def authenticated_catalog():
+        return ListToolsResult(tools=await server.list_tools(),
+                               _meta={"io.contitext/principal_id": str(identity().principal_id)})
 
     return server
 

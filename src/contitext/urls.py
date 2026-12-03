@@ -14,4 +14,5 @@ def secure_url(value: str) -> str:
             or parsed.scheme not in {'https', 'http'}
             or parsed.scheme == 'http' and parsed.hostname not in {'127.0.0.1', 'localhost', '::1'}):
         raise ValueError('use an HTTPS URL without credentials, query or fragment (HTTP is loopback-only)')
-    return value.rstrip('/')
+    # Issuers and resource identifiers require exact string comparison.
+    return value
