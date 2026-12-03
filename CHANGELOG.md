@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show common project commands and nested help examples in top-level CLI help,
+  with clearer project action descriptions and documentation.
 - Add an alpha npm launcher for the published Python 0.8.4 CLI/MCP server,
   with pinned uvx execution, argument/stdio/signal forwarding and package tests.
 
