@@ -81,7 +81,7 @@ def test_shared_history_erasure_retry_and_no_personal_receipts(erasure):
         workspace_ids={alice.workspace_id}, operations={'context_get'}, expires_at=datetime.now(timezone.utc)+timedelta(hours=1)))
     before = DatabaseTokenStore(factory).resolve(token)
     static = TokenStore.from_json(json.dumps({token:{'principal_id':str(b.principal_id),'name':'Bob private name'}}))
-    resolver = Settings(str(engine.url), static).credential_resolver(factory)
+    resolver = Settings(engine.url.render_as_string(hide_password=False), static).credential_resolver(factory)
     assert resolver.resolve(token).principal_id == b.principal_id
     detach(factory, b.principal_id)
     request = request_for(op, bob)
@@ -240,10 +240,10 @@ def test_additive_upgrade_preserves_snapshot_and_tombstone_blocks_downgrade(eras
     from contitext.upgrade import inspect_upgrade,compare_snapshot,write_snapshot
     config=alembic_config()
     command.downgrade(config,'0006_hosting_policy')
-    before=inspect_upgrade(str(engine.url))
+    before=inspect_upgrade(engine.url.render_as_string(hide_password=False))
     assert before['ok']
     command.upgrade(config,'head')
-    after=inspect_upgrade(str(engine.url))
+    after=inspect_upgrade(engine.url.render_as_string(hide_password=False))
     assert after['tables']==before['tables']
     detach(factory,b.principal_id)
     op.erase_identity(request_for(op,bob))
