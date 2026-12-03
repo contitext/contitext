@@ -138,5 +138,11 @@ membership; cleanup requires separately authorized removal. Consumers must test
 recipient mismatch, expiry/cancellation, partial failure, changed-role replay,
 revoked approvers and removal/readmission before integration acceptance.
 
-Remote CLI and consumer acceptance fixtures are the next delivery slice. These
+See [remote sharing CLI](sharing-cli.md) for explicit named-connection commands.
+The executable consumer contract fixture in `tests/invitation_consumer_fixture.py`
+and its PostgreSQL tests exercise mismatch, expiry, cancellation, partial/lost
+responses, replay, approver revocation and membership readmission through the
+actual Core authority engine. They are a test harness, not an invitation service
+or substitute for the embedding service's own verified identity/session handling.
+Native clients and the actual consumer still need integration acceptance. These
 candidate interfaces do not announce a release or activate a live deployment.

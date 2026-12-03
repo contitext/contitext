@@ -60,6 +60,8 @@ def main(argv: list[str] | None = None) -> None:
     add_management_commands(commands)
     from contitext.connections import add_arguments as add_connections
     add_connections(commands)
+    from contitext.sharing_cli import add_arguments as add_sharing
+    add_sharing(commands)
     instance = commands.add_parser('instance', help='Inspect or fork a trusted local Core deployment identity.')
     instance_commands = instance.add_subparsers(dest='instance_action', required=True)
     instance_commands.add_parser('show')
@@ -184,6 +186,14 @@ def main(argv: list[str] | None = None) -> None:
         except (OSError, UnicodeError):
             parser.error("cannot read configuration file")
         os.environ.update({key: value for key, value in values.items() if value is not None})
+    if args.command == 'sharing':
+        from contitext.sharing_cli import run as run_sharing
+        from contitext.resolution import ResolutionError
+        try:
+            print(json.dumps(run_sharing(args), indent=2))
+        except (ResolutionError, OSError, ValueError) as error:
+            parser.error(str(error))
+        return
     if args.command == 'connection':
         from contitext.connections import manage as manage_connections
         from contitext.resolution import ResolutionError
