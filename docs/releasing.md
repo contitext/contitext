@@ -94,3 +94,20 @@ after publication.
 
 Official references: [GitHub Actions publishing](https://modelcontextprotocol.io/registry/github-actions)
 and [PyPI ownership verification](https://modelcontextprotocol.io/registry/package-types).
+
+## Hosting Core candidate images (Unreleased)
+
+The OCI candidate workflow validates the same wheel used for release, exports
+both supported architectures with provenance/SBOM, scans each image and runs
+remote MCP plus isolated backup/restore checks. Pull-request runs upload artifacts
+without registry credentials or publication. The manually invoked stable-tag
+workflow requires these checks before package publication and promotes the exact
+tested archive to the versioned OCI tag through the `oci` environment. Configure
+required reviewers for that environment before the first image release. No
+`latest` alias is moved automatically. Record the verified registry index digest
+in release evidence. See [remote self-hosting](remote-self-hosting.md) and the
+[upgrade rehearsal](upgrading-to-0.9.md).
+
+During 0.9 development, keep PRs draft and unmerged until integration acceptance.
+Do not create release tags, dispatch publication or bump release references as a
+side effect of producing an isolated candidate.

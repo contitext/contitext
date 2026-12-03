@@ -229,3 +229,24 @@ def test_large_legacy_event_exports_completely_as_bounded_fragments(lifecycle):
         if not cursor:break
     restored=json.loads(''.join(pieces))
     assert restored['event_id']==str(recorded.event_id) and restored['payload']==payload
+
+
+def test_busy_workspace_does_not_block_an_unrelated_authorized_workspace(lifecycle):
+    import time
+    factory,operator,owner,principal,repo=lifecycle
+    other=provision(operator,subject='other',workspace='other')
+    other_principal=PrincipalIdentity(other.principal_id,'Other')
+    repo.create_project(other_principal,CreateProjectRequest(project_id='other/research',display_name='Other'))
+    operator.set_policy(PolicyRequest(**base(owner),limits=Limits(concurrent_requests=1)))
+    with factory.begin() as held:
+        admit(held,owner.workspace_id)
+        def rejected(_):
+            with pytest.raises(ResourceLimitError,match='concurrency'):
+                repo.get_context(principal,'one/research')
+        started=time.monotonic()
+        with ThreadPoolExecutor(max_workers=4) as workers:
+            attempts=[workers.submit(rejected,index) for index in range(16)]
+            response=workers.submit(repo.get_context,other_principal,'other/research').result(timeout=5)
+            for attempt in attempts:attempt.result(timeout=5)
+        assert response.overview.display_name=='Other'
+        assert time.monotonic()-started<5
