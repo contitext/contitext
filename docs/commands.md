@@ -41,8 +41,19 @@ Repeat `--env-file` before the subcommand to load shared configuration then a
 private client credential overlay; later files win without interpolation.
 `client-config --credential-file /absolute/agent.env` generates that launch safely.
 
-Run `contitext --help` to list commands. Use `contitext <command> --help` for
-command-specific options. Help and version output do not require a database.
+Run `contitext -h` or `contitext --help` to see command groups, common commands
+such as `contitext project list`, and the path to more detailed help. Discover
+actions before choosing one:
+
+```sh
+contitext project --help
+contitext project list --help
+contitext project create --help
+```
+
+The same pattern works for other groups: `contitext COMMAND --help`, then
+`contitext COMMAND SUBCOMMAND --help`. Help and version output do not require
+service configuration or a database connection.
 
 | Command | Purpose |
 | --- | --- |
