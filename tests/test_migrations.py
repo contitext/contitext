@@ -17,6 +17,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPECTED_TABLES = {
     "alembic_version",
     "core_instance",
+    "actor_delegations",
     "projects",
     "principals",
     "project_acl",

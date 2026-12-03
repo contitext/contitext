@@ -29,7 +29,7 @@ def export_project(factory,principal,project_id,*,cursor=None,limit=100):
     if not 1<=limit<=100:raise ValueError('export limit must be between 1 and 100')
     with factory.begin() as session:
         session.execute(text("SET LOCAL TIME ZONE 'UTC'"))
-        project=ProjectResolver('').resolve(session,principal,project_id)
+        project=ProjectResolver('').resolve(session,principal,project_id,operation='export')
         identity=[str(principal.principal_id),str(project.id)]
         after=fragment=None
         if cursor:

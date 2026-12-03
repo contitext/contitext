@@ -148,7 +148,8 @@ def seed_database(database_url: str, document: SeedDocument, *, if_empty: bool =
                 ).on_conflict_do_nothing())
                 session.execute(insert(ProjectACL).values(
                     project_id=project.id, principal_id=item.principal_id, role=item.role,
-                ).on_conflict_do_update(index_elements=[ProjectACL.project_id, ProjectACL.principal_id], set_={"role": item.role}))
+                    membership_generation=session.get(WorkspaceMember, (project.workspace_id, item.principal_id)).generation,
+                ).on_conflict_do_update(index_elements=[ProjectACL.project_id, ProjectACL.principal_id], set_={"role": item.role, "membership_generation": session.get(WorkspaceMember, (project.workspace_id, item.principal_id)).generation}))
     finally:
         engine.dispose()
     return {
@@ -329,7 +330,8 @@ def manage(args) -> dict:
                 project = Project(id=uuid4(), workspace_id=workspace.id, slug=slug, display_name=item.display_name, status=item.status)
                 session.add(project)
                 session.flush()
-                session.add(ProjectACL(project_id=project.id, principal_id=args.owner, role="owner"))
+                session.add(ProjectACL(project_id=project.id, principal_id=args.owner, role="owner",
+                    membership_generation=session.get(WorkspaceMember, (workspace.id, args.owner)).generation))
                 return {**_metadata(project, workspace, resolver), "owner": str(args.owner)}
             project = session.execute(select(Project).where(Project.workspace_id == workspace.id, Project.slug == slug).with_for_update(key_share=True)).scalar_one_or_none()
             if project is None:
@@ -352,7 +354,7 @@ def manage(args) -> dict:
                 ).with_for_update(read=True)).scalar_one_or_none()
                 if member is None:
                     raise ValueError("grant workspace membership before project access")
-                session.execute(insert(ProjectACL).values(project_id=project.id, principal_id=args.principal_id, role=args.role).on_conflict_do_update(index_elements=[ProjectACL.project_id, ProjectACL.principal_id], set_={"role": args.role}))
+                session.execute(insert(ProjectACL).values(project_id=project.id, principal_id=args.principal_id, role=args.role, membership_generation=member.generation).on_conflict_do_update(index_elements=[ProjectACL.project_id, ProjectACL.principal_id], set_={"role": args.role, "membership_generation": member.generation}))
                 return {"project_id": resolver.reference(project, workspace), "principal_id": str(args.principal_id), "role": args.role}
             result = session.execute(delete(ProjectACL).where(ProjectACL.project_id == project.id, ProjectACL.principal_id == args.principal_id))
             return {"project_id": resolver.reference(project, workspace), "principal_id": str(args.principal_id), "revoked": bool(result.rowcount)}

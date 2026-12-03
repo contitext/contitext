@@ -38,10 +38,24 @@ class PrincipalIdentity:
     name: str
     workspace_ids: frozenset[UUID] | None = None
     operations: frozenset[str] | None = None
+    credential_id: UUID | None = None
+    credential_kind: str = 'config'
+    authorization_policy: str = 'legacy-v1'
+    project_ids: frozenset[UUID] | None = None
+    resource: str | None = None
 
     def require_operation(self, operation: str) -> None:
         if self.operations is not None and operation not in self.operations:
             raise GrantDeniedError("credential does not permit this operation")
+
+
+def credential_identity(principal, credential, *, kind='database', resource=None):
+    """Only authenticators call this with a verified live credential/grant row."""
+    return PrincipalIdentity(principal.id,principal.name,
+        frozenset(UUID(v) for v in credential.workspace_ids) if credential.workspace_ids is not None else None,
+        frozenset(credential.operations) if credential.operations is not None else None,
+        credential.id,kind,credential.authorization_policy,
+        frozenset(UUID(v) for v in credential.project_ids) if credential.project_ids is not None else None, resource)
 
 
 @dataclass(frozen=True)

@@ -18,7 +18,7 @@ FORMAT = "contitext-upgrade-snapshot-v1"
 TABLES = ("projects", "principals", "project_acl", "scope_bindings", "context_events",
           "projection_offsets", "credentials", "credential_audit")
 CHECKS = (*TABLES, "effective_project_access", "project_creation_access")
-SUPPORTED = {"0001_foundation", "0002_credentials", "0003_workspaces", "0004_context_metadata", "0005_hosting_identity", "0006_hosting_policy", "0007_identity_erasure", HEAD_REVISION}
+SUPPORTED = {"0001_foundation", "0002_credentials", "0003_workspaces", "0004_context_metadata", "0005_hosting_identity", "0006_hosting_policy", "0007_identity_erasure", "0008_instance_identity", HEAD_REVISION}
 
 
 def _fingerprint(rows):
@@ -43,8 +43,9 @@ def inspect_upgrade(database_url: str) -> dict:
                 report["errors"].append("unsupported or uninitialized schema; use a fresh database for initialization or the matching release's upgrade procedure")
                 return report
             report["instance_id"] = str(session.scalar(text("SELECT instance_id FROM core_instance WHERE singleton=1"))) if "core_instance" in tables else None
-            namespaced = revision in {"0003_workspaces", "0004_context_metadata", "0005_hosting_identity", "0006_hosting_policy", "0007_identity_erasure", HEAD_REVISION}
+            namespaced = revision in {"0003_workspaces", "0004_context_metadata", "0005_hosting_identity", "0006_hosting_policy", "0007_identity_erasure", "0008_instance_identity", HEAD_REVISION}
             workspaces = dict(session.execute(text("SELECT id::text, slug FROM workspaces")).all()) if namespaced else {}
+            workspace_policies = dict(session.execute(text("SELECT id::text, authorization_policy FROM workspaces")).all()) if "actor_delegations" in tables else {}
             project_rows = list(session.scalars(text("SELECT row_to_json(p) FROM projects p")))
             references = {str(p["id"]): f"{workspaces[str(p['workspace_id'])]}/{p['slug']}" if namespaced else f"legacy/{p['id']}" for p in project_rows}
             invalid = []
@@ -62,11 +63,33 @@ def inspect_upgrade(database_url: str) -> dict:
             memberships = set(session.execute(text("SELECT workspace_id::text, principal_id::text FROM workspace_members")).all()) if namespaced else set()
             project_workspaces = {str(p["id"]): str(p["workspace_id"]) for p in project_rows} if namespaced else {}
 
+            def normalize(table, row):
+                if table == 'principals' and row.get('actor_kind', 'legacy') == 'legacy':
+                    row.pop('actor_kind', None)
+                    row.pop('classification_revision', None)
+                if table in ('credentials', 'external_grants'):
+                    if row.get('authorization_policy', 'legacy-v1') == 'legacy-v1':
+                        row.pop('authorization_policy', None)
+                        for key in ('project_ids', 'classification_revision', 'delegation_id', 'delegation_revision'):
+                            if row.get(key) is None:
+                                row.pop(key, None)
+                    if row.get('resource') is None:
+                        row.pop('resource', None)
+                if table == 'project_acl' and workspace_policies.get(project_workspaces.get(str(row['project_id']))) != 'collaboration-v1':
+                    row.pop('membership_generation', None)
+                if table == 'workspaces' and row.get('authorization_policy', 'legacy-v1') == 'legacy-v1':
+                    row.pop('authorization_policy', None)
+                    row.pop('authorization_revision', None)
+                if table == 'workspace_members' and workspace_policies.get(str(row['workspace_id'])) != 'collaboration-v1':
+                    row.pop('generation', None)
+                return row
+
             def normalized_rows(table):
                 if table not in tables:
                     return
                 result = session.execute(text(f"SELECT row_to_json(t) FROM {table} t").execution_options(yield_per=1000))
                 for (row,) in result:
+                    row = normalize(table, row)
                     if table == "projects":
                         row["id"] = references[str(row["id"])]
                         row.pop("slug", None)
@@ -89,11 +112,23 @@ def inspect_upgrade(database_url: str) -> dict:
             for grant in grants:
                 project_id = str(grant["project_id"])
                 if not namespaced or (project_workspaces[project_id], str(grant["principal_id"])) in memberships:
-                    effective.append({**grant, "project_id": references[project_id]})
+                    effective.append({**normalize("project_acl", grant), "project_id": references[project_id]})
             report["tables"]["effective_project_access"] = _fingerprint(effective)
             creators = ([{"workspace": workspaces[w], "principal_id": p} for w, p in memberships] if namespaced else
                         [{"workspace": "legacy", "principal_id": str(p)} for p in session.scalars(text("SELECT id FROM principals"))])
             report["tables"]["project_creation_access"] = _fingerprint(creators)
+            # Additional authority evidence for new baselines, without changing
+            # the legacy table manifest used by released upgrade-check clients.
+            report['authorization'] = {table: _fingerprint(normalized_rows(table)) for table in (
+                'workspaces', 'workspace_members', 'external_identities', 'external_grants', 'actor_delegations')}
+            if not namespaced:
+                report.pop('authorization')
+            report['collaboration_activated'] = bool("actor_delegations" in tables and session.scalar(text("""SELECT
+                EXISTS (SELECT 1 FROM workspaces WHERE authorization_policy <> 'legacy-v1') OR
+                EXISTS (SELECT 1 FROM principals WHERE actor_kind <> 'legacy') OR
+                EXISTS (SELECT 1 FROM credentials WHERE authorization_policy <> 'legacy-v1') OR
+                EXISTS (SELECT 1 FROM external_grants WHERE authorization_policy <> 'legacy-v1') OR
+                EXISTS (SELECT 1 FROM actor_delegations)""")))
             report["compatibility_workspace"] = configured_workspace()
             if not namespaced or any(p["reference"].startswith("legacy/") for p in report["projects"]):
                 report["notes"].append("retain CONTITEXT_COMPATIBILITY_WORKSPACE=legacy in each upgraded process to preserve bare-ID clients; this never selects a conversation project")
@@ -112,6 +147,12 @@ def compare_snapshot(report: dict, path: Path) -> None:
             valid = valid and type(item["count"]) is int and item["count"] >= 0 and bool(re.fullmatch(r"[0-9a-f]{64}", item["sha256"]))
         if baseline.get("instance_id") is not None:
             UUID(baseline["instance_id"])
+        if 'authorization' in baseline:
+            authority = baseline['authorization']
+            valid = valid and isinstance(authority, dict) and set(authority) == {
+                'workspaces', 'workspace_members', 'external_identities', 'external_grants', 'actor_delegations'}
+            for item in authority.values():
+                valid = valid and type(item['count']) is int and item['count'] >= 0 and bool(re.fullmatch(r'[0-9a-f]{64}', item['sha256']))
         if not valid:
             raise ValueError
     except (KeyError, TypeError, ValueError, AttributeError):
@@ -119,6 +160,11 @@ def compare_snapshot(report: dict, path: Path) -> None:
     differences = [name for name in CHECKS if baseline["tables"][name] != report["tables"].get(name)]
     if baseline.get("instance_id") is not None and baseline["instance_id"] != report.get("instance_id"):
         differences.append("instance_id")
+    if 'authorization' in baseline:
+        if baseline['authorization'] != report.get('authorization'):
+            differences.append('authorization')
+    elif report.get('collaboration_activated'):
+        differences.append('collaboration_policy_requires_new_baseline')
     report["comparison"] = {"matches": not differences, "different": differences}
     if differences:
         report["ok"] = False

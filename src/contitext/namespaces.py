@@ -8,8 +8,8 @@ from uuid import UUID
 
 from sqlalchemy import select
 
-from contitext.auth import PrincipalIdentity, ProjectNotFoundError, ROLE_LEVEL, active_principal
-from contitext.models import Project, ProjectACL, Workspace, WorkspaceMember, WorkspacePolicy
+from contitext.auth import GrantDeniedError, PrincipalIdentity, ProjectNotFoundError, ROLE_LEVEL, active_principal
+from contitext.models import Principal, Project, ProjectACL, Workspace, WorkspaceMember, WorkspacePolicy
 
 SLUG = r"[A-Za-z0-9][A-Za-z0-9._-]*"
 
@@ -59,32 +59,55 @@ class ProjectResolver:
         return f"{workspace.slug}/{project.slug}"
 
     @staticmethod
-    def authorized(principal_id: UUID | PrincipalIdentity):
+    def authorized(principal_id: UUID | PrincipalIdentity, *, operation='context_get'):
         identity = principal_id if isinstance(principal_id, PrincipalIdentity) else None
         principal_id = identity.principal_id if identity else principal_id
-        statement = (select(Project, Workspace, ProjectACL.role)
+        from contitext.authority import project_authority
+        allowed,role=project_authority(identity,operation)
+        statement = (select(Project, Workspace, role).select_from(Project)
                 .join(Workspace, Project.workspace_id == Workspace.id)
                 .outerjoin(WorkspacePolicy,WorkspacePolicy.workspace_id == Workspace.id)
                 .where(WorkspacePolicy.suspended_at.is_(None))
                 .join(WorkspaceMember, (WorkspaceMember.workspace_id == Workspace.id)
                       & (WorkspaceMember.principal_id == principal_id))
                 .join(ProjectACL, (ProjectACL.project_id == Project.id)
-                      & (ProjectACL.principal_id == principal_id)))
+                      & (ProjectACL.principal_id == principal_id))
+                .join(Principal,Principal.id==principal_id)
+                .where(Principal.erased_at.is_(None),allowed))
         if identity is not None and identity.workspace_ids is not None:
             statement = statement.where(Workspace.id.in_(identity.workspace_ids))
+        if identity is not None and identity.project_ids is not None:
+            statement = statement.where(Project.id.in_(identity.project_ids))
         return statement
 
-    def _resolve(self, session, principal_id, predicate, minimum_role, *, lock=True):
+    def _resolve(self, session, principal_id, predicate, minimum_role, *, lock=True, operation='context_get'):
         if minimum_role not in ROLE_LEVEL:
             raise ValueError(f"unknown required role: {minimum_role}")
         actor_id = principal_id.principal_id if isinstance(principal_id, PrincipalIdentity) else principal_id
         active_principal(session, actor_id, required=False, lock=lock)
-        statement = self.authorized(principal_id).where(predicate)
+        statement = self.authorized(principal_id,operation=operation).where(predicate)
         if lock:
             # SHARE conflicts with both role updates and deletion. A revocation
             # waits for an already-authorized transaction; later calls fail closed.
             statement = statement.with_for_update(read=True, of=(Workspace, WorkspaceMember, ProjectACL))
         row = session.execute(statement).one_or_none()
+        if row is None and isinstance(principal_id, PrincipalIdentity) and principal_id.authorization_policy == 'legacy-v1':
+            # Give migration guidance only for a project this caller's current
+            # independent grants actually expose; never reveal hidden names.
+            probe = (select(Project.id).select_from(Project).join(Workspace)
+                .outerjoin(WorkspacePolicy, WorkspacePolicy.workspace_id == Workspace.id)
+                .join(WorkspaceMember, (WorkspaceMember.workspace_id == Workspace.id)
+                      & (WorkspaceMember.principal_id == actor_id))
+                .join(ProjectACL, (ProjectACL.project_id == Project.id) & (ProjectACL.principal_id == actor_id))
+                .where(predicate, WorkspacePolicy.suspended_at.is_(None), Workspace.authorization_policy == 'collaboration-v1',
+                    ProjectACL.membership_generation == WorkspaceMember.generation,
+                    ProjectACL.role.in_([role for role, level in ROLE_LEVEL.items() if level >= ROLE_LEVEL[minimum_role]])))
+            if principal_id.workspace_ids is not None:
+                probe = probe.where(Workspace.id.in_(principal_id.workspace_ids))
+            if principal_id.project_ids is not None:
+                probe = probe.where(Project.id.in_(principal_id.project_ids))
+            if session.scalar(probe) is not None:
+                raise GrantDeniedError('collaboration migration required: replace this legacy credential')
         if row is None or ROLE_LEVEL[row[2]] < ROLE_LEVEL[minimum_role]:
             raise ProjectNotFoundError("project not found")
         project, workspace, role = row
@@ -93,25 +116,35 @@ class ProjectResolver:
             admit(session,workspace.id)
         return ResolvedProject(project, workspace, role, self.reference(project, workspace))
 
-    def resolve(self, session, principal_id: UUID, reference: str, minimum_role="reader", *, lock=True):
+    def resolve(self, session, principal_id: UUID, reference: str, minimum_role="reader", *, lock=True, operation='context_get'):
         workspace, slug = self.split(reference)
-        return self._resolve(session, principal_id, (Workspace.slug == workspace) & (Project.slug == slug), minimum_role, lock=lock)
+        return self._resolve(session, principal_id, (Workspace.slug == workspace) & (Project.slug == slug), minimum_role, lock=lock, operation=operation)
 
-    def resolve_uuid(self, session, principal_id: UUID, project_id: UUID, minimum_role="reader", *, lock=True):
-        return self._resolve(session, principal_id, Project.id == project_id, minimum_role, lock=lock)
+    def resolve_uuid(self, session, principal_id: UUID, project_id: UUID, minimum_role="reader", *, lock=True, operation='context_get'):
+        return self._resolve(session, principal_id, Project.id == project_id, minimum_role, lock=lock, operation=operation)
 
     def workspace_for_creation(self, session, principal_id: UUID, reference: str):
         workspace_slug, project_slug = self.split(reference)
         identity = principal_id if isinstance(principal_id, PrincipalIdentity) else None
         principal_id = identity.principal_id if identity else principal_id
         active_principal(session, principal_id)
-        statement = select(Workspace).join(WorkspaceMember).outerjoin(WorkspacePolicy,WorkspacePolicy.workspace_id == Workspace.id).where(
+        from contitext.authority import creation_authority
+        statement = select(Workspace).join(WorkspaceMember).join(Principal,Principal.id==principal_id).outerjoin(WorkspacePolicy,WorkspacePolicy.workspace_id == Workspace.id).where(
             WorkspacePolicy.suspended_at.is_(None),
             Workspace.slug == workspace_slug, WorkspaceMember.principal_id == principal_id,
+            creation_authority(identity),
         ).with_for_update(read=True, of=(Workspace,WorkspaceMember))
         if identity is not None and identity.workspace_ids is not None:
             statement = statement.where(Workspace.id.in_(identity.workspace_ids))
         row = session.execute(statement).scalar_one_or_none()
+        if row is None and identity is not None and identity.authorization_policy == 'legacy-v1':
+            probe = select(Workspace.id).join(WorkspaceMember).outerjoin(WorkspacePolicy).where(
+                Workspace.slug == workspace_slug, Workspace.authorization_policy == 'collaboration-v1',
+                WorkspaceMember.principal_id == principal_id, WorkspacePolicy.suspended_at.is_(None))
+            if identity.workspace_ids is not None:
+                probe = probe.where(Workspace.id.in_(identity.workspace_ids))
+            if session.scalar(probe) is not None:
+                raise GrantDeniedError('collaboration migration required: replace this legacy credential')
         if row is None:
             raise ProjectNotFoundError("project not found")
         from contitext.limits import admit

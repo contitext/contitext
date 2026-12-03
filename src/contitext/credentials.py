@@ -23,8 +23,9 @@ def digest(token: str) -> str:
 class DatabaseTokenStore:
     """No identity cache: each new request observes committed revocation."""
 
-    def __init__(self, session_factory):
+    def __init__(self, session_factory, *, resource=None):
         self.session_factory = session_factory
+        self.resource = resource
 
     def resolve(self, token: str) -> PrincipalIdentity:
         if not token:
@@ -39,9 +40,11 @@ class DatabaseTokenStore:
                 if row is None:
                     raise AuthenticationError("invalid bearer credential")
                 principal, credential = row
-                return PrincipalIdentity(principal.id, principal.name,
-                    frozenset(UUID(v) for v in credential.workspace_ids) if credential.workspace_ids is not None else None,
-                    frozenset(credential.operations) if credential.operations is not None else None)
+                from contitext.auth import credential_identity
+                if credential.authorization_policy == 'collaboration-v1' and (
+                        not self.resource or credential.resource != self.resource):
+                    raise AuthenticationError('credential resource does not match this service')
+                return credential_identity(principal,credential,resource=self.resource)
         except SQLAlchemyError:
             raise AuthenticationError("credential authentication unavailable; check database and migrations") from None
 
@@ -78,13 +81,23 @@ def audit(session, item: Credential, action: str, related_id: UUID | None = None
                                 action=action, related_credential_id=related_id))
 
 
-def issue(session, principal_id: UUID, name: str, *, expires_at=None, workspace_ids=None, operations=None, token=None, resource=None) -> tuple[Credential, str]:
+def issue(session, principal_id: UUID, name: str, *, expires_at=None, workspace_ids=None, operations=None, token=None, resource=None,
+          authorization_policy="legacy-v1", project_ids=None, delegation_id=None,
+          classification_revision=None) -> tuple[Credential, str]:
     if not name.strip():
         raise ValueError("credential name must not be empty")
     active_principal(session, principal_id)
-    if expires_at is not None and expires_at <= datetime.now(timezone.utc):
-        raise ValueError("credential expiry must be in the future")
-    if workspace_ids is not None or operations is not None:
+    if expires_at is not None and (expires_at.tzinfo is None or expires_at <= datetime.now(timezone.utc)):
+        raise ValueError("credential expiry must be an aware time in the future")
+    bounds = {}
+    if authorization_policy == 'collaboration-v1':
+        from contitext.actors import grant_bounds
+        bounds = grant_bounds(session, principal_id, workspace_ids=workspace_ids, project_ids=project_ids,
+            operations=operations, expires_at=expires_at, resource=resource, delegation_id=delegation_id,
+            classification_revision=classification_revision)
+    elif authorization_policy != 'legacy-v1' or any(x is not None for x in (project_ids, delegation_id, classification_revision)):
+        raise ValueError('new credential bounds require collaboration-v1')
+    elif workspace_ids is not None or operations is not None:
         validate_grant(session, principal_id, workspace_ids, operations, expires_at)
     token = token or "ctx_" + secrets.token_urlsafe(32)
     if len(token) < 32 or len(token) > 4096 or any(c.isspace() for c in token):
@@ -93,6 +106,8 @@ def issue(session, principal_id: UUID, name: str, *, expires_at=None, workspace_
                       token_hash=digest(token), expires_at=expires_at,
                       workspace_ids=sorted(str(v) for v in workspace_ids) if workspace_ids is not None else None,
                       operations=sorted(operations) if operations is not None else None, resource=resource)
+    for key, value in bounds.items():
+        setattr(item, key, value)
     session.add(item)
     session.flush()
     audit(session, item, "issued")
@@ -126,7 +141,9 @@ def rotate(session, credential_id: UUID, *, expires_at=None) -> tuple[Credential
         raise ValueError("cannot rotate an inactive credential; issue a new credential")
     replacement, token = issue(session, previous.principal_id, previous.name,
                                expires_at=expires_at or previous.expires_at,
-                               workspace_ids=previous.workspace_ids, operations=previous.operations, resource=previous.resource)
+                               workspace_ids=previous.workspace_ids, operations=previous.operations, resource=previous.resource,
+                               authorization_policy=previous.authorization_policy, project_ids=previous.project_ids,
+                               delegation_id=previous.delegation_id, classification_revision=previous.classification_revision)
     previous.revoked_at = now
     audit(session, previous, "rotated", replacement.id)
     return replacement, token
