@@ -42,7 +42,8 @@ lifetimes do not define application scope IDs or change project bindings.
 Protected-resource metadata points to the configured authorization server; Core
 is a resource server, not an authorization server. The operator's server must
 support resource/audience binding, PKCE and a registration mode supported by the
-chosen client. Real-host authorization acceptance remains a release gate.
+chosen client. The tested pre-registered-client native authorization mode is
+recorded in [release acceptance](acceptance-0.9.md).
 
 ## Isolation and resource boundaries
 

@@ -1,8 +1,8 @@
 # 0.9.0 release acceptance
 
-Status: release preparation. Publication is not yet verified. The maintainer has
-conditionally authorized release after the Core gates pass. Outstanding device
-and native authorization evidence below must be resolved before publication.
+Status: Core runtime acceptance completed on 2026-12-03. The maintainer delegated
+the remaining verification and release execution. This report records the tested
+boundaries; final publication verification belongs to the versioned release record.
 
 Track completion in [release issue #43](https://github.com/jessysw/contitext/issues/43)
 and [release PR #45](https://github.com/jessysw/contitext/pull/45).
@@ -48,7 +48,8 @@ Maintainer integration records report actual Codex CLI 0.166.0 and Claude Code
 project creation, explicit selection, saved handoff and second-client read passed.
 Separate control checks covered two-identity isolation, credential rotation,
 revocation and expiry, quotas across credentials, export and workspace purge.
-These results establish the tested credential mode, not native-client OAuth flows.
+These results establish the scoped-credential mode. Separate native OAuth evidence
+is recorded below.
 
 ## Final candidate checks
 
@@ -59,17 +60,70 @@ migrates a user's database. Reapplying the rehearsal update is idempotent.
 
 Local Python 3.13 / PostgreSQL 18 regression passed all 368 tests. Dependency
 consistency, wheel/source builds, Twine validation and archive checks passed.
-The final distributions still require the release CI matrix, installed artifact
-checks and tag-bound publishing verification below.
+An independent installation of the built wheel on macOS also passed initialization,
+migration, doctor, all eight MCP tools, export and all eight installed hook-adapter
+startup/candidate/idempotency checks.
 
-## Remaining release gates
+[Release preparation CI](https://github.com/jessysw/contitext/actions/runs/47023211752)
+passed the six compatibility jobs, installed wheel/Compose, both Homebrew platforms,
+dependency resolution and both OCI architectures. Its source revision was
+`d6430f005ec932a335e616e7be704e78edbe4d04`. Subsequent acceptance-documentation and
+stack-ancestry updates do not change the exercised runtime. Final PR checks and
+the tag-bound distribution checks remain part of the publishing workflow.
+
+## Native connector recovery
+
+The installed 0.9.0 wheel was exercised by Codex CLI/app-server 0.166.0 on
+macOS 27.2.1 arm64. Calls went through the actual native MCP client and the local
+connector in one persistent native thread. A loopback fault proxy affected only
+the disposable test connection and synthetic database.
+
+| Scenario | Observed result |
+| --- | --- |
+| Offline startup | Local tool discovery remains available; calls return `not_sent` |
+| Restore after offline startup | Reconnected in 1.238 seconds |
+| TCP interruption, then restore | Same thread/principal/binding recovered in 4.576 seconds; offline write was never queued |
+| Committed write, response dropped | Returned `unknown`; identical retry with the original key resolved to exactly one event |
+| Native client and connector suspended for 30 seconds during an outage | Same processes and binding remained usable after resume |
+| Silent TCP blackhole | In-flight read failed in 15.006 seconds; same thread recovered in 3.452 seconds |
+| Same-principal credential rotation | Original binding preserved; recovered in 4.276 seconds |
+| Different-principal credential replacement | Recovery stopped with `account_changed`; no implicit rebind |
+
+These are measured fault-injection results, not an SLA. The release acceptance
+uses transport interruption and process suspension in the real native host.
+The operating system's sleep UI, Wi-Fi switching and the Tailscale on/off control
+were not exercised; those device combinations remain additional coverage.
+No physical-device result is inferred from process suspension. Existing direct
+SSH configurations need the documented one-time connector setup to gain recovery.
+
+## Native OAuth interoperability
+
+Codex CLI/app-server 0.166.0 passed the following against a disposable Keycloak
+26.8.0 authorization server and the installed restricted-role Core server:
+
+- Protected-resource and issuer discovery, a pre-registered public client, an
+  exact resource indicator, and authorization code exchange with PKCE S256.
+- A synthetic local account login, stable subject-to-Core identity resolution,
+  project creation, explicit selection and binding.
+- Automatic refresh after a 30-second access token expired; successful refresh
+  events were verified at the issuer and the same Core binding was retained.
+- Revocation of the external Core grant denied the next native-client request.
+
+The authorization server must provide the required subject, grant and audience
+claims, permit its introspection client to inspect the token, and authorize the
+refresh scopes requested by the native client. Missing permissions/claims failed
+closed during setup. No Core validation was relaxed to make the tests pass.
+This verifies the pre-registered-client mode. It does not claim DCR, CIMD,
+provider consent screens, or every client's OAuth implementation. See the generic
+[authorization requirements](remote-mcp.md#authentication-and-isolation).
+
+## Publication checks
 
 | Gate | Current evidence | Required before publication |
 | --- | --- | --- |
-| Final release regression and packaging | 368 local tests passed; release work integrates help/version/docs and the Homebrew rehearsal fix | Run full release CI and record the resulting checks |
-| Actual macOS same-conversation network recovery | Automated offline/subprocess/recovery tests pass | Record Tailscale off/on, network changes and sleep/wake against the final connector |
-| Native client authorization interoperability | Scoped Core credentials pass; reference introspection tests pass | Resolve the native OAuth/PKCE/registration acceptance boundary and record the supported tested modes |
-| Distribution | Publishing workflow exists; PyPI publisher and tap token configured | Verify OCI publishing environment, tag, exact artifacts, PyPI/Registry/tap/OCI results |
+| Final source | Local, native and complete release preparation CI passed | Final PR checks must pass before merge |
+| Distribution | Publishing workflow and protected OCI environment configured | Verify the tag, exact artifacts, PyPI/Registry/tap/OCI results in the release record |
 
-Do not describe automated transport fixtures as physical device tests or social
-provider login as native MCP OAuth acceptance. Keep unverified gates explicit.
+The [versioned GitHub Release](https://github.com/jessysw/contitext/releases/tag/v0.9.0)
+and release tracker record publication results. Publishing does not upgrade an
+existing service, migrate working data or activate a client's connector.

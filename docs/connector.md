@@ -80,6 +80,9 @@ relayed as tool output. Closing the client cleans up connector-owned processes.
 
 Automated checks cover offline stdio initialization, actual remote subprocess loss
 and restart while the outer session survives, HTTP credential updates, hook
-transport, cancellation, deadlines and lost write acknowledgements. Real macOS
-client sleep/wake, Wi-Fi changes and Tailscale toggling remain part of maintainer
-integration acceptance; automated fixtures are not a claim those trials passed.
+transport, cancellation, deadlines and lost write acknowledgements. Native Codex
+on macOS additionally passed same-thread TCP interruption, silent network stalls,
+lost acknowledgements, process suspension and credential/account changes; see
+[release acceptance](acceptance-0.9.md). Physical OS sleep, Wi-Fi switching and
+Tailscale control toggling were not exercised. The report distinguishes these
+device combinations from the measured native transport and process tests.
