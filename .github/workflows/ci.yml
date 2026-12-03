@@ -109,7 +109,7 @@ jobs:
           docker compose -p contitext-ci-install up --build -d --wait
           docker compose -p contitext-ci-install config --format json | python -c 'import json,sys; s=json.load(sys.stdin)["services"]; assert not s["postgres"].get("ports"); assert all(p["host_ip"] == "127.0.0.1" for p in s["app"]["ports"])'
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:18791/v1/projects)" = 401
-          python -c 'import json,urllib.request; s=json.load(urllib.request.urlopen("http://127.0.0.1:18791/openapi.json")); assert not any(x in p for p in s["paths"] for x in ["/admin", "/credentials", "/workspaces", "/principals"])'
+          python scripts/check_public_api.py http://127.0.0.1:18791
           docker compose -p contitext-ci-install exec -T app contitext doctor
           docker compose -p contitext-ci-install exec -T app contitext mcp-smoke
           docker compose -p contitext-ci-install restart app
