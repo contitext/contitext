@@ -134,10 +134,12 @@ def test_native_routing_recovery_sharing_and_erasure(actors, migrated_database_u
                         started = time.monotonic()
                         stalled = await client.tool(thread, server, 'project_list', {})
                         elapsed = time.monotonic()-started
-                        assert network['blackhole_seen'] and stalled.get('isError') and elapsed < 18
+                        transport_seconds = getattr(client, 'last_tool_seconds', None) or elapsed
+                        assert network['blackhole_seen'] and stalled.get('isError') and transport_seconds < 18
                         network['mode'] = 'online'
                         await client.restored(thread, server, 'project_current', {'scope_id': thread})
-                        report.passed('silent blackhole respects deadline and recovers', seconds=round(elapsed, 3))
+                        report.passed('silent blackhole respects deadline and recovers', seconds=round(transport_seconds, 3),
+                                      total_turn_seconds=round(elapsed, 3))
                         human_thread = await client.start()
                         agent_thread = await client.start()
                         for name, scope in [('other', human_thread), ('agent', agent_thread)]:

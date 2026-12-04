@@ -1,4 +1,4 @@
-# Authorized sharing (candidate 0.10)
+# Authorized sharing (Core 0.10)
 
 `contitext.management_v1.ManagementV1` is a versioned human management API. It is
 separate from trusted `OperatorV1`, direct database administration and the eight
@@ -144,5 +144,5 @@ and its PostgreSQL tests exercise mismatch, expiry, cancellation, partial/lost
 responses, replay, approver revocation and membership readmission through the
 actual Core authority engine. They are a test harness, not an invitation service
 or substitute for the embedding service's own verified identity/session handling.
-Native clients and the actual consumer still need integration acceptance. These
-candidate interfaces do not announce a release or activate a live deployment.
+See [Core acceptance](acceptance-0.10.md) for native-client evidence. Consumers
+verify their own integration separately; installation does not activate a live policy.

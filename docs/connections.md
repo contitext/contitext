@@ -1,4 +1,4 @@
-# Named connections (unreleased 0.10)
+# Named connections
 
 A named connection is a private local profile for one authenticated Core instance
 and one principal. Each generated MCP entry runs its own persistent connector.
@@ -188,9 +188,10 @@ retain their original signatures and binding behavior.
 Supported hosts must expose independently named MCP entries and permit the
 installed local helper through their normal execution permissions. A host with
 only MCP tool access cannot persist verified routes with this design; report that
-limitation without pretending to save state. Native Codex, Claude Code and Zed/ACP
-version/transport acceptance must be recorded before a release claim. The helper
-is a one-shot client of Core, not a multiplexing MCP server.
+limitation without pretending to save state. Native Codex and Claude Code
+version/transport evidence is recorded in [release acceptance](acceptance-0.10.md).
+Zed/ACP remains unverified for 0.10 named routing and is not a launch-client gate.
+The helper is a one-shot client of Core, not a multiplexing MCP server.
 
 ## Lifecycle state and explicit migration
 

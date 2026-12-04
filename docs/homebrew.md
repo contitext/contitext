@@ -81,7 +81,8 @@ brew test contitext
 "$(brew --prefix)/opt/contitext/bin/contitext" --env-file /absolute/private.env doctor
 ```
 
-The 0.9 release adds migrations 0005/0006. Follow [the upgrade guide](upgrading-to-0.9.md),
+Core 0.10 adds migrations 0007–0011 after the 0.9 hosting schema.
+Follow [the upgrade guide](upgrading-to-0.10.md),
 back up and rehearse on an isolated copy, then migrate explicitly. The package
 upgrade does not migrate your working database. Restart long-lived
 Contitext processes and reload MCP connections after a binary upgrade. Fresh

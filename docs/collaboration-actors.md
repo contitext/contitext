@@ -1,7 +1,7 @@
 # Explicit actors and collaboration policy
 
-Candidate 0.10 contract. These interfaces are being prepared for integration;
-this document does not announce a release or activate an existing deployment.
+Available in Core 0.10.0. Installing this release does not activate collaboration
+policy in an existing deployment; enrollment and activation remain explicit.
 
 A principal is explicitly classified as `human`, `agent`, or `service_account`.
 Existing principals remain `legacy`. Names, event `agent_id`, source labels and
@@ -138,10 +138,10 @@ not a claim that every credential can exercise every listed grant.
 Identity erasure refuses active actor/sponsor dependencies. Once separately
 resolved, it scrubs retained delegated scope metadata while preserving minimal
 pseudonymous references and shared context history. See [authenticated audit](authenticated-audit.md) for event authentication,
-permission views and finite security retention. Integration and native-client
-acceptance remain separate requirements before release.
+permission views and finite security retention. Native-client evidence is recorded in [release acceptance](acceptance-0.10.md).
+Consumer integration and operational acceptance remain separate responsibilities.
 
-The candidate [sharing management interface](sharing-management.md) adds explicit
+The [sharing management interface](sharing-management.md) adds explicit
 human `workspace_manage`, `project_manage`, `workspace_leave` and `project_leave`
 credential rights. Workspace/project approvals remain independent and every
 mutation rechecks current authority and reviewed revisions.

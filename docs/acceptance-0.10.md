@@ -1,10 +1,11 @@
-# 0.10 candidate acceptance
+# 0.10.0 release acceptance
 
-Status: implementation and independent integration verification in progress;
-unmerged and unpublished. The [delivery tracker](https://github.com/contitext/contitext/issues/49)
-records individual PRs and final CI. Actual consumer and remaining native-host
-acceptance are release gates. No production upgrade or policy activation is
-claimed by this report.
+Status: Core functional acceptance completed. The maintainer authorized release
+independently of consumer deployment acceptance, followed by adoption of the
+released artifacts. The [delivery tracker](https://github.com/contitext/contitext/issues/49)
+and versioned release record track final source and publication checks. Codex and
+Claude Code are the launch clients; other hosts need their own evidence before
+claiming verified support.
 
 ## Candidate and implemented scope
 
@@ -27,8 +28,12 @@ The installed wheel passed 502 regression cases on Python 3.12 / PostgreSQL 18.4
 including real HTTP transport, independent actors, permission races, runtime SQL
 roles, audit failure atomicity, erasure/restore and invitation partial failures.
 One existing MCP SDK warning remained. Wheel/sdist checks and Twine passed.
-Final integration CI must additionally pass all six Python/PostgreSQL jobs,
+The [complete integration CI](https://github.com/contitext/contitext/actions/runs/47230678724)
+passed all six Python/PostgreSQL jobs, both published-baseline upgrades,
 installed-wheel/Compose, both OCI architectures and both Homebrew platforms.
+Release preparation changes version metadata, documentation and acceptance
+harnesses; it does not change authorization, migrations or connector behavior.
+The exact release source still runs full CI and tag-bound artifact verification.
 
 ## Published-baseline upgrades
 
@@ -79,16 +84,54 @@ prove a native host can restore an already-dead direct-SSH MCP process. Existing
 sessions must first activate the persistent connector through the host's normal
 configuration/reload mechanism.
 
-## Remaining release gates
+## Claude Code native and chat-command acceptance
 
-| Gate | Current boundary |
+Claude Code **2.1.123** passed the same ten actual-client checks with its native
+headless client and model-mediated MCP calls. The harness verifies the actual
+tool name, exact arguments and native tool result rather than trusting the
+model's final summary. Each synthetic identity has an independent native session;
+configuration, MCP entries and allowed tools are isolated from user settings.
+
+Offline startup recovered in 1.722 seconds and a TCP outage in 5.497 seconds in
+the measured run. A blackholed tool call failed in 15.010 seconds (16.477 seconds
+including model-turn overhead). Exact lost-acknowledgement reconciliation,
+concurrent instance routes, independent reader/delegated writer, live authority
+revocation and leave/erasure with retained shared history all passed.
+
+A separate model-mediated command check loaded the canonical installed protocol
+and trusted named-connection configuration. It verified:
+
+- `contitext: us team/website` returns canonical unknown-command help without
+  tool calls, binding or route changes.
+- Unbound `contitext: status` reads local route state and does not guess a project.
+- `contitext: use --connection private team/website` persists the real route
+  through the installed helper, without directly binding the verified connector.
+- Bound `contitext: status` checks the selected account and reads context with the
+  correct route scope, without probing the other instance.
+
+The local helper uses the host's normal execution permissions. One initial chat
+harness run was refused by its narrow Bash allowlist; no permissions were bypassed.
+A subsequent run completed all four commands with the configured allowlist and
+verified the resulting route and actual tool calls. Model command interpretation
+is observed behavior, not a universal native chat interceptor or a guarantee for
+every future model. No human GUI interaction is claimed by these headless tests.
+
+Run `CONTITEXT_NATIVE_CLAUDE=1 python -m pytest -s
+ tests/test_native_claude_acceptance.py tests/test_native_claude_commands.py`
+with an existing Claude login, installed candidate wheel and a dedicated test
+PostgreSQL database. Ordinary CI skips these actual-host checks explicitly.
+
+## Coverage and publication boundaries
+
+| Area | Boundary |
 | --- | --- |
-| Claude Code | Version 2.1.123 observed; complete 0.10 native scenario acceptance remains pending |
-| Zed / Codex ACP | Zed 1.31.0, adapter 2.13.0 and bundled Codex 0.172.0 observed; actual Zed-hosted ACP scenario acceptance remains pending. Standalone Codex evidence does not count as this host |
-| Consumer integration | Execute the final typed management/invitation, actor enrollment/policy, credential, erasure and restore obligations in the actual consumer environment |
-| Final source | Review the stacked PRs and final integration CI before merging |
-| Distribution | Align package/module/Registry versions and stable documentation only when release gates close; verify tag-bound PyPI, Registry, tap and OCI artifacts separately |
+| Codex | CLI/app-server 0.166.0 native MCP transport/routing evidence above; no model turn in that harness |
+| Claude Code | 2.1.123 native model-mediated MCP scenarios and installed chat commands passed |
+| Zed / Codex ACP | Zed 1.31.0, adapter 2.13.0 and bundled Codex 0.172.0 observed; actual Zed-hosted 0.10 scenarios remain unverified and do not gate this release |
+| Consumer integration | Consumers validate management/invitation, actor enrollment, credentials, erasure and recovery against the released artifacts before offering those capabilities |
+| Publication | The exact release commit must pass CI; verify tag-bound PyPI, Registry, tap and OCI artifacts in the versioned release record |
 
-Do not infer release readiness from a built wheel, a fixture consumer or native
-client version detection. Core publication, integration readiness and deployment
-promotion remain separate decisions.
+Core publication does not claim a consumer's operational/privacy readiness or
+change its collaboration policy. Consumer acceptance is a deployment obligation,
+not a prerequisite for publishing the independently validated Core. Patch fixes
+retain the documented versioned authorization and management contracts.

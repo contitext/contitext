@@ -15,10 +15,10 @@ paths, version differences and the distinction between MCP and native hooks.
 ## Connect an agent
 
 Obtain the installer from the public repository. Use the installer from the same release as your server.
-The examples below cover 0.9.1. The protocol includes project listing and creation:
+The examples below cover 0.10.0. The protocol includes project listing and creation:
 
 ```sh
-git clone --branch v0.9.1 --depth 1 https://github.com/contitext/contitext.git
+git clone --branch v0.10.0 --depth 1 https://github.com/contitext/contitext.git
 cd contitext
 ```
 
@@ -120,10 +120,10 @@ installing an agent adapter does not enable or select a vault.
 Optional native lifecycle hooks are installed separately through [session start](session-hooks.md)
 and [candidate checkpoints](checkpoints.md). MCP installation alone does not enable capture.
 
-## Named profiles (unreleased 0.10)
+## Named profiles (Core 0.10)
 
 After [authenticated enrollment](connections.md), generate all named entries and
-supply the same explicit registry to the installer from the candidate source:
+supply the same explicit registry to the installer from the released source:
 
 ```sh
 contitext connection client-config > named-client.json
