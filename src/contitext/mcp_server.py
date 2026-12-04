@@ -35,7 +35,24 @@ from contitext.service import ContextService
 def create_mcp_server(service: ContextService, principal: PrincipalIdentity | Callable[[], PrincipalIdentity],
                       *, run_in_threads: bool = False, instance_id=None, **server_options) -> FastMCP:
     server = FastMCP("contitext", log_level="WARNING", **server_options)
+    from contitext import __version__
+    from contitext.versioning import RUNTIME_KEY, version_document, check_client, CompatibilityError
+    server._mcp_server.version = __version__
+    original_capabilities = server._mcp_server.get_capabilities
+    def version_capabilities(*args, **kwargs):
+        capabilities = original_capabilities(*args, **kwargs)
+        capabilities.experimental = {**(capabilities.experimental or {}), RUNTIME_KEY: version_document()}
+        return capabilities
+    server._mcp_server.get_capabilities = version_capabilities
     audit_factory = getattr(getattr(service, '_repository', None), '_session_factory', None)
+
+    def client_compatibility():
+        try:
+            params = server._mcp_server.request_context.session.client_params
+        except LookupError:
+            return None  # Direct in-process service tests have no MCP handshake.
+        from contitext.versioning import HTTP_CLIENT
+        return check_client(params.clientInfo if params else HTTP_CLIENT.get())
 
     def tool(**options):
         def decorate(function):
@@ -179,7 +196,10 @@ def create_mcp_server(service: ContextService, principal: PrincipalIdentity | Ca
     from mcp.types import ListToolsResult
     @server._mcp_server.list_tools()
     async def authenticated_catalog():
-        metadata = {"io.contitext/principal_id": str(identity().principal_id)}
+        compatibility = client_compatibility()
+        metadata = {"io.contitext/principal_id": str(identity().principal_id), RUNTIME_KEY: version_document()}
+        if compatibility is not None:
+            metadata['io.contitext/client_compatibility'] = compatibility
         if instance_id is not None:
             metadata.update({"io.contitext/instance_id": str(instance_id), "io.contitext/connection_protocol": 1})
         return ListToolsResult(tools=await server.list_tools(), _meta=metadata)
@@ -194,6 +214,13 @@ def create_mcp_server(service: ContextService, principal: PrincipalIdentity | Ca
         correlation_token = correlation.set(correlation.get() or uuid4())
         marker_token = denial_marker.set(denial_marker.get() or {'recorded': False})
         try:
+            try:
+                compatibility = client_compatibility()
+            except CompatibilityError as error:
+                import json
+                return types.ServerResult(types.CallToolResult(isError=True, content=[types.TextContent(
+                    type='text', text=json.dumps({**error.details, 'message': str(error)}))],
+                    _meta={RUNTIME_KEY: version_document()}))
             result = await handler(request)
             if run_in_threads and len(result.model_dump_json(by_alias=True, exclude_none=True).encode()) > 1048576:
                 result = types.ServerResult(types.CallToolResult(isError=True, content=[types.TextContent(
@@ -206,7 +233,10 @@ def create_mcp_server(service: ContextService, principal: PrincipalIdentity | Ca
                 import anyio
                 from functools import partial
                 await anyio.to_thread.run_sync(partial(denied, audit_factory, caller, 'mcp_request', outcome='error'))
-            result.root.meta = {**(result.root.meta or {}), 'io.contitext/correlation_id': str(correlation.get())}
+            result.root.meta = {**(result.root.meta or {}), 'io.contitext/correlation_id': str(correlation.get()),
+                RUNTIME_KEY: version_document()}
+            if compatibility is not None:
+                result.root.meta['io.contitext/client_compatibility'] = compatibility
             return result
         finally:
             denial_marker.reset(marker_token)
@@ -238,7 +268,16 @@ def server_from_env() -> FastMCP:
 
 
 def main() -> None:
-    server_from_env().run(transport="stdio")
+    import asyncio
+    from contitext.updates import monitoring
+    async def stdio():
+        server = server_from_env()
+        try:
+            async with monitoring():
+                await server.run_stdio_async()
+        finally:
+            server._contitext_engine.dispose()
+    asyncio.run(stdio())
 
 
 if __name__ == "__main__":

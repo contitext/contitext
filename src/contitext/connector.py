@@ -22,6 +22,7 @@ from mcp.server.stdio import stdio_server
 from contitext import __version__
 from contitext.resolution import ResolutionError, load_connection
 from contitext.session_client import ConnectionAuthenticationError, ConnectionIdentityError, connect
+from contitext.versioning import CompatibilityError, CONNECTOR_KEY, RUNTIME_KEY, version_document, check_remote
 
 WRITES = frozenset({'project_create','project_bind','context_record','context_handoff'})
 
@@ -52,6 +53,8 @@ def failures(error):
 
 def classify(error):
     for item in failures(error):
+        if isinstance(item, CompatibilityError):
+            return 'client_upgrade_required', False
         if isinstance(item,AccountChanged):
             return 'account_changed',False
         if isinstance(item,IncompatibleServer):
@@ -70,7 +73,7 @@ def classify(error):
     return 'connection_unavailable',True
 
 
-def error_result(code, *, outcome='not_sent', retryable=True, arguments=None, cause=None):
+def error_result(code, *, outcome='not_sent', retryable=True, arguments=None, cause=None, compatibility=None):
     messages = {
         'connection_unavailable':'Contitext is temporarily offline; retry after connectivity returns.',
         'authentication_required':'Contitext needs valid credentials or SSH configuration.',
@@ -78,11 +81,14 @@ def error_result(code, *, outcome='not_sent', retryable=True, arguments=None, ca
         'connection_identity_changed':'The enrolled instance or account changed; explicitly re-enroll before starting a new connector.',
         'account_changed':'The remote account changed; review the connection before starting a new connector.',
         'incompatible_server':'The remote server does not support this connector or request.',
+        'client_upgrade_required':'Upgrade this Contitext client before reconnecting.',
         'route_selection_required':'Use the installed connection route helper to select this conversation explicitly.',
         'route_changed':'This connection, project or binding revision is not the active conversation route; reread and explicitly select it.',
         'result_unknown':'The request was sent but its outcome is unknown; reconcile before repeating a write.',
     }
     payload={'code':code,'message':messages[code],'outcome':outcome,'retryable':retryable}
+    if compatibility is not None:
+        payload.update(compatibility.details, message=str(compatibility))
     if cause is not None:
         payload['cause']=cause
     if arguments and 'idempotency_key' in arguments:
@@ -98,6 +104,8 @@ class Connector:
         self.diagnostic=diagnostic or (lambda state:None)
         self.client=None
         self.remote_tools={}
+        self.remote_metadata={}
+        self.compatibility_error=None
         self.principal_id=None
         self.generation=0
         self.code='connection_unavailable'
@@ -122,6 +130,16 @@ class Connector:
         self.code,self.retryable=code,retryable
         self.diagnostic({'state':code,'retry_in_seconds':delay})
 
+    def metadata(self):
+        value = {**self.remote_metadata, CONNECTOR_KEY: version_document(),
+            'io.contitext/connection_state': self.code,
+            'io.contitext/core_version_status': 'connected' if self.client is not None else
+                'last_connected' if RUNTIME_KEY in self.remote_metadata else 'unavailable'}
+        if self.compatibility_error is not None:
+            value['io.contitext/connection_error'] = {**self.compatibility_error.details,
+                'message': str(self.compatibility_error)}
+        return value
+
     def invalidate(self,generation,code='connection_unavailable',retryable=True):
         if self.generation==generation:
             self.client=None
@@ -138,6 +156,7 @@ class Connector:
                 async with self.connection_factory(self.connection,startup_timeout=self.policy.connect_timeout) as client:
                     async with asyncio.timeout_at(deadline):
                         catalog=await client.list_tools()
+                        check_remote(catalog.meta)
                     try:
                         principal_id=str(UUID(catalog.meta['io.contitext/principal_id']))
                     except (KeyError,TypeError,ValueError,AttributeError):
@@ -146,6 +165,8 @@ class Connector:
                         raise AccountChanged
                     self.principal_id=principal_id
                     self.remote_tools={t.name:t for t in catalog.tools}
+                    self.remote_metadata=catalog.meta or {}
+                    self.compatibility_error=None
                     self.generation+=1
                     self.disconnected.clear()
                     self.client=client
@@ -163,6 +184,7 @@ class Connector:
                 raise
             except Exception as error:
                 self.client=None
+                self.compatibility_error=next((e for e in failures(error) if isinstance(e,CompatibilityError)),None)
                 code,retryable=classify(error)
                 self.state(code,retryable)
             else:
@@ -185,7 +207,7 @@ class Connector:
         if client is None:
             if not self.retryable and self.code not in {'account_changed','connection_identity_changed'}:
                 self.wake.set()
-            return error_result(self.code,retryable=self.retryable,arguments=arguments)
+            return error_result(self.code,retryable=self.retryable,arguments=arguments,compatibility=self.compatibility_error)
         if '_contitext' in self.connection:
             from contitext.routes import guard
             if name == 'project_bind':
@@ -260,13 +282,16 @@ async def run(path: Path):
                 tool.description='Verified connections require the local connection route select helper to bind and publish the conversation route.'
     def diagnostic(state):
         print(json.dumps(state),file=sys.stderr,flush=True)
-    async with Connector(connection,diagnostic=diagnostic) as connector:
+    from contitext.updates import monitoring
+    async with monitoring(), Connector(connection,diagnostic=diagnostic) as connector:
         server=Server('contitext-connector',version=__version__)
         @server.list_tools()
         async def list_tools():
-            return catalog
+            return types.ListToolsResult(tools=catalog, _meta=connector.metadata())
         @server.call_tool()
         async def call_tool(name,arguments):
-            return await connector.call(name,arguments)
+            result = await connector.call(name,arguments)
+            result.meta = {**connector.metadata(), **(result.meta or {})}
+            return result
         async with stdio_server() as (read,write):
             await server.run(read,write,server.create_initialization_options())

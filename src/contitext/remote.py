@@ -208,6 +208,61 @@ class HTTPGuard:
                 await JSONResponse({'error':'request_timeout','outcome':'unknown'},504)(scope,receive,send)
 
 
+class ClientVersionGuard:
+    """After authentication/body limits, check each stateless MCP request's declaration."""
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope['type'] != 'http' or scope['method'] != 'POST':
+            return await self.app(scope, receive, send)
+        from mcp.types import Implementation
+        from pydantic import ValidationError
+        from contitext.versioning import HTTP_CLIENT, CompatibilityError, check_client
+        request = Request(scope, receive)
+        body = await request.body()  # HTTPGuard's bounded body middleware already ran.
+        try:
+            payload = json.loads(body)
+        except ValueError:
+            payload = None
+        info = None
+        try:
+            if 'contitext-client-version' in request.headers:
+                protocol = request.headers.get('contitext-connection-protocol', '')
+                protocol = int(protocol) if protocol.isascii() and protocol.isdigit() and len(protocol) < 7 else 0
+                info = Implementation(name='contitext-client', version=request.headers['contitext-client-version'],
+                    contitextProtocols={'connection': {'minimum': protocol, 'maximum': protocol}})
+                check_client(info)
+            if isinstance(payload, dict) and payload.get('method') == 'initialize':
+                params = payload.get('params')
+                try:
+                    declared = Implementation.model_validate(params.get('clientInfo') if isinstance(params, dict) else None)
+                except ValidationError:
+                    pass  # The SDK returns its normal invalid-request response.
+                else:
+                    check_client(declared)
+                    if info is None:
+                        info = declared
+        except CompatibilityError as error:
+            identifier = payload.get('id') if isinstance(payload, dict) else None
+            if type(identifier) not in (str, int):
+                identifier = None
+            return await JSONResponse({'jsonrpc': '2.0', 'id': identifier,
+                'error': {'code': -32001, 'message': str(error), 'data': error.details}})(scope, receive, send)
+        replayed = False
+        async def replay():
+            nonlocal replayed
+            if not replayed:
+                replayed = True
+                return {'type': 'http.request', 'body': body, 'more_body': False}
+            return await receive()
+        token = HTTP_CLIENT.set(info)
+        try:
+            await self.app(scope, replay, send)
+        finally:
+            HTTP_CLIENT.reset(token)
+
+
 def create_remote_app(factory, settings: RemoteSettings, *, introspection_client=None):
     from contitext.mcp_server import create_mcp_server
     client = introspection_client or httpx.AsyncClient(timeout=5,trust_env=False,follow_redirects=False)
@@ -284,6 +339,11 @@ def create_remote_app(factory, settings: RemoteSettings, *, introspection_client
     async def workspace_audit(request: Request):
         return await permission_audit(request, project=False)
 
+    @server.custom_route('/version', methods=['GET'])
+    async def running_version(request: Request):
+        from contitext.versioning import version_document
+        return JSONResponse(version_document())
+
     @server.custom_route('/health/ready', methods=['GET'])
     async def ready(request: Request):
         ok = await anyio.to_thread.run_sync(service.ready)
@@ -291,6 +351,12 @@ def create_remote_app(factory, settings: RemoteSettings, *, introspection_client
     from contitext.management_http import install_remote
     install_remote(server,factory)
     app = server.streamable_http_app()
+    from mcp.server.auth.middleware.bearer_auth import RequireAuthMiddleware
+    for route in app.routes:
+        if getattr(route, 'path', None) == server.settings.streamable_http_path:
+            if not isinstance(route.app, RequireAuthMiddleware):
+                raise RuntimeError('MCP compatibility checks require the authenticated route')
+            route.app.app = ClientVersionGuard(route.app.app)
     # The SDK's AnyHttpUrl normalizes a host-only issuer by adding '/'. Issuer
     # identifiers must remain exact in discovery, introspection and Core mapping.
     from mcp.server.auth.routes import cors_middleware
@@ -305,7 +371,8 @@ def create_remote_app(factory, settings: RemoteSettings, *, introspection_client
     @asynccontextmanager
     async def lifespan(application):
         try:
-            async with original_lifespan(application):
+            from contitext.updates import monitoring
+            async with monitoring(), original_lifespan(application):
                 yield
         finally:
             if introspection_client is None:

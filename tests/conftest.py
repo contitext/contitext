@@ -15,6 +15,16 @@ from contitext.config import ConfigurationError, Settings
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
+@pytest.fixture(autouse=True)
+def no_automatic_update_network(monkeypatch):
+    """Tests never query public release services; update tests opt in with a fake transport."""
+    monkeypatch.setenv('CONTITEXT_UPDATE_CHECK', '0')
+    # SDK stdio children otherwise inherit only HOME/PATH and lose the test opt-out.
+    import mcp.client.stdio as stdio
+    monkeypatch.setattr(stdio, 'DEFAULT_INHERITED_ENV_VARS', [
+        *stdio.DEFAULT_INHERITED_ENV_VARS, 'CONTITEXT_UPDATE_CHECK'])
+
+
 @pytest.fixture(scope="session")
 def test_database_url() -> str:
     try:

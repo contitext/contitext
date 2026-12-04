@@ -11,7 +11,7 @@ import re
 import sys
 
 
-COMMANDS = ('help', 'list', 'create', 'use', 'current', 'get', 'status',
+COMMANDS = ('help', 'version', 'list', 'create', 'use', 'current', 'get', 'status',
             'search', 'record', 'checkpoint', 'handoff')
 HELP = 'Contitext chat commands: ' + ', '.join(COMMANDS) + '. Use contitext: <command> [args].'
 UNKNOWN = 'Unknown Contitext command. ' + HELP
@@ -25,7 +25,7 @@ def selection_arguments(result):
     """Parse routing only in selection commands; quoted names stay literal."""
     command,args=result['command'],result['args']
     if command not in {'list','create','use'}:
-        if command in {'current','get','status'} and args.strip(SPACE):
+        if command in {'version','current','get','status'} and args.strip(SPACE):
             return {**result,'action':'error','message':INVALID_SELECTION}
         return result
     if args.startswith('--connection'):

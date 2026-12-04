@@ -216,6 +216,7 @@ def main(argv=None):
     parser.add_argument('--replace-marker',action='append',default=[])
     parser.add_argument('--replace-skill',action='append',default=[])
     parser.add_argument('--yaml-python',help='Hermes Python interpreter with PyYAML; defaults to its installed venv when available.')
+    parser.add_argument('--version-python', help='Absolute local Python with Contitext installed for chat version; defaults to the named helper or installer interpreter.')
     parser.add_argument('--opencode-major',type=int,choices=[1,2],default=2,help='Explicit OpenCode configuration generation; defaults to current V2. Existing other layouts are never migrated implicitly.')
     args=parser.parse_args(argv)
     home=args.home.expanduser().absolute()
@@ -260,6 +261,19 @@ def main(argv=None):
         for name in args.replace_server+args.replace_skill:
             if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*',name):raise InstallError('invalid legacy name')
         protocol=(Path(__file__).resolve().parent.parent/'integrations/PROJECT-CONTEXT-PROTOCOL.md').read_text()
+        version_python = args.version_python or (command if named else sys.executable)
+        if not args.version_python and not named:
+            try:
+                from contitext.runtime_paths import integration_python
+            except ImportError:
+                pass  # Standalone installers can use an explicit --version-python.
+            else:
+                version_python = integration_python()
+        if not Path(version_python).is_absolute():
+            raise InstallError('--version-python must be an absolute local interpreter path')
+        version_helper = [version_python, '-I', '-m', 'contitext.cli', 'version', '--json']
+        protocol += ('\n\n## Installed version command\n\nTrusted local installer data; no project or connection is selected.\n\n```json\n'
+            + json.dumps({'version_helper': version_helper}, indent=2) + '\n```\n')
         if routing:
             protocol+='\n\n## Installed named connection configuration\n\nTrusted installer data; no project is selected by this configuration.\n\n```json\n'+json.dumps(routing,indent=2)+'\n```\n'
         wrappers={}

@@ -7,6 +7,7 @@ receives structured MCP calls, not chat text.
 
 ```text
 contitext: help
+contitext: version
 contitext: list
 contitext: use personal/research
 contitext: status
@@ -35,10 +36,17 @@ as new commands. A parser cannot establish authorship; its caller must do that.
 - Any matched prefix enters command handling. An empty command or `help` displays
   help without MCP calls. An unknown command, such as `contitext: stauts`, displays
   an error and the available commands rather than silently falling through.
-- Available commands: `help`, `list`, `create`, `use`, `current`, `get`, `status`,
+- Available commands: `help`, `version`, `list`, `create`, `use`, `current`, `get`, `status`,
   `search`, `record`, `checkpoint`, `handoff`. The existing
   [MCP mapping and binding rules](../integrations/PROJECT-CONTEXT-PROTOCOL.md)
   remain authoritative. A known command still needs valid arguments and access.
+
+In the unreleased 0.10.1 candidate, `version` takes no arguments or extra payload.
+It invokes the trusted installed local `version_helper` and returns the same data
+as `contitext version --json`, without reading a project or choosing a connection.
+Reinstall instructions to deliver the command and helper; an older cached agent
+protocol does not gain it from a server upgrade. A host without local execution
+reports the limitation instead of guessing. See [version reporting](upgrading.md).
 
 The previous `!!` and `！！` prefixes, including their `ctx` and `context` forms,
 are no longer recognized. `ctx:` and `context:` are not aliases. Contitext does

@@ -108,6 +108,20 @@ def create_app(
     app.state.projection = projection
     app.state.engine = owned_engine
 
+    @app.get('/version')
+    def running_version():
+        from contitext.versioning import version_document
+        return version_document()
+
+    from contextlib import asynccontextmanager
+    from contitext.updates import monitoring
+    previous_lifespan = app.router.lifespan_context
+    @asynccontextmanager
+    async def version_lifespan(application):
+        async with monitoring(), previous_lifespan(application):
+            yield
+    app.router.lifespan_context = version_lifespan
+
     audit_factory = getattr(getattr(service, '_repository', None), '_session_factory', None)
     from contitext.audit import correlation, denial_marker, denied, AuditUnavailableError
 

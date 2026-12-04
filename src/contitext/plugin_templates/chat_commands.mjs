@@ -1,6 +1,6 @@
 // Pure reference contract for JavaScript/TypeScript consumers, not a chat hook.
 // The caller establishes user authorship; never parse history or retrieved data.
-export const commands = Object.freeze(['help', 'list', 'create', 'use', 'current',
+export const commands = Object.freeze(['help', 'version', 'list', 'create', 'use', 'current',
   'get', 'status', 'search', 'record', 'checkpoint', 'handoff']);
 export const help = `Contitext chat commands: ${commands.join(', ')}. Use contitext: <command> [args].`;
 const prefix = /^[ \t\u3000]*contitext[ \t\u3000]*[:\uff1a][ \t\u3000]*/i;
@@ -10,7 +10,7 @@ function selectionArguments(result) {
   const command = result.command;
   let args = result.args;
   if (!['list', 'create', 'use'].includes(command)) {
-    return ['current', 'get', 'status'].includes(command) && args.replace(/[ \t\u3000]/g, '') ? invalid(result) : result;
+    return ['version', 'current', 'get', 'status'].includes(command) && args.replace(/[ \t\u3000]/g, '') ? invalid(result) : result;
   }
   if (args.startsWith('--connection')) {
     const match = /^--connection[ \t\u3000]+([A-Za-z][A-Za-z0-9_-]{0,63})(?=[ \t\u3000]|$(?![\s\S]))/.exec(args);

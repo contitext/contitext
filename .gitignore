@@ -22,3 +22,6 @@ client.json
 # Local client connection files and private credential overlays.
 client-*.json
 private-clients/
+
+# Generated, immutable distribution build identity.
+src/contitext/_build_info.json

@@ -14,12 +14,14 @@ def test_current_release_references_and_readme_tools_match():
     package = tomllib.loads((ROOT / 'pyproject.toml').read_text())['project']
     registry = json.loads((ROOT / 'server.json').read_text())
     assert package['version'] == registry['version'] == registry['packages'][0]['version'] == __version__
+    # A development candidate must not advertise an unpublished package as stable.
+    stable = re.search(r'Current stable release: \[(\d+\.\d+\.\d+)\]', (ROOT / 'README.md').read_text())[1]
     paths = [ROOT / 'README.md', ROOT / 'SECURITY.md', *sorted((ROOT / 'docs').glob('*.md'))]
     for path in paths:
         if path.name == 'roadmap.md':
             continue  # Roadmap headings intentionally describe historical releases.
         versions = re.findall(r'(?:contitext==|--branch v|Contitext |the v)(\d+\.\d+\.\d+(?:rc\d+)?)', path.read_text())
-        assert all(v == __version__ for v in versions), path
+        assert all(v in {stable, __version__} for v in versions), path
     from contitext.mcp_server import create_mcp_server
     # Verify the exported SDK catalog rather than one decorator implementation.
     catalog = asyncio.run(create_mcp_server(None, lambda: None).list_tools())
