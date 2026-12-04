@@ -36,10 +36,13 @@ class ConnectionIdentityError(ConnectionAuthenticationError):
 
 
 async def verify_connection(client, connection):
+    from contitext.versioning import check_remote
+    catalog = await client.list_tools()
+    check_remote(catalog.meta)
     expected = connection.get('_contitext')
     if expected is not None:
         from contitext.connections import catalog_identity
-        actual = catalog_identity(await client.list_tools())
+        actual = catalog_identity(catalog)
         if not actual['verified']:
             raise ConnectionIdentityError('server lacks verified instance identity; no legacy fallback')
         if any(actual[key] != expected[key] for key in ('instance_id','principal_id')):
@@ -81,6 +84,15 @@ def bounded_stderr(tail):
 @asynccontextmanager
 async def connect(connection: dict, *, startup_timeout: float = 5):
     from mcp import ClientSession
+    from mcp.types import Implementation
+    from contitext import __version__
+    client_info = Implementation(name='contitext-client', version=__version__,
+        contitextProtocols={'connection': {'minimum': 1, 'maximum': 1}})
+    async def initialize(client):
+        from contitext.versioning import check_remote
+        result = await client.initialize()
+        check_remote(result.capabilities.experimental)
+        await verify_connection(client, connection)
     from mcp.client.stdio import StdioServerParameters, stdio_client
     if 'url' in connection:
         import httpx
@@ -88,10 +100,9 @@ async def connect(connection: dict, *, startup_timeout: float = 5):
         async with httpx.AsyncClient(headers={'Authorization':'Bearer '+http_token(connection)},
                 timeout=httpx.Timeout(15,connect=5),trust_env=False,follow_redirects=False) as http:
             async with streamable_http_client(connection['url'],http_client=http) as (read,write,_):
-                async with ClientSession(read,write) as client:
+                async with ClientSession(read,write,client_info=client_info) as client:
                     async with asyncio.timeout(startup_timeout):
-                        await client.initialize()
-                        await verify_connection(client, connection)
+                        await initialize(client)
                     yield client
     else:
         # Drain stderr continuously, retaining only a bounded private in-memory
@@ -100,11 +111,12 @@ async def connect(connection: dict, *, startup_timeout: float = 5):
         try:
             with bounded_stderr(tail) as errors:
                 transport = {key: value for key, value in connection.items() if not key.startswith("_contitext")}
+                from contitext.updates import child_environment
+                transport['env'] = child_environment(transport.get('env'))
                 async with stdio_client(StdioServerParameters(**transport), errlog=errors) as (read, write):
-                    async with ClientSession(read, write) as client:
+                    async with ClientSession(read, write, client_info=client_info) as client:
                         async with asyncio.timeout(startup_timeout):
-                            await client.initialize()
-                            await verify_connection(client, connection)
+                            await initialize(client)
                         yield client
         except Exception:
             message = tail[0].decode('utf-8', errors='replace').lower()

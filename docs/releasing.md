@@ -24,7 +24,7 @@ in sync. The README must retain its `mcp-name: io.github.contitext/contitext` ow
 marker so it is included in the published PyPI description.
 
 The API takes its version from the package. Documentation tests compare current
-install pins and the README tool table with package/Registry metadata and MCP
+stable/candidate install pins and the README tool table with package/Registry metadata and MCP
 definitions. Keep historical changelog entries unchanged. Rehearse the
 getting-started path and optional reader in a disposable deployment before
 publishing changes to onboarding; never use a production database for tests.
@@ -41,6 +41,18 @@ Before dispatch, configure `HOMEBREW_TAP_TOKEN` as described in the
 [Homebrew release guide](homebrew.md#release-automation-and-verification).
 The preflight rejects a missing token before uploading to PyPI.
 Use English for the commit, release title, and release notes.
+For 0.10.1 and later, require a clean checkout when building. `python -m build`
+stamps the source distribution and preserves that identity in the wheel; use
+`SOURCE_DATE_EPOCH` when reproducible build timestamps are required.
+`scripts/check_distribution.py` verifies version, full commit, time and clean
+source identity in both archives. OCI acceptance additionally compares public
+`/version` and MCP metadata against the image labels and installed wheel.
+Keep unreleased candidate notices until publication succeeds, then update stable
+pins and remove candidate labels from the version/upgrade documentation.
+Create a GitHub Release for the verified tag using its CHANGELOG entry and an
+explicit link to [manual upgrade instructions](upgrading.md); include backup,
+explicit migration requirements and the one-time MCP reload. Do not publish a
+release consisting only of automatically generated commit titles.
 Verify the resulting version on PyPI and install it in an empty environment before
 advertising the package as available. Add appropriate environment approvals for
 the repository's maintainers as the project grows.

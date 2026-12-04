@@ -108,6 +108,13 @@ def test_real_remote_all_tools_cross_principal_and_revocation(remote):
 def test_auth_metadata_host_origin_body_and_resource_checks(remote):
     _,operator,url=remote
     with httpx.Client(trust_env=False) as http:
+        from contitext import __version__
+        version_url = url.replace('/mcp', '/version')
+        version = http.get(version_url)
+        assert version.status_code == 200 and version.json()['version'] == __version__
+        assert version.json()['update']['status'] == 'disabled'
+        assert 'principal_id' not in version.text and 'instance_id' not in version.text
+        assert http.get(version_url, headers={'Host': 'attacker.example'}).status_code == 421
         response=http.post(url,json={})
         assert response.status_code==401 and 'resource_metadata=' in response.headers['www-authenticate']
         discovery=http.get(url.replace('/mcp','/.well-known/oauth-protected-resource/mcp'))

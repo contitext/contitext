@@ -284,6 +284,11 @@ def create_remote_app(factory, settings: RemoteSettings, *, introspection_client
     async def workspace_audit(request: Request):
         return await permission_audit(request, project=False)
 
+    @server.custom_route('/version', methods=['GET'])
+    async def running_version(request: Request):
+        from contitext.versioning import version_document
+        return JSONResponse(version_document())
+
     @server.custom_route('/health/ready', methods=['GET'])
     async def ready(request: Request):
         ok = await anyio.to_thread.run_sync(service.ready)
@@ -305,7 +310,8 @@ def create_remote_app(factory, settings: RemoteSettings, *, introspection_client
     @asynccontextmanager
     async def lifespan(application):
         try:
-            async with original_lifespan(application):
+            from contitext.updates import monitoring
+            async with monitoring(), original_lifespan(application):
                 yield
         finally:
             if introspection_client is None:

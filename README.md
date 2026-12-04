@@ -21,6 +21,7 @@ trusted identity erasure. Existing workspaces retain their legacy authorization
 policy until an operator explicitly activates collaboration rules.
 
 Existing deployments should follow [the 0.10 upgrade guide](docs/upgrading-to-0.10.md).
+The unreleased 0.10.1 candidate adds [version visibility and manual update notices](docs/upgrading.md).
 Chat syntax remains `contitext:`; see [chat command compatibility](docs/chat-commands.md)
 for the distinction between instructions, parsers and native execution.
 

@@ -62,6 +62,9 @@ def run(*args, input=None, check=True):
 
 
 def main(image, platform):
+    from contitext.versioning import BUILD, RUNTIME_KEY
+    image_info = json.loads(run('docker', 'image', 'inspect', image))[0]
+    labels = image_info['Config']['Labels']
     prefix = 'contitext-image-test-' + secrets.token_hex(5)
     database, runtime = prefix + '-db', prefix + '-runtime'
     admin_password, runtime_password, token = secrets.token_hex(24), secrets.token_hex(24), 'ctx_' + secrets.token_hex(32)
@@ -78,12 +81,17 @@ def main(image, platform):
         run('docker','run','-d','--name',runtime,'--platform',platform,'--network',prefix,
             '--read-only','--tmpfs','/tmp:rw,noexec,nosuid,size=16m','--cap-drop','ALL',
             '--security-opt','no-new-privileges','-p',f'127.0.0.1:{port}:8000',
-            '--env','DATABASE_URL='+db_url,'--env','CONTITEXT_RESOURCE_URL='+url,
+            '--env','CONTITEXT_UPDATE_CHECK=0','--env','DATABASE_URL='+db_url,'--env','CONTITEXT_RESOURCE_URL='+url,
             '--env','CONTITEXT_ISSUER_URL=https://issuer.example',image)
         with httpx.Client(trust_env=False,timeout=2) as client:
             for _ in range(90):
                 try:
                     if client.get(url.replace('/mcp','/health/ready')).status_code == 200:
+                        build = client.get(url.replace('/mcp', '/version')).json()
+                        assert build['version'] == labels['org.opencontainers.image.version'] == BUILD['version']
+                        assert build['commit'] == labels['org.opencontainers.image.revision'] == BUILD['commit']
+                        assert build['built_at'] == BUILD['built_at'] and build['dirty'] is False
+                        assert build['update']['status'] == 'disabled'
                         return
                 except httpx.HTTPError:
                     pass
@@ -93,9 +101,11 @@ def main(image, platform):
         async with httpx.AsyncClient(headers={'Authorization':'Bearer '+token},trust_env=False) as http:
             async with streamable_http_client(url,http_client=http) as (read,send,_):
                 async with ClientSession(read,send) as session:
-                    await session.initialize()
+                    initialized = await session.initialize()
+                    assert initialized.serverInfo.version == BUILD['version']
                     catalog=await session.list_tools()
                     assert len(catalog.tools)==8
+                    assert catalog.meta[RUNTIME_KEY]['commit'] == BUILD['commit']
                     async def call(name,**args):
                         result=await session.call_tool(name,args)
                         assert not result.isError, 'candidate MCP call failed: '+name

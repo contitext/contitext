@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased — 0.10.1
+
+- Embed the software version, commit SHA and UTC build time in distributions;
+  preserve source-archive identity and flag modified development builds.
+- Add `contitext version [--json]`, explicit named/profile version probes, and
+  public `GET /version` on REST and remote MCP HTTP. Correct MCP initialization
+  to report Core's version instead of the SDK's version; report connector and
+  Core identities separately without changing the eight tool schemas.
+- Add optional, cached public-release checks and `contitext update-check`.
+  Limit attempts and terminal notices to once per 24 hours across processes and
+  restarts; disable them in CI and with `CONTITEXT_UPDATE_CHECK=0`. Keep normal
+  operations nonblocking and MCP/machine stdout clean. Never install automatically.
+- Show manual upgrade commands for detected installations. Declare protocol
+  ranges and client compatibility metadata; reject unsupported managed clients
+  before forwarding operations, with actionable upgrade instructions. Keep 0.9
+  and 0.10 clients supported and retain the existing bare `--version` output.
+- Document [manual upgrades and reloading existing connections](docs/upgrading.md).
+  This patch has no database migration or authorization-policy change.
+
 ## 0.10.0 — 2026-12-04
 
 - Add named private connections pinned to authenticated instance/principal UUIDs,

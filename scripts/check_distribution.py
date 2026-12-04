@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """Validate built archives before publishing; never print archive contents."""
 import argparse
+from datetime import datetime
 from email.parser import BytesParser
+import json
 from pathlib import Path, PurePosixPath
+import re
+import subprocess
 import tarfile
 import tomllib
 import zipfile
@@ -15,10 +19,12 @@ root = Path(__file__).resolve().parents[1]
 expected = {f'contitext-{version}.tar.gz', f'contitext-{version}-py3-none-any.whl'}
 archives = {x.name: x for x in a.directory.iterdir() if x.is_file()}
 assert set(archives) == expected, 'expected exactly one matching sdist and wheel'
+stamps = []
 for name, path in archives.items():
     if name.endswith('.whl'):
         with zipfile.ZipFile(path) as archive:
             names = archive.namelist()
+            stamps.append(json.loads(archive.read('contitext/_build_info.json')))
             metadata_name, = [x for x in names if x.endswith('.dist-info/METADATA')]
             metadata = BytesParser().parsebytes(archive.read(metadata_name))
             assert metadata['Name'] == 'contitext' and metadata['Version'] == version, 'wheel metadata mismatch'
@@ -51,6 +57,10 @@ for name, path in archives.items():
             members = archive.getmembers()
             assert all(not x.issym() and not x.islnk() for x in members), 'unexpected archive links'
             names = [x.name for x in members]
+            stamps.append(json.load(archive.extractfile(f'contitext-{version}/src/contitext/_build_info.json')))
+        assert any(x.endswith('/build_backend.py') for x in names), 'missing build backend'
+        assert any(x.endswith('/CHANGELOG.md') for x in names), 'missing release notes'
+        assert any(x.endswith('/docs/upgrading.md') for x in names), 'missing manual upgrade guide'
         assert any(x.endswith('/Dockerfile.release') for x in names), 'missing wheel image build'
         assert any(x.endswith('/compose.remote.yaml') for x in names), 'missing remote deployment example'
         assert any(x.endswith('/docs/acceptance-0.8.md') for x in names), 'missing acceptance guide'
@@ -65,3 +75,10 @@ for name, path in archives.items():
         assert not member.endswith(('.dump', '.log', '.pyc')), 'runtime data in archive'
         assert not any(x.startswith('client') and x.endswith('.json') for x in parts), 'client configuration in archive'
     print(f'{name}: checked {len(names)} archive members')
+for stamp in stamps:
+    assert stamp['version'] == version, 'embedded build version mismatch'
+    assert isinstance(stamp['commit'], str) and re.fullmatch(r'[0-9a-f]{40}', stamp['commit']), 'missing build commit'
+    assert stamp['dirty'] is False, 'release distributions require a clean source checkout'
+    assert datetime.fromisoformat(stamp['built_at'].replace('Z', '+00:00')).tzinfo is not None, 'missing build time'
+    assert stamp['commit'] == subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip(), 'build commit differs from checkout'
+assert stamps[0] == stamps[1], 'wheel must preserve the source distribution build identity'

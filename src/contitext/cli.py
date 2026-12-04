@@ -54,6 +54,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument('--connections-file', type=Path, default=default_registry(), help='Private named-connection registry.')
     parser.add_argument('--local-operator', action='store_true', help='Explicitly use trusted local database operations instead of a remote CLI default.')
     commands = parser.add_subparsers(dest="command", required=True, title="commands", metavar="COMMAND")
+    from contitext.version_cli import arguments as version_arguments
+    version_arguments(commands)
     from contitext.onboarding import add_arguments
     add_arguments(commands.add_parser("init", help="Create private configuration and an initial project seed."))
     from contitext.admin import add_management_commands
@@ -186,6 +188,14 @@ def main(argv: list[str] | None = None) -> None:
         except (OSError, UnicodeError):
             parser.error("cannot read configuration file")
         os.environ.update({key: value for key, value in values.items() if value is not None})
+    if args.command in {'version', 'update-check'}:
+        from contitext.version_cli import run as run_version
+        from contitext.resolution import ResolutionError
+        try:
+            run_version(args)
+        except (ResolutionError, OSError, ValueError, TimeoutError) as error:
+            parser.error(str(error) if isinstance(error, (ResolutionError, ValueError)) else 'version probe unavailable')
+        return
     if args.command == 'sharing':
         from contitext.sharing_cli import run as run_sharing
         from contitext.resolution import ResolutionError
