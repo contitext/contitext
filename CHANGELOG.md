@@ -1,45 +1,26 @@
 # Changelog
 
-## Unreleased
+## 0.10.0 — 2026-12-04
 
-- Add explicit human, agent and service-account identities, project-bounded
-  credentials, current human sponsorship and reviewed collaboration-policy
-  activation. Binary/schema upgrades retain legacy policy and permissions.
-- Store authenticated event attribution separately from caller-supplied labels;
-  add atomic permission audit, bounded security retention and separately
-  authorized project/workspace/operator audit views.
-- Add authorized human sharing APIs and a named-connection remote sharing CLI,
-  with exact revisions, recipient generations, idempotent receipts, last-owner
-  protection and removal/readmission fences. Invitation orchestration remains a
-  consumer responsibility with an executable acceptance contract.
-- Add published 0.9.0/0.9.1 upgrade rehearsals and opt-in actual Codex MCP
-  acceptance. See the [0.10 acceptance record](docs/acceptance-0.10.md) for
-  validated boundaries and remaining release gates. This work is unreleased.
-
-- Add conversation-local route selection with revision checks, original-target
-  handoffs, partial-failure reports and binding fences on scoped calls. Named
-  connectors retain eight Core tools; a local helper performs explicit selection.
-- Add identity-verified legacy outbox/mapping migration with unchanged requests
-  and idempotency keys, durable interrupted-copy fences, routed lifecycle workers,
-  canonical leading chat connection flags and named entries in all installers.
-  Actual native-client routing/recovery acceptance remains a release requirement.
-
-- Add named private connection profiles pinned to authenticated instance/principal
-  UUIDs, independent persistent MCP entries and an explicit remote CLI default.
-  Alias/default changes retain profile identity; remote failures never fall back
-  to local database administration. See [named connections](docs/connections.md).
-- Add migration 0008 for a stable deployment UUID, authenticated catalog metadata,
-  upgrade integrity checks and an offline independent-clone identity operation.
-  Verified conversation routes are explicit and independent of CLI defaults.
-- Add an opt-in trusted-operator identity-erasure interface with exact identity
-  confirmation, dependency previews, private keyed fingerprints and atomic retry
-  receipts. Preserve shared events through non-authenticating principal tombstones.
-- Reject erased identities across credentials, existing sessions and administration;
-  add migration 0007 with downgrade refusal after erasure. This is unreleased 0.10 work.
-- Document the 0.10 collaboration contracts and six-stage delivery plan, plus
-  0.11 portability/onboarding scope. These documents add no runtime capabilities.
-- Retarget the identity-erasure follow-up from the initial 0.9.1 plan to 0.10;
-  reserve 0.9.x for fixes to 0.9.0.
+- Add named private connections pinned to authenticated instance/principal UUIDs,
+  independent persistent MCP entries and conversation-local route selection.
+  CLI defaults and alias changes cannot redirect an existing route or pending write.
+- Preserve exact destinations, provenance and idempotency keys when migrating
+  legacy outboxes/mappings; fence interrupted copies and stale binding revisions.
+- Add human, agent and service-account identities, project-bounded credentials,
+  current human sponsorship and explicit collaboration-policy preview/activation.
+  Binary/schema upgrades retain existing legacy authority and reader export.
+- Store server-derived event authentication separately from caller labels; add
+  atomic permission audit, bounded security retention and authorized audit views.
+- Add revisioned workspace/project sharing APIs and a named-connection remote CLI,
+  with recipient generations, idempotent receipts, last-owner protection and
+  removal/readmission fences. Consumers own invitation orchestration.
+- Add exact-confirmation trusted identity erasure with dependency previews,
+  tombstones and retry receipts, preserving other members' shared project history.
+- Add migrations 0007–0011 and published 0.9.0/0.9.1 upgrade rehearsals. Keep all
+  eight context MCP tool names and legacy single-profile configurations compatible.
+- Record native-client routing/recovery and independent-identity acceptance, plus
+  explicit coverage limits in the [0.10 acceptance report](docs/acceptance-0.10.md).
 
 ## 0.9.1 — 2026-12-03
 

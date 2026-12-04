@@ -1,9 +1,9 @@
 # Trusted identity erasure
 
-Status: unreleased 0.10 implementation, C10-4 / [issue #44](https://github.com/contitext/contitext/issues/44).
-Requires migration `0007_identity_erasure`. The remaining 0.10 actor/delegation
-work must extend these dependency checks before release. This interface is not
-available in released 0.9.x and does not implement a consumer's account UI.
+Available in Core 0.10, C10-4 / [issue #44](https://github.com/contitext/contitext/issues/44).
+Requires the 0.10 schema through `0011_authorized_sharing`. Dependency checks
+include current delegation, membership generation and collaboration policy.
+This interface is unavailable in 0.9.x and does not implement a consumer's account UI.
 
 ## Authority and activation
 
@@ -31,11 +31,13 @@ Types are defined in `contitext.erasure` and accepted by
 ## Preview and confirmation
 
 Read a preview, resolve its dependencies through separately authorized operations,
-and read a fresh preview. Blocking dependencies are any workspace membership,
-active project grant, or project-owner grant even without active membership.
+and read a fresh preview. Blocking dependencies include workspace membership, active project grants and
+active delegated relationships. Under legacy policy, a project-owner grant blocks
+erasure even without active membership. Under collaboration policy, a grant with
+no current membership generation is dormant, including an old owner grant.
 Transfer ownership before removal; erasure does not transfer ownership or delete
 another member's workspace/project. Shared historical events do not block erasure.
-Dormant reader/writer ACLs require explicit confirmation and are removed on success.
+Dormant ACLs require explicit confirmation and are removed on success.
 
 Supply these fields to `ErasureRequest`:
 
@@ -49,7 +51,7 @@ Supply these fields to `ErasureRequest`:
 - `local_only=True` instead of external confirmations for a principal with no
   external identities. The two forms are mutually exclusive.
 - `expected_dormant_project_ids`, exactly the reviewed set from the preview;
-  otherwise an empty set. A dormant owner grant still blocks the operation.
+  otherwise an empty set. A dormant legacy-policy owner grant still blocks the operation.
 
 The preview contains counts/opaque resource IDs rather than names or raw subjects.
 Protect it as operator data. A failed confirmation raises `ErasureConflictError`;

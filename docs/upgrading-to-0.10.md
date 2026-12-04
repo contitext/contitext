@@ -1,8 +1,9 @@
-# Candidate 0.10 compatibility and upgrade procedure
+# Upgrading to 0.10
 
-This is preparation for an unreleased candidate. It does not authorize a live
-upgrade, collaboration-policy activation or publication. Current stable remains
-0.9.1. Review [acceptance](acceptance-0.10.md) before selecting an artifact.
+Use the released 0.10.0 package and exact image digest. Review
+[acceptance and coverage](acceptance-0.10.md), rehearse the migration and choose
+a cutover window before changing a deployment. Collaboration-policy activation
+is a separate explicit operation.
 
 ## Preserved behavior
 
@@ -35,7 +36,7 @@ pending files to another profile or regenerate their idempotency keys.
    for a same-instance restore. A separately operated clone needs the explicit
    offline independent-clone identity operation before serving clients.
 3. With writers fenced, capture `contitext upgrade-check --snapshot before.json`,
-   apply candidate migrations explicitly, and run `upgrade-check --compare`.
+   apply 0.10 migrations explicitly, and run `upgrade-check --compare`.
    Include grants, external identities, event IDs, bindings and old credentials
    in the review. Reinstall/review restricted runtime database grants for the
    new audit and management tables; the runtime role must not gain operator
@@ -43,7 +44,7 @@ pending files to another profile or regenerate their idempotency keys.
 4. Exercise the installed artifact, original single profile, reader exports,
    named routes and actual native clients. Test outage/recovery and exact
    lost-acknowledgement reconciliation. Verify provider-owned invitation and
-   erasure/restore integration separately against the final candidate.
+   erasure/restore integration separately against the selected released artifacts.
 5. After acceptance and an explicit cutover decision, repeat the backup, writer
    fence, migration, grant update and integrity checks on the selected deployment.
    Publication alone never upgrades a running service.

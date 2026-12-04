@@ -15,10 +15,10 @@ paths, version differences and the distinction between MCP and native hooks.
 ## Connect an agent
 
 Obtain the installer from the public repository. Use the installer from the same release as your server.
-The examples below cover 0.9.1. The protocol includes project listing and creation:
+The examples below cover 0.10.0. The protocol includes project listing and creation:
 
 ```sh
-git clone --branch v0.9.1 --depth 1 https://github.com/contitext/contitext.git
+git clone --branch v0.10.0 --depth 1 https://github.com/contitext/contitext.git
 cd contitext
 ```
 

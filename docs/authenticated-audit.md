@@ -1,6 +1,6 @@
 # Authenticated audit (candidate 0.10)
 
-This unreleased Core interface adds server-derived attribution to new events and
+The Core 0.10 interface adds server-derived attribution to new events and
 operations. A schema upgrade preserves historical caller provenance. It neither
 classifies old actors nor activates collaboration policy.
 

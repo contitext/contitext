@@ -1,7 +1,6 @@
 # Collaboration contract for 0.10
 
-Status: selected design implemented in unmerged candidate PRs; final native and
-consumer acceptance remains pending. See [current evidence](acceptance-0.10.md).
+Status: implemented in Core 0.10.0. Consumer operational acceptance is separate. See [current evidence](acceptance-0.10.md).
 Baseline: released Core 0.9.1 (`72f0e80`), whose runtime/schema match 0.9.0.
 This document supplements the [0.10 plan](v0.10-plan.md) and the released
 [hosting contract](hosting-integration-contract.md); it does not change the
@@ -60,7 +59,7 @@ server and no automatic fallback from a verified profile to legacy mode.
 
 ### CLI and canonical chat selection
 
-These are future 0.10 interfaces, not commands shipped in 0.9.x:
+These interfaces are available in 0.10, not in 0.9.x:
 
 ```sh
 contitext connection list
@@ -347,8 +346,9 @@ sequence. Each stage must link executable evidence to its decisions here:
   removal/readmission without dormant-grant resurrection.
 - Release: upgrades from 0.9.0 and 0.9.1 preserve identifiers, events, bindings and
   existing single-profile behavior; all four reference journeys pass with real
-  supported clients. Include Codex, Claude Code and the Zed/Codex ACP path with
-  exact host/adapter versions and distinguish activation from reconnect behavior.
+  supported launch clients, Codex and Claude Code, with exact host versions.
+  Record Zed/Codex ACP as unverified until its own host/adapter acceptance passes;
+  it is not a 0.10 launch gate. Distinguish activation from reconnect behavior.
 
 Use synthetic data and disposable installations. Core owns generic contracts,
 migrations, installed-artifact tests and release evidence. Consumers own their
