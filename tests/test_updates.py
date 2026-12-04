@@ -231,3 +231,47 @@ def test_machine_output_does_not_schedule_or_print_notices(cache, monkeypatch, c
     u.interactive_notice()
     captured = capsys.readouterr()
     assert not captured.out and not captured.err
+
+
+@pytest.mark.parametrize('setting,ci,expected', [
+    (None, False, False), ('0', False, False), ('false', False, False),
+    ('unexpected', False, False), ('1', False, True), ('true', False, True),
+    ('ON', False, True), ('yes', False, True), ('1', True, False),
+])
+def test_background_monitoring_requires_explicit_opt_in(cache, monkeypatch, setting, ci, expected):
+    import asyncio
+    if setting is None:
+        monkeypatch.delenv('CONTITEXT_UPDATE_CHECK')
+    else:
+        monkeypatch.setenv('CONTITEXT_UPDATE_CHECK', setting)
+    if ci:
+        monkeypatch.setenv('CI', 'true')
+    calls = []
+    async def run():
+        observed = asyncio.Event()
+        async def thread(function):
+            assert function is u.check
+            calls.append(True)
+            observed.set()
+        monkeypatch.setattr(asyncio, 'to_thread', thread)
+        async with u.monitoring():
+            if expected:
+                await asyncio.wait_for(observed.wait(), 1)
+            else:
+                await asyncio.sleep(0)
+        assert bool(calls) is expected
+    asyncio.run(run())
+    assert not cache.parent.exists()
+
+
+def test_default_still_allows_explicit_cli_check(cache, monkeypatch):
+    monkeypatch.delenv('CONTITEXT_UPDATE_CHECK')
+    assert u.enabled() and not u.background_enabled()
+    assert u.check(fetch=lambda: '99.0.0', now=100000)['status'] == 'update_available'
+
+
+def test_explicit_background_choice_propagates_to_stdio_children(cache, monkeypatch):
+    assert u.child_environment()['CONTITEXT_UPDATE_CHECK'] == '1'
+    assert u.child_environment({'CONTITEXT_UPDATE_CHECK': '0'})['CONTITEXT_UPDATE_CHECK'] == '0'
+    monkeypatch.delenv('CONTITEXT_UPDATE_CHECK')
+    assert 'CONTITEXT_UPDATE_CHECK' not in u.child_environment()

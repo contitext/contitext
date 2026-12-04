@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — 0.10.2
+
+- Limit anonymous REST and remote MCP `/version` to `version`, `protocols` and
+  `compatibility`. Build commit/time and cached update status remain available
+  locally and through authenticated remote MCP metadata. No tool schemas change.
+- Make background update checks in long-running Core and connector processes
+  opt-in with `CONTITEXT_UPDATE_CHECK=1`. Interactive version notices and explicit
+  CLI checks remain enabled by default; `CONTITEXT_UPDATE_CHECK=0` and CI disable
+  all checks. No automatic upgrades or database migrations are introduced.
+- Require a matching, dated CHANGELOG heading before publication. The 0.10.1
+  heading is corrected in maintained source; its published tag and archives are
+  unchanged.
+
 ## 0.10.1 — 2026-12-04
 
 - Embed the software version, commit SHA and UTC build time in distributions;

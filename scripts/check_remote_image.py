@@ -89,9 +89,7 @@ def main(image, platform):
                     if client.get(url.replace('/mcp','/health/ready')).status_code == 200:
                         build = client.get(url.replace('/mcp', '/version')).json()
                         assert build['version'] == labels['org.opencontainers.image.version'] == BUILD['version']
-                        assert build['commit'] == labels['org.opencontainers.image.revision'] == BUILD['commit']
-                        assert build['built_at'] == BUILD['built_at'] and build['dirty'] is False
-                        assert build['update']['status'] == 'disabled'
+                        assert set(build) == {'version', 'protocols', 'compatibility'}
                         return
                 except httpx.HTTPError:
                     pass
@@ -105,7 +103,10 @@ def main(image, platform):
                     assert initialized.serverInfo.version == BUILD['version']
                     catalog=await session.list_tools()
                     assert len(catalog.tools)==8
-                    assert catalog.meta[RUNTIME_KEY]['commit'] == BUILD['commit']
+                    details = catalog.meta[RUNTIME_KEY]
+                    assert details['commit'] == labels['org.opencontainers.image.revision'] == BUILD['commit']
+                    assert details['built_at'] == BUILD['built_at'] and details['dirty'] is False
+                    assert details['update']['status'] == 'disabled'
                     async def call(name,**args):
                         result=await session.call_tool(name,args)
                         assert not result.isError, 'candidate MCP call failed: '+name

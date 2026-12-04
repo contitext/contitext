@@ -29,6 +29,12 @@ definitions. Keep historical changelog entries unchanged. Rehearse the
 getting-started path and optional reader in a disposable deployment before
 publishing changes to onboarding; never use a production database for tests.
 
+Before tagging, replace the candidate CHANGELOG heading with
+`## VERSION — YYYY-MM-DD` using the actual release date. The publication preflight
+rejects an undated, mismatched or duplicate release heading before any upload.
+Published tags and archives are immutable; correct archived documentation errors
+in maintained source and the next patch.
+
 After CI passes, create a matching version tag (for example, `v0.8.0`). Manually
 dispatch the **Publish release** workflow (`publish.yml`) from that tag. It tests
 and builds on Python 3.11–3.14 without publishing credentials. All four jobs must
@@ -45,8 +51,8 @@ For 0.10.1 and later, require a clean checkout when building. `python -m build`
 stamps the source distribution and preserves that identity in the wheel; use
 `SOURCE_DATE_EPOCH` when reproducible build timestamps are required.
 `scripts/check_distribution.py` verifies version, full commit, time and clean
-source identity in both archives. OCI acceptance additionally compares public
-`/version` and MCP metadata against the image labels and installed wheel.
+source identity in both archives. OCI acceptance compares the minimal public `/version` software version and
+authenticated MCP build metadata against the image labels and installed wheel.
 Keep unreleased candidate notices until publication succeeds, then update stable
 pins and remove candidate labels from the version/upgrade documentation.
 Create a GitHub Release for the verified tag using its CHANGELOG entry and an

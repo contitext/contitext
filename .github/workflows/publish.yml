@@ -10,6 +10,9 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
+      - uses: actions/checkout@v4
+      - name: Verify dated release metadata before publication
+        run: python3 scripts/check_release_metadata.py --tag "$GITHUB_REF_NAME"
       - id: version
         env:
           TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}

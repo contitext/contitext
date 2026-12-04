@@ -79,6 +79,11 @@ def enabled():
         key in os.environ for key in ('CI', 'GITHUB_ACTIONS', 'GITLAB_CI', 'BUILD_BUILDID', 'JENKINS_URL', 'TF_BUILD'))
 
 
+def background_enabled():
+    """Long-running processes require an explicit opt-in; CLI checks remain available."""
+    return enabled() and os.environ.get('CONTITEXT_UPDATE_CHECK', '').lower() in {'1', 'true', 'on', 'yes'}
+
+
 def cache_path():
     directory = Path(os.environ.get('CONTITEXT_UPDATE_CACHE_DIR', str(Path.home() / '.cache/contitext')))
     if not directory.is_absolute():
@@ -91,6 +96,8 @@ def child_environment(configured=None):
     env = dict(configured or {})
     if not enabled():
         env['CONTITEXT_UPDATE_CHECK'] = '0'
+    elif 'CONTITEXT_UPDATE_CHECK' in os.environ:
+        env.setdefault('CONTITEXT_UPDATE_CHECK', os.environ['CONTITEXT_UPDATE_CHECK'])
     if 'CONTITEXT_UPDATE_CACHE_DIR' in os.environ:
         env.setdefault('CONTITEXT_UPDATE_CACHE_DIR', os.environ['CONTITEXT_UPDATE_CACHE_DIR'])
     return env
@@ -302,7 +309,7 @@ async def monitoring():
             if sys.stderr.isatty() and (message := notice()):
                 print(message, file=sys.stderr)
             await asyncio.sleep(DAY)
-    task = asyncio.create_task(worker()) if enabled() else None
+    task = asyncio.create_task(worker()) if background_enabled() else None
     try:
         yield
     finally:

@@ -1,7 +1,6 @@
 """Version visibility describes running processes, independently of SDK/install versions."""
 import asyncio
 from dataclasses import replace
-from datetime import datetime
 import json
 from pathlib import Path
 import subprocess
@@ -38,17 +37,35 @@ def test_invalid_versions(value):
 def test_rest_version_public_without_storage_or_secrets(monkeypatch):
     monkeypatch.setenv('DATABASE_URL', 'private-database-password')
     monkeypatch.setenv('CONTITEXT_MCP_TOKEN', 'private-bearer')
+    from contitext import updates
+    def forbidden_cache():
+        pytest.fail('anonymous compatibility discovery must not read the update cache')
+    monkeypatch.setattr(updates, 'cached', forbidden_cache)
     app = create_app(service=SimpleNamespace(), token_store=TokenStore({}))
     with TestClient(app) as client:
         result = client.get('/version')
     assert result.status_code == 200
     data = result.json()
     assert data['version'] == __version__
-    assert len(data['commit']) == 40 and datetime.fromisoformat(data['built_at'].replace('Z', '+00:00')).tzinfo
+    assert set(data) == {'version', 'protocols', 'compatibility'}
     assert data['protocols']['connection'] == {'minimum': 1, 'maximum': 1}
     assert data['compatibility']['minimum_client_version'] == '0.9.0'
-    assert data['update']['status'] == 'disabled'
     assert not any(x in result.text for x in ['private-database', 'private-bearer', str(Path.home()), 'instance_id', 'principal_id'])
+
+
+def test_public_discovery_omits_build_and_update_information(monkeypatch):
+    from contitext import updates
+    monkeypatch.setattr(v, 'BUILD', {'version': __version__, 'commit': 'a' * 40,
+        'built_at': '2026-12-04T12:00:00Z', 'dirty': False})
+    monkeypatch.setattr(updates, 'cached', lambda: {
+        'enabled': True, 'status': 'update_available', 'latest_version': '99.0.0',
+        'checked_at': 123, 'check_error': False, 'release_notes': None})
+    public = v.compatibility_document()
+    assert set(public) == {'version', 'protocols', 'compatibility'}
+    assert not any(value in json.dumps(public) for value in ['a' * 40, '2026-12-04', '99.0.0', 'update_available'])
+    detail = v.version_document()
+    assert detail['commit'] == 'a' * 40
+    assert detail['update']['status'] == 'update_available'
 
 
 SERVER = '''from uuid import UUID
@@ -64,7 +81,10 @@ def test_actual_mcp_handshake_and_catalog_version_not_sdk_version():
             async with ClientSession(read, write, client_info=types.Implementation(name='unrelated-host', version='0.0.1')) as client:
                 initialized = await client.initialize()
                 assert initialized.serverInfo.version == __version__
-                assert initialized.capabilities.experimental[v.RUNTIME_KEY]['version'] == __version__
+                details = initialized.capabilities.experimental[v.RUNTIME_KEY]
+                assert details['version'] == __version__
+                assert details['commit'] == v.BUILD['commit'] and details['built_at'] == v.BUILD['built_at']
+                assert details['update']['status'] == 'disabled'
                 catalog = await client.list_tools()
                 assert len(catalog.tools) == 8 and catalog.meta[v.RUNTIME_KEY]['version'] == __version__
                 result = await client.call_tool('missing', {})

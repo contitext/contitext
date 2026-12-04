@@ -112,7 +112,7 @@ def test_auth_metadata_host_origin_body_and_resource_checks(remote):
         version_url = url.replace('/mcp', '/version')
         version = http.get(version_url)
         assert version.status_code == 200 and version.json()['version'] == __version__
-        assert version.json()['update']['status'] == 'disabled'
+        assert set(version.json()) == {'version', 'protocols', 'compatibility'}
         assert 'principal_id' not in version.text and 'instance_id' not in version.text
         assert http.get(version_url, headers={'Host': 'attacker.example'}).status_code == 421
         response=http.post(url,json={})
