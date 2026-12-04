@@ -41,6 +41,7 @@ for name, path in archives.items():
         assert any(x.endswith('contitext/collaboration_v1.py') for x in names), 'missing collaboration interface'
         for module in ('audit.py', 'audit_views.py', 'migrations/versions/0010_authenticated_audit.py'):
             assert any(x.endswith('contitext/' + module) for x in names), 'missing audit module: ' + module
+        assert any(x.endswith('contitext/sharing_cli.py') for x in names), 'missing remote sharing CLI'
         for module in ('management_v1.py', 'management_http.py', 'migrations/versions/0011_authorized_sharing.py'):
             assert any(x.endswith('contitext/' + module) for x in names), 'missing management module: ' + module
         assert any(x.endswith('contitext/authority.py') for x in names), 'missing actor authorization'
