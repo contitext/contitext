@@ -1,4 +1,4 @@
-# Authorized sharing (candidate 0.10)
+# Authorized sharing (Core 0.10)
 
 `contitext.management_v1.ManagementV1` is a versioned human management API. It is
 separate from trusted `OperatorV1`, direct database administration and the eight

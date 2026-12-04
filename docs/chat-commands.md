@@ -101,7 +101,7 @@ The prefix change avoids documented shell entry points in
 and [OpenCode](https://opencode.ai/docs/cli/tui/#shell). It is not a claim that all
 versions and interaction surfaces of every host have been tested.
 
-## Named selection (unreleased 0.10)
+## Named selection (Core 0.10)
 
 `list`, `create` and `use` accept `--connection NAME` immediately after the command.
 The flag is case-sensitive, occurs once, and is never scanned inside a quoted

@@ -120,10 +120,10 @@ installing an agent adapter does not enable or select a vault.
 Optional native lifecycle hooks are installed separately through [session start](session-hooks.md)
 and [candidate checkpoints](checkpoints.md). MCP installation alone does not enable capture.
 
-## Named profiles (unreleased 0.10)
+## Named profiles (Core 0.10)
 
 After [authenticated enrollment](connections.md), generate all named entries and
-supply the same explicit registry to the installer from the candidate source:
+supply the same explicit registry to the installer from the released source:
 
 ```sh
 contitext connection client-config > named-client.json

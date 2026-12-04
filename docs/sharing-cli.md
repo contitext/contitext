@@ -1,4 +1,4 @@
-# Remote sharing CLI (candidate 0.10)
+# Remote sharing CLI (Core 0.10)
 
 Use `contitext sharing` with an enrolled, identity-pinned HTTP connection and a
 current human collaboration credential. It uses the versioned management API,

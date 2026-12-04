@@ -20,7 +20,7 @@ allowlist. Methods accept the corresponding Pydantic request objects:
 | `purge` | `PurgeRequest` | Reconciliable workspace purge receipt |
 | `usage` | `WorkspaceRequest` | Read-only logical data/request counts |
 
-The unreleased 0.10 extension adds `preview_erasure(ErasureTarget) -> ErasurePreview`
+The Core 0.10 extension adds `preview_erasure(ErasureTarget) -> ErasurePreview`
 and `erase_identity(ErasureRequest) -> ErasureResult`; see
 [identity erasure](identity-erasure.md) for types, activation, confirmation,
 retention and restore requirements. These methods are not available in 0.9.x.
@@ -68,11 +68,11 @@ Unreleased and must not be described as a stable version. Apply Core migrations 
 a separate trusted migration role. Migration 0005 is additive; downgrade refuses to
 discard hosting identities, operation receipts or credential restrictions.
 
-The candidate 0.10 [actor and policy interface](collaboration-actors.md) is separate
+The Core 0.10 [actor and policy interface](collaboration-actors.md) is separate
 from `OperatorV1`. Existing provisioning/grant methods keep `legacy-v1` semantics;
 only explicit reviewed enrollment or policy activation enables collaboration rules.
 
-The candidate [authenticated audit interface](authenticated-audit.md) provides
+The [authenticated audit interface](authenticated-audit.md) provides
 independent project/workspace permission views and a separate `AuditOperatorV1`
 security reader with distinct maintenance authorization. Operator mutations and
 new context writes commit their server-derived audit evidence atomically.
