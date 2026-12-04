@@ -10,8 +10,48 @@ permissions:
   contents: read
 jobs:
   oci:
-    needs: [test, installation]
+    needs: [test, installation, upgrade]
     uses: ./.github/workflows/oci.yml
+  upgrade:
+    name: Published ${{ matrix.baseline }} upgrade
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        baseline: ['0.9.0', '0.9.1']
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: contitext
+          POSTGRES_PASSWORD: ci-upgrade-only
+          POSTGRES_DB: contitext_upgrade_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U contitext -d contitext_upgrade_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: postgresql+psycopg://contitext:ci-upgrade-only@127.0.0.1:5432/contitext_upgrade_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install build
+      - run: python -m build
+      - name: Install both exact distributions and rehearse on an empty database
+        env:
+          BASELINE_VERSION: ${{ matrix.baseline }}
+        run: |
+          python -m venv "$RUNNER_TEMP/baseline"
+          "$RUNNER_TEMP/baseline/bin/python" -m pip install "contitext==$BASELINE_VERSION"
+          python -m venv "$RUNNER_TEMP/candidate"
+          "$RUNNER_TEMP/candidate/bin/python" -m pip install dist/*.whl
+          "$RUNNER_TEMP/candidate/bin/python" -I scripts/check_09_upgrade.py --baseline-python "$RUNNER_TEMP/baseline/bin/python" --baseline "$BASELINE_VERSION" --directory "$RUNNER_TEMP/upgrade"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: upgrade-${{ matrix.baseline }}
+          path: ${{ runner.temp }}/upgrade/report.json
   test:
     runs-on: ubuntu-latest
     strategy:

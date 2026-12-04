@@ -1,6 +1,7 @@
 # Collaboration contract for 0.10
 
-Status: selected design for stage 1 review, 2026-12-03; not implemented.
+Status: selected design implemented in unmerged candidate PRs; final native and
+consumer acceptance remains pending. See [current evidence](acceptance-0.10.md).
 Baseline: released Core 0.9.1 (`72f0e80`), whose runtime/schema match 0.9.0.
 This document supplements the [0.10 plan](v0.10-plan.md) and the released
 [hosting contract](hosting-integration-contract.md); it does not change the
