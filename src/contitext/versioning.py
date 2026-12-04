@@ -146,10 +146,17 @@ def public_version():
         'release_notes': RELEASES + __version__, 'upgrade_documentation': UPGRADING}
 
 
+def compatibility_document():
+    """Anonymous HTTP discovery contains only the compatibility contract."""
+    version = public_version()
+    return {key: version[key] for key in ('version', 'protocols', 'compatibility')}
+
+
 def version_document():
+    """Detailed identity for local processes and authenticated MCP connections."""
     from contitext.updates import cached
     update = cached()
-    # A public endpoint must never expose local installation paths or configuration.
+    # Remote authenticated metadata still excludes local paths and configuration.
     return {**public_version(), 'update': {key: update[key] for key in
         ('enabled', 'status', 'latest_version', 'checked_at', 'check_error', 'release_notes')}}
 

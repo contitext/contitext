@@ -110,8 +110,8 @@ def create_app(
 
     @app.get('/version')
     def running_version():
-        from contitext.versioning import version_document
-        return version_document()
+        from contitext.versioning import compatibility_document
+        return compatibility_document()
 
     from contextlib import asynccontextmanager
     from contitext.updates import monitoring

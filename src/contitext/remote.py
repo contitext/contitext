@@ -341,8 +341,8 @@ def create_remote_app(factory, settings: RemoteSettings, *, introspection_client
 
     @server.custom_route('/version', methods=['GET'])
     async def running_version(request: Request):
-        from contitext.versioning import version_document
-        return JSONResponse(version_document())
+        from contitext.versioning import compatibility_document
+        return JSONResponse(compatibility_document())
 
     @server.custom_route('/health/ready', methods=['GET'])
     async def ready(request: Request):

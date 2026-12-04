@@ -22,6 +22,10 @@ policy until an operator explicitly activates collaboration rules.
 
 Existing deployments should follow [the 0.10 upgrade guide](docs/upgrading-to-0.10.md).
 Version 0.10.1 adds [version visibility and manual update notices](docs/upgrading.md).
+In stable 0.10.1, update checks are enabled by default, including background
+checks by services. Set `CONTITEXT_UPDATE_CHECK=0` to disable all checks and notices.
+The unreleased 0.10.2 candidate makes service/connector background checks opt-in
+and reduces anonymous version discovery to compatibility information.
 Chat syntax remains `contitext:`; see [chat command compatibility](docs/chat-commands.md)
 for the distinction between instructions, parsers and native execution.
 

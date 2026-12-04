@@ -1,7 +1,8 @@
 # Versions and manual upgrades
 
 Contitext 0.10.1 adds the version visibility and update-check features below.
-It is the current stable release. Upgrades are manual; existing services and
+It is the current stable release. The unreleased 0.10.2 candidate changes anonymous
+HTTP discovery and background-check defaults as described below. Upgrades are manual; existing services and
 connectors keep running their loaded version until upgraded and reloaded.
 
 ## Identify the running components
@@ -46,11 +47,16 @@ may describe the MCP SDK rather than Core, so it is not used as a guessed Core
 version. Probe failures do not expose command arguments, tokens or transport logs.
 
 Both REST and remote MCP HTTP servers expose unauthenticated `GET /version`.
-It contains only software/build identity, supported protocol ranges, client
-compatibility policy, release-note/documentation links and cached update status.
-It contains no database URL, credential, principal, instance UUID, local path or
-project data. Remote Host/Origin protections still apply. The endpoint performs
-no network request and is separate from readiness checks.
+In the 0.10.2 candidate its response contains exactly `version`, `protocols` and
+`compatibility`. It does not read the update cache or expose commit SHA, build
+time, update status or latest available version. Detailed build/update data remain
+in local `version`/`doctor` output and authenticated remote MCP metadata (or trusted
+local stdio). In stable 0.10.1, this anonymous endpoint also includes build/update
+data; operators can restrict the route at their proxy and disable update checks
+until upgrading. `CONTITEXT_UPDATE_CHECK=0` alone does not remove build identity.
+The software version remains public for compatibility; an available update alone
+does not establish that a server is vulnerable. Remote Host/Origin protections
+still apply. Discovery performs no network request and is separate from readiness.
 
 MCP initialization advertises the Core software version. The eight existing tool
 names and schemas are unchanged. Catalog/result `_meta` adds `io.contitext/runtime`;
@@ -60,7 +66,7 @@ and `io.contitext/core_version_status`. The latter distinguishes `connected`,
 does not prove which build is currently deployed. These identities describe the
 loaded processes; replacing a file or environment does not relabel them.
 
-## Optional update checks
+## Update checks: defaults and opt-out
 
 ```sh
 contitext update-check
@@ -69,7 +75,11 @@ contitext update-check --json
 
 An explicit check is bounded and reuses the same 24-hour cache as background
 checks. `version` in an interactive terminal schedules a detached check without
-waiting; long-running Core/connector processes check in the background. Automatic
+waiting. In stable 0.10.1, long-running Core/connector processes also check in the
+background by default. In the 0.10.2 candidate, `serve`, `mcp-http`, stdio MCP and
+`connect` do not start background checks unless explicitly enabled with
+`CONTITEXT_UPDATE_CHECK=1` (`true`, `on` and `yes` also opt in). Manual CLI checks
+remain available by default. Automatic
 notices are a single stderr line, only on a terminal and at most once per day per
 cache. Machine-readable commands do not schedule interactive notices. MCP stdout
 always contains protocol messages only. An explicit JSON check can inspect cached
