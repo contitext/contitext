@@ -22,7 +22,7 @@ The independently versioned npm alpha still pins Python 0.8.4.
 
 Workspace purge does not erase shared principal, external identity, credential
 label or audit metadata. Complete identity erasure is a separate
-[follow-up tracked in #44](https://github.com/jessysw/contitext/issues/44),
+[follow-up tracked in #44](https://github.com/contitext/contitext/issues/44),
 now planned for [0.10](v0.10-plan.md#c10-4-lifecycle-and-complete-identity-erasure).
 See [lifecycle limits](hosting-lifecycle.md). Core release does not establish
 readiness of an operated service or its account-deletion obligations.

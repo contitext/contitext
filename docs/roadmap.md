@@ -8,17 +8,18 @@ not shipped capabilities or authorization to change running deployments.
 | Version | Goal | State |
 | --- | --- | --- |
 | 0.9.0 | Validate Core remote operation and hosting integration | Released; an operated service has separate acceptance gates |
-| [0.10](v0.10-plan.md) | Multi-user, multi-agent, multi-instance project continuity: connections, identity, workspace access, sharing, audit and complete identity erasure | Planned; extend the existing Workspace/ACL model |
-| [0.11](v0.11-plan.md) | Bidirectional project migration, onboarding and improvements from real use | Planned; developed alongside the invitation beta |
+| 0.9.1 | Repository, registry and image namespace update; no behavior/schema change | Released; baseline for 0.10 |
+| [0.10](v0.10-plan.md) | Multi-user, multi-agent, multi-instance project continuity: connections, identity, workspace access, sharing, audit and complete identity erasure | Stage 1 contract review; extend the existing Workspace/ACL model |
+| [0.11](v0.11-plan.md) | Bidirectional project migration, onboarding and improvements from real use | Planned; priorities informed by real consumer use |
 
 0.9.x patch releases contain only fixes to 0.9.0. New capabilities and schema
 changes use minor versions, so a dependency pinned to `~=0.9.0` never receives a
 collaboration migration.
 
-A hosted invitation beta starts only after 0.10 passes its Core product and
-security acceptance and the hosting operator passes its operational and privacy
-gates. 0.11 does not gate the beta; it is developed with beta feedback. A Core
-release does not open a hosted service. This update sets no 1.0 scope or schedule.
+The [0.10 contract decisions](collaboration-contract-0.10.md) define the first
+implementation gate. Consumers must separately validate their operational and
+privacy requirements against the released interfaces. Core publication does not
+announce a hosted service. This update sets no 1.0 scope or schedule.
 
 ## v0.5: standalone foundation
 
