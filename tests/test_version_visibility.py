@@ -108,6 +108,9 @@ def test_remote_policy_legacy_and_local_upgrade_command(monkeypatch):
     with pytest.raises(v.CompatibilityError, match='0.11.0.*brew upgrade contitext') as error:
         v.check_remote({v.RUNTIME_KEY: metadata})
     assert error.value.details['upgrade_command'] == 'brew upgrade contitext'
+    protocol_error = v.CompatibilityError('0.9.0', protocol=True, method='pip')
+    assert protocol_error.details['upgrade_command'].endswith('--upgrade contitext')
+    assert '==0.9.0' not in protocol_error.details['upgrade_command']
 
 
 def test_connector_refuses_incompatible_peer_without_sending_writes(monkeypatch):

@@ -182,7 +182,9 @@ def check_client(info, *, policy=None):
 class CompatibilityError(ValueError):
     def __init__(self, minimum, *, protocol=False, method=None):
         self.minimum = minimum
-        guide = upgrade_guidance(method, target=minimum)
+        # A protocol mismatch can occur above the minimum; never suggest downgrading
+        # an installed client to that older floor. Upgrade using the installer's latest.
+        guide = upgrade_guidance(method)
         action = guide['command'] or ('Follow ' + guide['documentation'])
         self.details = {'code': 'client_upgrade_required', 'minimum_version': minimum,
             'protocol': protocol,
