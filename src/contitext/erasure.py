@@ -9,10 +9,10 @@ import secrets
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, or_, select, text
 
 from contitext.auth import AuthenticationError
-from contitext.models import (Credential, ExternalGrant, ExternalIdentity, OperatorOperation,
+from contitext.models import (ActorDelegation, Credential, ExternalGrant, ExternalIdentity, OperatorOperation,
                              Principal, Project, ProjectACL, ScopeBinding, WorkspaceMember)
 
 
@@ -109,6 +109,12 @@ def _inventory(session, principal, key):
         ProjectACL.principal_id == principal.id).order_by(ProjectACL.project_id)))
     dependencies = [ErasureDependency(kind='workspace_membership', resource_id=m.workspace_id, role=m.role)
                     for m in memberships]
+    delegations = list(session.scalars(select(ActorDelegation).where(or_(
+        ActorDelegation.actor_principal_id == principal.id,
+        ActorDelegation.sponsor_principal_id == principal.id)).order_by(ActorDelegation.id)))
+    dependencies.extend(ErasureDependency(kind='actor_delegation', resource_id=d.id,
+        role='sponsor' if d.sponsor_principal_id == principal.id else 'actor')
+        for d in delegations if d.revoked_at is None)
     dormant = []
     for acl, workspace_id in grants:
         if acl.role == 'owner' or workspace_id in member_ids:
@@ -128,7 +134,7 @@ def _inventory(session, principal, key):
     state = {'principal': values([principal]), 'identities': values(identities),
              'memberships': values(memberships), 'grants': values([a for a, _ in grants]),
              'credentials': values(credentials), 'external_grants': values(external_grants),
-             'bindings': values(bindings)}
+             'bindings': values(bindings), 'delegations': values(delegations)}
     preview = ErasurePreview(principal_id=principal.id, erased=principal.erased_at is not None,
                              revision=_fingerprint(key, state), external_identity_count=len(identities),
                              dependencies=dependencies, dormant_project_ids=dormant)
@@ -170,6 +176,12 @@ def erase_identity(operator, request: ErasureRequest) -> ErasureResult:
             credential.revoked_at = credential.revoked_at or now
             credential.expires_at = None
             credential.workspace_ids, credential.operations, credential.resource = [], [], None
+            credential.project_ids = []
+            credential.classification_revision = credential.delegation_id = credential.delegation_revision = None
+        for delegation in session.scalars(select(ActorDelegation).where(or_(
+                ActorDelegation.actor_principal_id == principal.id,
+                ActorDelegation.sponsor_principal_id == principal.id))):
+            delegation.workspace_ids, delegation.project_ids, delegation.operations = [], [], []
         identity_ids = [x.id for x in identities]
         session.execute(delete(ExternalGrant).where(ExternalGrant.identity_id.in_(identity_ids)))
         session.execute(delete(ExternalIdentity).where(ExternalIdentity.principal_id == principal.id))
@@ -178,7 +190,8 @@ def erase_identity(operator, request: ErasureRequest) -> ErasureResult:
         # Prior operator receipts can contain credential names and workspace
         # labels. Keep operation identity/digests, redact results for this actor.
         receipts = session.scalars(select(OperatorOperation).where(
-            OperatorOperation.result['principal_id'].astext == str(principal.id)).with_for_update())
+            or_(OperatorOperation.result['principal_id'].astext == str(principal.id),
+                OperatorOperation.result['sponsor_principal_id'].astext == str(principal.id))).with_for_update())
         for receipt in receipts:
             receipt.result = {'principal_id': str(principal.id), 'erased': True}
         principal.name, principal.erased_at = 'Erased principal', now

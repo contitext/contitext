@@ -51,10 +51,10 @@ def snapshot(engine, identity, project_ids: list[str] | None = None) -> list[dic
         active_principal(session, identity.principal_id, lock=False)
         from contitext.namespaces import ProjectResolver
         resolver = ProjectResolver()
-        rows = session.execute(resolver.authorized(identity).order_by(Project.id)).all()
+        rows = session.execute(resolver.authorized(identity,operation='export').order_by(Project.id)).all()
         selected = {p.id for p, _, _ in rows}
         if project_ids is not None:
-            selected = {resolver.resolve(session, identity, ref, lock=False).id for ref in project_ids}
+            selected = {resolver.resolve(session, identity, ref, lock=False,operation='export').id for ref in project_ids}
         events = defaultdict(list)
         if selected:
             for e in session.scalars(select(ContextEvent).where(

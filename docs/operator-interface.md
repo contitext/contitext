@@ -67,3 +67,7 @@ an exact reviewed commit or wheel digest in an isolated test environment; they a
 Unreleased and must not be described as a stable version. Apply Core migrations with
 a separate trusted migration role. Migration 0005 is additive; downgrade refuses to
 discard hosting identities, operation receipts or credential restrictions.
+
+The candidate 0.10 [actor and policy interface](collaboration-actors.md) is separate
+from `OperatorV1`. Existing provisioning/grant methods keep `legacy-v1` semantics;
+only explicit reviewed enrollment or policy activation enables collaboration rules.

@@ -88,8 +88,8 @@ class RemoteVerifier:
             credential, principal = row
             if not credential.workspace_ids or not credential.operations:
                 return None
-            identity = PrincipalIdentity(principal.id, principal.name,
-                frozenset(UUID(v) for v in credential.workspace_ids), frozenset(credential.operations))
+            from contitext.auth import credential_identity
+            identity = credential_identity(principal,credential,resource=self.settings.resource_url)
             return CoreAccessToken(token=token,client_id='core-credential',scopes=['contitext'],
                 expires_at=int(credential.expires_at.timestamp()),resource=credential.resource,
                 subject=str(principal.id),identity=identity)
@@ -130,7 +130,7 @@ class RemoteVerifier:
                     or claims.get('token_type','Bearer').lower() != 'bearer'):
                 return None
             identity = await anyio.to_thread.run_sync(lambda: resolve_external_grant(self.factory,
-                issuer=claims['iss'],subject=claims['sub'],grant_id=UUID(claims['contitext_grant_id'])))
+                issuer=claims['iss'],subject=claims['sub'],grant_id=UUID(claims['contitext_grant_id']),resource=self.settings.resource_url))
             return CoreAccessToken(token=token,client_id=str(claims.get('client_id','external')),
                 scopes=claims.get('scope','').split(),expires_at=expires,resource=self.settings.resource_url,
                 subject=claims['sub'],claims={'iss':claims['iss']},identity=identity)

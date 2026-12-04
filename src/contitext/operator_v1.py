@@ -119,18 +119,20 @@ class OperatorV1:
         self.session_factory = session_factory
         self.allowed_actors = frozenset(allowed_actors)
 
-    def _run(self, action: str, request: Operation, execute: Callable, *, fingerprint=None) -> dict:
+    def _run(self, action: str, request: Operation, execute: Callable, *, fingerprint=None, authorize=None) -> dict:
         if request.actor not in self.allowed_actors:
             raise AuthenticationError("operator actor is not authorized")
         data = fingerprint if fingerprint is not None else request.model_dump(mode="json")
         # Pydantic sets are canonicalized before hashing to make retries stable.
-        for key in ("operations", "workspace_ids"):
-            if key in data:
+        for key in ("operations", "workspace_ids", "project_ids"):
+            if key in data and data[key] is not None:
                 data[key] = sorted(data[key])
         request_hash = hashlib.sha256(json.dumps(data, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         with self.session_factory.begin() as session:
             session.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
                             {"key": "contitext:operator:" + json.dumps([request.actor, request.operation_id])})
+            if authorize is not None:
+                authorize(session)
             previous = session.get(OperatorOperation, (request.actor, request.operation_id))
             if previous is not None:
                 if previous.action != action or previous.request_hash != request_hash:
@@ -296,7 +298,7 @@ class OperatorV1:
                 'window_start':row.window_start.isoformat() if row else None}
 
 
-def resolve_external_grant(session_factory, *, issuer: str, subject: str, grant_id: UUID) -> PrincipalIdentity:
+def resolve_external_grant(session_factory, *, issuer: str, subject: str, grant_id: UUID, resource: str | None = None) -> PrincipalIdentity:
     """Call only after external token verification, on every authenticated call."""
     with session_factory() as session:
         row = session.execute(select(ExternalGrant, Principal).join(
@@ -308,5 +310,7 @@ def resolve_external_grant(session_factory, *, issuer: str, subject: str, grant_
         if row is None:
             raise AuthenticationError("external grant is not active")
         grant, principal = row
-        return PrincipalIdentity(principal.id, principal.name,
-            frozenset(UUID(v) for v in grant.workspace_ids), frozenset(grant.operations))
+        from contitext.auth import credential_identity
+        if grant.authorization_policy == 'collaboration-v1' and (not resource or grant.resource != resource):
+            raise AuthenticationError('external grant resource does not match this service')
+        return credential_identity(principal,grant,kind='external',resource=resource)

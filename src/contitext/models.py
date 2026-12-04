@@ -25,11 +25,14 @@ class CoreInstance(Base):
 
 class Workspace(Base):
     __tablename__ = "workspaces"
-    __table_args__ = (CheckConstraint("slug ~ '^[A-Za-z0-9][A-Za-z0-9._-]*$' AND length(slug) <= 128", name="ck_workspaces_slug"),)
+    __table_args__ = (CheckConstraint("slug ~ '^[A-Za-z0-9][A-Za-z0-9._-]*$' AND length(slug) <= 128", name="ck_workspaces_slug"),
+                     CheckConstraint("authorization_policy IN ('legacy-v1','collaboration-v1')", name="ck_workspaces_authorization_policy"))
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4, server_default=text("gen_random_uuid()"))
     slug: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
     display_name: Mapped[str] = mapped_column(Text, nullable=False)
+    authorization_policy: Mapped[str] = mapped_column(Text, nullable=False, server_default='legacy-v1')
+    authorization_revision: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, server_default=text('gen_random_uuid()'))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
@@ -40,6 +43,7 @@ class WorkspaceMember(Base):
     workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True)
     principal_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey("principals.id", ondelete="CASCADE"), primary_key=True)
     role: Mapped[str] = mapped_column(Text, nullable=False)
+    generation: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, server_default=text('gen_random_uuid()'))
 
 
 class Project(Base):
@@ -60,10 +64,13 @@ class Project(Base):
 
 class Principal(Base):
     __tablename__ = "principals"
+    __table_args__ = (CheckConstraint("actor_kind IN ('legacy','human','agent','service_account')",name='ck_principals_actor_kind'),)
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
     erased_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     name: Mapped[str] = mapped_column(Text, nullable=False)
+    actor_kind: Mapped[str] = mapped_column(Text, nullable=False, server_default='legacy')
+    classification_revision: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, server_default=text('gen_random_uuid()'))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
@@ -74,11 +81,29 @@ class ProjectACL(Base):
     project_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
     principal_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey("principals.id", ondelete="CASCADE"), primary_key=True)
     role: Mapped[str] = mapped_column(Text, nullable=False)
+    membership_generation: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True),nullable=True)
+
+
+class ActorDelegation(Base):
+    __tablename__='actor_delegations'
+    __table_args__=(CheckConstraint('actor_principal_id <> sponsor_principal_id',name='ck_delegation_distinct_sponsor'),
+                   Index('uq_active_actor_delegation','actor_principal_id',unique=True,postgresql_where=text('revoked_at IS NULL')))
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True),primary_key=True)
+    actor_principal_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True),ForeignKey('principals.id',ondelete='RESTRICT'),nullable=False)
+    sponsor_principal_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True),ForeignKey('principals.id',ondelete='RESTRICT'),nullable=False)
+    revision: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True),nullable=False,server_default=text('gen_random_uuid()'))
+    workspace_ids: Mapped[list[str]] = mapped_column(JSONB,nullable=False)
+    project_ids: Mapped[list[str]] = mapped_column(JSONB,nullable=False)
+    operations: Mapped[list[str]] = mapped_column(JSONB,nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),nullable=False,server_default=func.clock_timestamp())
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True),nullable=True)
 
 
 class Credential(Base):
     __tablename__ = "credentials"
-    __table_args__ = (CheckConstraint("token_hash ~ '^[0-9a-f]{64}$'", name="ck_credentials_hash"),)
+    __table_args__ = (CheckConstraint("token_hash ~ '^[0-9a-f]{64}$'", name="ck_credentials_hash"),
+                     CheckConstraint("authorization_policy IN ('legacy-v1','collaboration-v1')",name='ck_credentials_authorization_policy'))
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
     principal_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey("principals.id", ondelete="RESTRICT"), nullable=False, index=True)
@@ -90,6 +115,11 @@ class Credential(Base):
     workspace_ids: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     operations: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     resource: Mapped[str | None] = mapped_column(Text, nullable=True)
+    authorization_policy: Mapped[str] = mapped_column(Text,nullable=False,server_default='legacy-v1')
+    project_ids: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True),nullable=True)
+    classification_revision: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True),nullable=True)
+    delegation_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True),ForeignKey('actor_delegations.id',ondelete='RESTRICT'),nullable=True)
+    delegation_revision: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True),nullable=True)
 
 
 class ExternalIdentity(Base):
@@ -104,6 +134,7 @@ class ExternalIdentity(Base):
 
 class ExternalGrant(Base):
     __tablename__ = "external_grants"
+    __table_args__=(CheckConstraint("authorization_policy IN ('legacy-v1','collaboration-v1')",name='ck_external_grants_authorization_policy'),)
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
     identity_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey("external_identities.id", ondelete="RESTRICT"), nullable=False)
@@ -111,6 +142,12 @@ class ExternalGrant(Base):
     operations: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    resource: Mapped[str | None] = mapped_column(Text, nullable=True)
+    authorization_policy: Mapped[str] = mapped_column(Text,nullable=False,server_default='legacy-v1')
+    project_ids: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True),nullable=True)
+    classification_revision: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True),nullable=True)
+    delegation_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True),ForeignKey('actor_delegations.id',ondelete='RESTRICT'),nullable=True)
+    delegation_revision: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True),nullable=True)
 
 
 class OperatorOperation(Base):

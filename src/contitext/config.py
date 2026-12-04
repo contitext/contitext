@@ -18,11 +18,12 @@ class Settings:
     database_url: str
     token_store: TokenStore | None
     auth_mode: str = "config"
+    resource_url: str | None = None
 
     def credential_resolver(self, session_factory):
         if self.auth_mode == "database":
             from contitext.credentials import DatabaseTokenStore
-            return DatabaseTokenStore(session_factory)
+            return DatabaseTokenStore(session_factory, resource=self.resource_url)
         if self.token_store is None:
             raise AuthenticationError("local bearer token resolver is required")
         if session_factory is None:
@@ -75,4 +76,11 @@ class Settings:
                 token_store = TokenStore.from_json(auth_tokens_json)
             except AuthenticationError as exc:
                 raise ConfigurationError(str(exc)) from exc
-        return cls(database_url=database_url, token_store=token_store, auth_mode=auth_mode)
+        resource_url = values.get("CONTITEXT_RESOURCE_URL") or None
+        if resource_url:
+            from contitext.urls import secure_url
+            try:
+                resource_url = secure_url(resource_url)
+            except ValueError as exc:
+                raise ConfigurationError("invalid CONTITEXT_RESOURCE_URL") from exc
+        return cls(database_url=database_url, token_store=token_store, auth_mode=auth_mode, resource_url=resource_url)

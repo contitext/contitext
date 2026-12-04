@@ -15,7 +15,7 @@ from sqlalchemy.sql import func
 from contitext.auth import AuthenticationError, PrincipalIdentity, ProjectNotFoundError, active_principal
 from contitext.namespaces import ProjectResolver
 from contitext.locking import acquire_project_transaction_lock
-from contitext.models import ContextEvent, Principal, Project, ProjectACL, ScopeBinding, Workspace
+from contitext.models import ContextEvent, Principal, Project, ProjectACL, ScopeBinding, Workspace, WorkspaceMember
 from contitext.schemas import (
     BindProjectRequest,
     AccessibleProject,
@@ -96,7 +96,7 @@ class Repository:
                 raise ValueError("invalid project cursor") from exc
         with self._session_factory.begin() as session:
             active_principal(session, principal.principal_id, required=False)
-            statement = self.resolver.authorized(principal).order_by(
+            statement = self.resolver.authorized(principal,operation='project_list').order_by(
                 Workspace.slug.collate("C"), Project.slug.collate("C"),
             ).limit(limit + 1)
             if after is not None:
@@ -138,6 +138,8 @@ class Repository:
                 raise ProjectCreationConflictError("project ID is unavailable")
             session.add(ProjectACL(
                 project_id=created.id, principal_id=principal.principal_id, role="owner",
+                membership_generation=session.scalar(select(WorkspaceMember.generation).where(
+                    WorkspaceMember.workspace_id==workspace.id,WorkspaceMember.principal_id==principal.principal_id)),
             ))
             return AccessibleProject(
                 project_id=self.resolver.reference(created, workspace), display_name=request.display_name,
@@ -152,7 +154,7 @@ class Repository:
         principal.require_operation("project_bind")
         with self._session_factory.begin() as session:
             active_principal(session, principal.principal_id, required=False)
-            project = self.resolver.resolve(session, principal, request.project_id)
+            project = self.resolver.resolve(session, principal, request.project_id,operation='project_bind')
             statement = insert(ScopeBinding).values(
                 principal_id=principal.principal_id, scope_id=request.scope_id,
                 project_id=project.id, session_id=request.session_id,
@@ -169,7 +171,7 @@ class Repository:
                         ScopeBinding.principal_id == principal.principal_id,
                         ScopeBinding.scope_id == request.scope_id,
                     ).with_for_update()).scalar_one()
-                    existing = self.resolver.resolve_uuid(session, principal, binding.project_id)
+                    existing = self.resolver.resolve_uuid(session, principal, binding.project_id,operation='project_bind')
                     return self._binding_result(binding, existing.reference)
                 return self._binding_result(binding, project.reference)
             statement = statement.on_conflict_do_update(
@@ -193,7 +195,7 @@ class Repository:
             if binding is None:
                 raise BindingNotFoundError("scope is not bound")
             try:
-                project = self.resolver.resolve_uuid(session, principal, binding.project_id)
+                project = self.resolver.resolve_uuid(session, principal, binding.project_id,operation='project_current')
             except ProjectNotFoundError:
                 raise BindingNotFoundError("scope is not bound") from None
             return self._binding_result(binding, project.reference)
@@ -206,7 +208,8 @@ class Repository:
         principal.require_operation("context_handoff" if request.event_kind.value == "handoff" else "context_record")
         with self._session_factory.begin() as session:
             active_principal(session, principal.principal_id, required=False)
-            project = self.resolver.resolve(session, principal, request.project_id, "writer")
+            project = self.resolver.resolve(session, principal, request.project_id, "writer",
+                operation='context_handoff' if request.event_kind.value=='handoff' else 'context_record')
             # Serialize writes with rebinds of the same principal/conversation.
             # Session IDs may change when a conversation resumes; project identity may not.
             binding = session.execute(select(ScopeBinding).where(
@@ -403,7 +406,7 @@ class Repository:
         )
         with self._session_factory.begin() as session:
             active_principal(session, principal.principal_id, required=False)
-            project = self.resolver.resolve(session, principal, project_id)
+            project = self.resolver.resolve(session, principal, project_id,operation='context_search')
             self._check_interactive_size(session, project.id)
             parameters["project_id"] = project.id
             cursor_identity = [str(principal.principal_id), str(project.id), query]

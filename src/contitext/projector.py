@@ -70,7 +70,7 @@ class Projector:
         changed: list[str] = []
         projected_ids = []
         with self._session_factory.begin() as session:
-            project = self.resolver.resolve(session, principal, project_id, "owner")
+            project = self.resolver.resolve(session, principal, project_id, "owner",operation='export')
             project_id = project.id
             acquire_project_transaction_lock(session, project_id)
             with self._open_project_dir(project.reference) as project_fd:
