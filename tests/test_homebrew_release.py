@@ -1,8 +1,11 @@
 """Release metadata must not create unpinned or injectable Homebrew resources."""
 import importlib.util
+import hashlib
+import io
 from pathlib import Path
 import subprocess
 import sys
+import tarfile
 
 import pytest
 
@@ -53,6 +56,52 @@ def test_formula_has_no_implicit_service_database_or_agent_configuration():
     assert 'psycopg[c]' in text
     for forbidden in ('service do', 'def post_install', 'admin seed', 'hooks install', 'migrate'):
         assert forbidden not in text
+
+
+def candidate_archive(tmp_path, metadata, member='contitext-0.10.2/PKG-INFO'):
+    archive = tmp_path / 'candidate #{unsafe}.tar.gz'
+    with tarfile.open(archive, 'w:gz') as package:
+        info = tarfile.TarInfo(member)
+        data = metadata.encode()
+        info.size = len(data)
+        package.addfile(info, io.BytesIO(data))
+    return archive
+
+
+def test_candidate_formula_resolves_its_own_dependency_bounds(tmp_path, monkeypatch):
+    archive = candidate_archive(tmp_path, 'Metadata-Version: 2.4\nName: contitext\nVersion: 0.10.2\n'
+        'Requires-Dist: opentelemetry-api>=1.44,<1.46\nRequires-Dist: psycopg[binary]>=3.2.10,<4\n'
+        'Requires-Dist: pytest>=8; extra == "test"\n\n')
+    def resolve(info, directory):
+        assert module.requirements(info) == ['opentelemetry-api<1.46,>=1.44', 'psycopg[c]<4,>=3.2.10']
+        return {'opentelemetry-api': '1.45.3'}
+    def metadata(name, version):
+        # No published Contitext metadata may supply candidate requirements.
+        assert (name, version) == ('opentelemetry-api', '1.45.3')
+        return artifact()
+    monkeypatch.setattr(module, 'resolve', resolve)
+    monkeypatch.setattr(module, 'metadata', metadata)
+    output = tmp_path / 'formula.rb'
+    monkeypatch.setattr(sys, 'argv', ['update_homebrew.py', '0.10.2', '--candidate-sdist', str(archive), '--output', str(output)])
+    module.main()
+    formula = output.read_text()
+    assert f'url "{archive.as_uri()}"' in formula
+    assert hashlib.sha256(archive.read_bytes()).hexdigest() in formula
+    assert '#{unsafe}' not in formula
+    assert 'resource "opentelemetry-api"' in formula
+    with pytest.raises(ValueError):
+        module.source(artifact(url=archive.as_uri()))
+
+
+@pytest.mark.parametrize('metadata,member', [
+    ('Name: other\nVersion: 0.10.2\n', 'contitext-0.10.2/PKG-INFO'),
+    ('Name: contitext\nVersion: 0.10.1\n', 'contitext-0.10.2/PKG-INFO'),
+    ('Name: contitext\nVersion: 0.10.2\nDynamic: Requires-Dist\n', 'contitext-0.10.2/PKG-INFO'),
+    ('Name: contitext\nVersion: 0.10.2\n', 'elsewhere/PKG-INFO'),
+])
+def test_candidate_metadata_must_describe_the_exact_built_release(tmp_path, metadata, member):
+    with pytest.raises(ValueError):
+        module.candidate_metadata(candidate_archive(tmp_path, metadata, member), '0.10.2')
 
 
 def test_upgrade_rehearsal_supports_schema_changes_and_repeated_releases(tmp_path):

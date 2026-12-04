@@ -220,22 +220,23 @@ jobs:
           path: baseline
       - name: Build the candidate source distribution
         run: |
-          python -m pip install build
+          python -m pip install build 'uv==0.12.5' 'packaging>=25,<27'
           cd source
           python -m build --sdist
       - name: Prepare a candidate formula using the local release artifact
         run: |
           python - <<'PY'
-          import hashlib, re, tomllib
+          import subprocess, sys, tomllib
           from pathlib import Path
           root = Path.cwd()
           version = tomllib.loads((root/'source/pyproject.toml').read_text())['project']['version']
           artifact = next((root/'source/dist').glob('contitext-*.tar.gz'))
-          formula = (root/'baseline/contitext.rb').read_text()
-          formula = re.sub(r'^  url .+$', '  url "' + artifact.as_uri() + '"', formula, count=1, flags=re.M)
-          formula = re.sub(r'^  sha256 .+$', '  sha256 "' + hashlib.sha256(artifact.read_bytes()).hexdigest() + '"', formula, count=1, flags=re.M)
+          output = root/'tap/Formula/contitext.rb'
+          subprocess.run([sys.executable, str(root/'source/scripts/update_homebrew.py'),
+                          version, '--candidate-sdist', str(artifact), '--output', str(output)], check=True)
+          formula = output.read_text()
           formula = formula.replace('  license "Apache-2.0"', '  license "Apache-2.0"\n  revision 1')
-          (root/'tap/Formula/contitext.rb').write_text(formula)
+          output.write_text(formula)
           PY
           tap="$(brew --repository)/Library/Taps/jessysw/homebrew-tap"
           mkdir -p "$(dirname "$tap")"

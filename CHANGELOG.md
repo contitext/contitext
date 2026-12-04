@@ -16,6 +16,8 @@
 - Constrain OpenTelemetry API below 1.46 until FastAPI supports its changed
   logger API. Fresh installs otherwise fail on HTTP requests and health checks;
   the release matrix exercises the compatible dependency resolution.
+- Resolve Homebrew candidate dependencies from the candidate source archive's
+  metadata instead of reusing the older upgrade baseline's resources.
 
 ## 0.10.1 — 2026-12-04
 
