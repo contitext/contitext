@@ -1,1 +1,1 @@
-HEAD_REVISION = "0006_hosting_policy"
+HEAD_REVISION = "0007_identity_erasure"

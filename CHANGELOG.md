@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add an opt-in trusted-operator identity-erasure interface with exact identity
+  confirmation, dependency previews, private keyed fingerprints and atomic retry
+  receipts. Preserve shared events through non-authenticating principal tombstones.
+- Reject erased identities across credentials, existing sessions and administration;
+  add migration 0007 with downgrade refusal after erasure. This is unreleased 0.10 work.
+
 ## 0.9.1 — 2026-12-03
 
 - Repository moved to contitext/contitext; MCP Registry name is now

@@ -8,7 +8,7 @@ from uuid import UUID
 
 from sqlalchemy import select
 
-from contitext.auth import PrincipalIdentity, ProjectNotFoundError, ROLE_LEVEL
+from contitext.auth import PrincipalIdentity, ProjectNotFoundError, ROLE_LEVEL, active_principal
 from contitext.models import Project, ProjectACL, Workspace, WorkspaceMember, WorkspacePolicy
 
 SLUG = r"[A-Za-z0-9][A-Za-z0-9._-]*"
@@ -77,6 +77,8 @@ class ProjectResolver:
     def _resolve(self, session, principal_id, predicate, minimum_role, *, lock=True):
         if minimum_role not in ROLE_LEVEL:
             raise ValueError(f"unknown required role: {minimum_role}")
+        actor_id = principal_id.principal_id if isinstance(principal_id, PrincipalIdentity) else principal_id
+        active_principal(session, actor_id, required=False, lock=lock)
         statement = self.authorized(principal_id).where(predicate)
         if lock:
             # SHARE conflicts with both role updates and deletion. A revocation
@@ -102,6 +104,7 @@ class ProjectResolver:
         workspace_slug, project_slug = self.split(reference)
         identity = principal_id if isinstance(principal_id, PrincipalIdentity) else None
         principal_id = identity.principal_id if identity else principal_id
+        active_principal(session, principal_id)
         statement = select(Workspace).join(WorkspaceMember).outerjoin(WorkspacePolicy,WorkspacePolicy.workspace_id == Workspace.id).where(
             WorkspacePolicy.suspended_at.is_(None),
             Workspace.slug == workspace_slug, WorkspaceMember.principal_id == principal_id,

@@ -111,3 +111,40 @@ def require_project_access(
     """Return the granted role or raise the non-enumerating not-found error."""
     from contitext.namespaces import ProjectResolver
     return ProjectResolver().resolve(session, principal_id, project_id, minimum_role).role
+
+
+def active_principal(session, principal_id, *, required=True, lock=True):
+    """Fence erasure for a transaction, including already-resolved identities.
+
+    SHARE (not KEY SHARE) conflicts with the erased_at update. Take this before
+    credential, membership, workspace or project locks. Read-only snapshots may
+    use lock=False: they represent authorization at their snapshot's start.
+    """
+    from sqlalchemy import select
+    from contitext.models import Principal
+    statement = select(Principal).where(Principal.id == principal_id)
+    if lock:
+        statement = statement.with_for_update(read=True)
+    item = session.scalar(statement.execution_options(populate_existing=True))
+    if item is None and required:
+        raise AuthenticationError("authenticated principal is not provisioned")
+    if item is not None and item.erased_at is not None:
+        raise AuthenticationError("principal is erased")
+    return item
+
+
+class LiveTokenStore:
+    """Keep static credential compatibility while checking the live tombstone."""
+
+    def __init__(self, store, session_factory):
+        self.store, self.session_factory = store, session_factory
+
+    def resolve(self, token):
+        identity = self.store.resolve(token)
+        from sqlalchemy.exc import SQLAlchemyError
+        try:
+            with self.session_factory() as session:
+                active_principal(session, identity.principal_id, required=False, lock=False)
+        except SQLAlchemyError:
+            raise AuthenticationError("identity authentication unavailable; check database and migrations") from None
+        return identity
