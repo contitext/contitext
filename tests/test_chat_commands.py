@@ -1,6 +1,7 @@
 """Shared syntax fixtures and delivery checks, not authenticated host acceptance."""
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -77,6 +78,15 @@ def test_shell_installer_delivers_identical_protocol_for_each_agent(tmp_path, ta
     assert all(f'contitext: {command}' in content for command in COMMANDS if command != 'help')
     assert '!!' not in content and '！！' not in content and 'ctx:' not in content
     assert 'reference parsers' in content and 'not a universal native chat interceptor' in content
+    version_configuration = next(json.loads(block) for block in re.findall(r'```json\n(.*?)\n```', content, re.S)
+        if 'version_helper' in json.loads(block))
+    helper = version_configuration['version_helper']
+    assert helper == [sys.executable, '-I', '-m', 'contitext.cli', 'version', '--json']
+    reported = subprocess.run(helper, cwd=tmp_path, capture_output=True, text=True, env=env, timeout=10)
+    terminal = subprocess.run([sys.executable, '-I', '-m', 'contitext.cli', 'version', '--json'],
+        cwd=tmp_path, capture_output=True, text=True, env=env, timeout=10)
+    assert reported.returncode == terminal.returncode == 0
+    assert not reported.stderr and json.loads(reported.stdout) == json.loads(terminal.stdout)
     # A server upgrade alone cannot replace a client's cached legacy protocol.
     # Reinstalling must replace the managed block without losing its wrapper.
     legacy = 'Use `!! contitext status`. Accept `!! ctx` and `！！ context` aliases.'

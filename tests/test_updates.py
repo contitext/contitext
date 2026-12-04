@@ -101,7 +101,7 @@ def test_delayed_worker_reserves_at_actual_attempt_time(cache):
     assert len(attempts) == 1
 
 
-def test_private_cache_rejects_symlinks_unsafe_permissions_and_corruption(cache, tmp_path):
+def test_private_cache_rejects_symlinks_and_corruption(cache, tmp_path):
     attempts = []
     def fetch(): attempts.append(True); return '0.11.0'
     cache.parent.mkdir(mode=0o700)
@@ -112,9 +112,70 @@ def test_private_cache_rejects_symlinks_unsafe_permissions_and_corruption(cache,
     cache.unlink(); cache.write_text('{broken'); cache.chmod(0o600)
     u.check(fetch=fetch)
     assert not attempts
-    cache.unlink(); cache.parent.chmod(0o755)
-    u.check(fetch=fetch)
-    assert not attempts
+
+
+@pytest.mark.parametrize('operation', ['cached', 'check'])
+def test_repairs_existing_owned_0755_directory_and_0644_files(cache, operation):
+    cache.parent.mkdir(mode=0o755)
+    cache.parent.chmod(0o755)
+    cache.write_text(json.dumps({'checked_at': 100000, 'latest': '0.11.0', 'status': 'checked', 'source': u.URL}))
+    cache.chmod(0o644)
+    lock = cache.with_suffix('.lock'); lock.write_text(''); lock.chmod(0o644)
+    result = u.cached() if operation == 'cached' else u.check(fetch=lambda: pytest.fail('fresh cache must not fetch'), now=100001)
+    assert result['status'] == 'update_available'
+    assert cache.parent.stat().st_mode & 0o777 == 0o700
+    assert cache.stat().st_mode & 0o777 == lock.stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize('entry', ['directory', 'lock', 'cache'])
+def test_unrepairable_permissions_are_actionable_in_local_commands(cache, monkeypatch, capsys, entry):
+    from contitext.cli import main
+    cache.parent.mkdir(mode=0o700)
+    cache.write_text('{}'); cache.chmod(0o600)
+    lock = cache.with_suffix('.lock'); lock.write_text(''); lock.chmod(0o600)
+    target = {'directory': cache.parent, 'lock': lock, 'cache': cache}[entry]
+    target.chmod(0o755 if entry == 'directory' else 0o644)
+    monkeypatch.setattr(u.os, 'fchmod', lambda *a: (_ for _ in ()).throw(PermissionError('private system detail')))
+    expected = f'update check unavailable: cache directory not private ({cache.parent})'
+    assert u.check(fetch=lambda: pytest.fail('no network on unrepairable cache'))['error'] == expected
+    for command in ('version', 'update-check'):
+        main([command]); result = capsys.readouterr()
+        assert expected in result.out and not result.err and 'private system detail' not in result.out
+        main([command, '--json']); result = capsys.readouterr()
+        data = json.loads(result.out)
+        assert (data['update'] if command == 'version' else data)['error'] == expected
+        assert not result.err
+
+
+def test_wrong_owner_is_not_chmodded(cache, monkeypatch):
+    cache.parent.mkdir(mode=0o755); cache.parent.chmod(0o755)
+    real_uid = os.getuid()
+    monkeypatch.setattr(u.os, 'getuid', lambda: real_uid + 1)
+    monkeypatch.setattr(u.os, 'fchmod', lambda *a: pytest.fail('must not change another owner'))
+    assert u.check(fetch=lambda: pytest.fail('network'))['status'] == 'unavailable'
+    assert cache.parent.stat().st_mode & 0o777 == 0o755
+
+
+def test_old_announcement_cache_is_not_publication_evidence(cache):
+    cache.parent.mkdir(mode=0o700)
+    cache.write_text(json.dumps({'checked_at': 100000, 'latest': '0.99.0', 'status': 'checked'})); cache.chmod(0o600)
+    result = u.check(fetch=lambda: pytest.fail('preserve the daily attempt budget'), now=100001)
+    assert result['latest_version'] is None and result['upgrade'] is None
+
+
+def test_doctor_includes_last_check_without_making_a_request(cache, monkeypatch, capsys):
+    from contitext.cli import main
+    u.check(fetch=lambda: '0.11.0', now=100000)
+    monkeypatch.delenv('DATABASE_URL', raising=False)
+    monkeypatch.delenv('CONTITEXT_TEST_DATABASE_URL', raising=False)
+    monkeypatch.setattr(u, 'check', lambda **kw: pytest.fail('doctor must only read cached status'))
+    with pytest.raises(SystemExit) as error:
+        main(['doctor'])
+    assert error.value.code == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report['version'] == __version__ and 'build_commit' in report and report['install_method']
+    assert report['update']['status'] == 'update_available' and report['update']['checked_at'] == 100000
+    assert report['update']['latest_version'] == '0.11.0'
 
 
 def test_background_schedule_reserves_without_network_and_is_single_use(cache, monkeypatch):
@@ -134,7 +195,14 @@ def test_background_schedule_reserves_without_network_and_is_single_use(cache, m
 def test_release_transport_no_credentials_user_data_redirects_or_prereleases(cache, monkeypatch):
     actual = httpx.Client
     requests = []
-    response = {'draft':False, 'prerelease':False, 'tag_name':'v0.11.0', 'html_url':'https://untrusted.invalid'}
+    response = {'info': {'version': '0.99.0rc1'}, 'releases': {
+        '0.10.0': [{'yanked': False, 'packagetype': 'sdist'}],
+        '0.11.0': [{'yanked': False, 'packagetype': 'bdist_wheel'}],
+        '0.12.0': [{'yanked': True, 'packagetype': 'sdist'}],
+        '0.13.0': [], '0.14.0': [{'yanked': False, 'packagetype': 'unknown'}],
+        '0.99.0rc1': [{'yanked': False, 'packagetype': 'sdist'}],
+        '0.99.0-rc.1': [{'yanked': False, 'packagetype': 'sdist'}],
+        '0.99.0\nrun-command': [{'yanked': False, 'packagetype': 'sdist'}]}}
     def handle(request):
         requests.append(request)
         return httpx.Response(200, json=response)
@@ -147,12 +215,13 @@ def test_release_transport_no_credentials_user_data_redirects_or_prereleases(cac
     assert u.fetch_release() == '0.11.0'
     assert str(requests[0].url) == u.URL and not requests[0].content
     assert requests[0].headers['user-agent'] == 'contitext/' + __version__
+    assert requests[0].headers['accept'] == 'application/json'
     assert 'authorization' not in requests[0].headers and 'cookie' not in requests[0].headers
-    response['prerelease'] = True
-    with pytest.raises(ValueError): u.fetch_release()
-    response['prerelease'] = False; response['tag_name'] = 'v0.11.0-rc.1'
-    with pytest.raises(ValueError): u.fetch_release()
-    response['tag_name'] = 'v0.11.0\nrun-command'
+    response['releases']['0.11.0'][0]['yanked'] = True
+    assert u.fetch_release() == '0.10.0'
+    response['releases']['0.12.0'].append({'yanked': False, 'packagetype': 'bdist_wheel'})
+    assert u.fetch_release() == '0.12.0'
+    response['releases'] = {'1.0.0rc1': [{'yanked': False, 'packagetype': 'sdist'}], '1.0.0': []}
     with pytest.raises(ValueError): u.fetch_release()
 
 

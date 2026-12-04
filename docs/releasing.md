@@ -75,10 +75,18 @@ Before publishing:
    the release commit must still pass CI and package checks.
 4. Align version metadata, installation examples, changelog and upgrade guidance.
 5. Merge the PR, tag that exact commit and run the publishing workflow above.
-6. Verify PyPI and the MCP Registry, confirm the Homebrew update PR passes and
+6. Verify the non-yanked stable package on PyPI (the update check's source), the
+   MCP Registry and the published GHCR digest; confirm the Homebrew update PR passes and
    merges, install the published package, then create a
    non-prerelease GitHub Release and mark it Latest. Confirm the default public
    versions and close the release tracker.
+
+The update check uses the public PyPI JSON API, not GitHub Release timing. Verify
+its selected version against the uploaded package and confirm each other channel
+independently; a Python-package notice does not assert that a tap/image update has
+finished. Include the accepted 0.10.1 scope from [the upgrade guide](upgrading.md)
+in the release notes: manual upgrades only, eight unchanged MCP tools, and hosted
+compatibility discovery through `/version` and MCP metadata rather than response headers.
 
 See [recorded validation](acceptance-0.9.md). Maintainer and automated tests are
 not independent user testing; describe the evidence accurately. External feedback

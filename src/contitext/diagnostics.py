@@ -17,6 +17,11 @@ from contitext.migrations import HEAD_REVISION
 
 def doctor() -> dict:
     checks = []
+    from contitext.version_cli import local_report
+    report = local_report()
+    runtime = {'version': report['local']['version'], 'build_commit': report['local']['commit'],
+        'built_at': report['local']['built_at'], 'install_method': report['installation']['install_method'],
+        'update': report['update']}
 
     def check(name, passed, detail):
         checks.append({"check": name, "ok": passed, "detail": detail})
@@ -24,7 +29,7 @@ def doctor() -> dict:
     try:
         settings = Settings.from_env()
     except ConfigurationError as exc:
-        return {"ok": False, "checks": [{"check": "configuration", "ok": False, "detail": str(exc)}]}
+        return {**runtime, "ok": False, "checks": [{"check": "configuration", "ok": False, "detail": str(exc)}]}
     check("configuration", True, "PostgreSQL and token store configured")
     engine = create_database_engine(settings.database_url)
     try:
@@ -35,13 +40,13 @@ def doctor() -> dict:
             check("schema", revision == HEAD_REVISION, "Expected schema: " + HEAD_REVISION)
             if revision != HEAD_REVISION:
                 check("upgrade", False, "Back up and rehearse the upgrade before running contitext migrate; see docs/upgrading-to-0.8.md")
-                return {"ok": False, "checks": checks}
+                return {**runtime, "ok": False, "checks": checks}
             try:
                 identity = settings.credential_resolver(create_session_factory(engine)).resolve(os.environ.get("CONTITEXT_MCP_TOKEN", ""))
                 exists = session.get(Principal, identity.principal_id) is not None
                 check("mcp_identity", exists, "Configured MCP credential must refer to a provisioned principal")
                 if not exists:
-                    return {"ok": False, "checks": checks}
+                    return {**runtime, "ok": False, "checks": checks}
                 memberships = session.execute(select(Workspace.slug, WorkspaceMember.role).join(
                     WorkspaceMember, WorkspaceMember.workspace_id == Workspace.id,
                 ).where(WorkspaceMember.principal_id == identity.principal_id).order_by(Workspace.slug)).all()
@@ -62,7 +67,7 @@ def doctor() -> dict:
         check("database", False, "Cannot check database; verify connectivity and run contitext migrate")
     finally:
         engine.dispose()
-    return {"ok": all(item["ok"] for item in checks), "checks": checks}
+    return {**runtime, "ok": all(item["ok"] for item in checks), "checks": checks}
 
 
 def client_config(args) -> dict:

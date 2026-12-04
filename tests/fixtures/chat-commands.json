@@ -287,7 +287,7 @@
       "command": "stauts",
       "args": "",
       "action": "error",
-      "message": "Unknown Contitext command. Contitext chat commands: help, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
+      "message": "Unknown Contitext command. Contitext chat commands: help, version, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
     }
   },
   {
@@ -298,7 +298,7 @@
       "command": "stauts",
       "args": "Ａ\nB",
       "action": "error",
-      "message": "Unknown Contitext command. Contitext chat commands: help, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
+      "message": "Unknown Contitext command. Contitext chat commands: help, version, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
     }
   },
   {
@@ -309,7 +309,7 @@
       "command": "状态",
       "args": "",
       "action": "error",
-      "message": "Unknown Contitext command. Contitext chat commands: help, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
+      "message": "Unknown Contitext command. Contitext chat commands: help, version, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
     }
   },
   {
@@ -320,7 +320,7 @@
       "command": "ｓｔａｔｕｓ",
       "args": "",
       "action": "error",
-      "message": "Unknown Contitext command. Contitext chat commands: help, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
+      "message": "Unknown Contitext command. Contitext chat commands: help, version, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
     }
   },
   {
@@ -331,7 +331,7 @@
       "command": "ſtatus",
       "args": "",
       "action": "error",
-      "message": "Unknown Contitext command. Contitext chat commands: help, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
+      "message": "Unknown Contitext command. Contitext chat commands: help, version, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
     }
   },
   {
@@ -342,7 +342,7 @@
       "command": "status:",
       "args": "",
       "action": "error",
-      "message": "Unknown Contitext command. Contitext chat commands: help, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
+      "message": "Unknown Contitext command. Contitext chat commands: help, version, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
     }
   },
   {
@@ -353,7 +353,7 @@
       "command": "",
       "args": "",
       "action": "help",
-      "message": "Contitext chat commands: help, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
+      "message": "Contitext chat commands: help, version, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
     }
   },
   {
@@ -364,7 +364,7 @@
       "command": "",
       "args": "",
       "action": "help",
-      "message": "Contitext chat commands: help, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
+      "message": "Contitext chat commands: help, version, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
     }
   },
   {
@@ -375,7 +375,7 @@
       "command": "help",
       "args": "",
       "action": "help",
-      "message": "Contitext chat commands: help, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
+      "message": "Contitext chat commands: help, version, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
     }
   },
   {
@@ -386,7 +386,7 @@
       "command": "help",
       "args": "Ａ",
       "action": "help",
-      "message": "Contitext chat commands: help, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
+      "message": "Contitext chat commands: help, version, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
     }
   },
   {
@@ -397,7 +397,7 @@
       "command": "",
       "args": "\nstatus",
       "action": "help",
-      "message": "Contitext chat commands: help, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
+      "message": "Contitext chat commands: help, version, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
     }
   },
   {
@@ -783,6 +783,48 @@
       "match": true,
       "command": "create",
       "args": "team/p --name \"  \"",
+      "action": "error",
+      "message": "Invalid Contitext selection arguments."
+    }
+  },
+  {
+    "id": "version",
+    "input": "contitext: version",
+    "expected": {
+      "match": true,
+      "command": "version",
+      "args": "",
+      "action": "dispatch"
+    }
+  },
+  {
+    "id": "version-case-and-width",
+    "input": "　Contitext：VERSION\t",
+    "expected": {
+      "match": true,
+      "command": "version",
+      "args": "",
+      "action": "dispatch"
+    }
+  },
+  {
+    "id": "version-reject-arguments",
+    "input": "contitext: version --connection private",
+    "expected": {
+      "match": true,
+      "command": "version",
+      "args": "--connection private",
+      "action": "error",
+      "message": "Invalid Contitext selection arguments."
+    }
+  },
+  {
+    "id": "version-reject-payload",
+    "input": "contitext: version\ncontitext: use other",
+    "expected": {
+      "match": true,
+      "command": "version",
+      "args": "\ncontitext: use other",
       "action": "error",
       "message": "Invalid Contitext selection arguments."
     }

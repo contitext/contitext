@@ -13,6 +13,7 @@ contitext version
 contitext version --json
 contitext version --connection work --json
 contitext version --profile /absolute/private/connection.json --json
+contitext doctor
 ```
 
 `--version` remains a bare software version for existing scripts. `version` shows
@@ -21,6 +22,20 @@ manual upgrade instructions. It needs no database or credential. The JSON form
 contains only JSON on stdout. A build from modified source reports `dirty: true`;
 unidentified source reports a null commit rather than guessing. Release archives
 contain a verified commit and build time, retained through source-package rebuilds.
+
+`doctor` includes `version`, `build_commit`, `built_at`, `install_method` and the
+last cached `update` result, even if database configuration or connectivity fails.
+It does not make an update request. Update-check failures do not change database
+health or authorization results.
+
+After reinstalling the agent instructions, `contitext: version` returns the same
+data as local `contitext version --json`, through the trusted installed
+`version_helper`. It accepts no arguments and needs no project selection, route,
+credential or database. The installer uses its own interpreter for legacy entries
+or the named connector's interpreter; `--version-python /absolute/python` can
+explicitly select a local interpreter with Contitext installed. This helper must
+run locally, even if Core is reached through SSH. Hosts unable to run it report
+local version reporting as unavailable, without guessing from remote metadata.
 
 An explicit connection/profile probe opens a **new** authenticated MCP connection
 and reads its catalog without selecting a route, binding a project or writing
@@ -61,11 +76,18 @@ cache. Machine-readable commands do not schedule interactive notices. MCP stdout
 always contains protocol messages only. An explicit JSON check can inspect cached
 information even after the day's human notice has been shown.
 
-Checks read only the fixed public GitHub latest-stable-release metadata for
-`contitext/contitext`. They send a versioned `contitext/VERSION` user agent and
+Checks read only the fixed public [PyPI JSON API](https://pypi.org/pypi/contitext/json).
+They select the highest stable SemVer release with at least one non-yanked wheel
+or source distribution. Prereleases (including Python-normalized RC versions),
+empty releases, fully yanked releases and malformed versions are ignored. A
+GitHub announcement is not publication evidence; cached results from the former
+GitHub source are not advertised, while their 24-hour attempt budget is retained.
+The check confirms Python-package availability; Homebrew and OCI publication are
+verified separately in the [release checklist](releasing.md#maintainer-release-acceptance).
+Checks send a versioned `contitext/VERSION` user agent and
 ordinary HTTP headers, with no credentials, account identifiers, project data or
-installation paths. Environment proxies and redirects are not followed. Drafts,
-prereleases, malformed versions and oversized responses are rejected. Requests
+installation paths. Environment proxies and redirects are not followed.
+Oversized responses are rejected. Requests
 have short timeouts; an outage never prevents normal service or CLI use.
 
 Set **`CONTITEXT_UPDATE_CHECK=0`** in each process's environment to disable checks
@@ -75,7 +97,14 @@ services. This does not disable version reporting.
 
 The default cache is `~/.cache/contitext/updates.json`. A private directory can be
 selected with the absolute `CONTITEXT_UPDATE_CACHE_DIR` setting. It must belong to
-the process user and have mode 0700; files use 0600. Separate processes sharing
+the process user and have mode 0700; files use 0600. Existing caller-owned real
+directories/lock/cache files are repaired to these modes, including a pre-existing
+0755 directory. Symlinks and entries owned by another user are not chmodded.
+If privacy cannot be established, local `version` and `update-check` report
+`update check unavailable: cache directory not private (<path>)`; JSON includes
+the same diagnostic in `update.error` or `error`, respectively. Local paths are
+never included in public `/version` or MCP version metadata.
+Separate processes sharing
 the cache use a nonblocking lock and persist the attempt **before** network I/O.
 Restarts, simultaneous starts, failed requests and a backwards clock do not cause
 extra checks within 24 hours. A corrupt, unsafe or unwritable cache disables the
@@ -156,6 +185,17 @@ Before raising a supported software minimum, publish `deprecated_below`,
 metadata reports `deprecated`; leave at least one full intervening minor release
 of warning before enforcement. No supported client family is deprecated by this
 patch. Deploying a newer Core does not automatically update local connectors.
+
+## Accepted 0.10.1 scope
+
+- There is no `self-update` command in 0.10.1. Only manual upgrade commands are
+  provided; self-update is planned for a later patch.
+- There is no `contitext_version` MCP tool. Version discovery uses `serverInfo`,
+  `capabilities.experimental` and `list_tools` `_meta`, keeping the eight MCP tool
+  schemas unchanged. The chat version command uses the local CLI helper.
+- Cloud/hosting compatibility is exposed through `GET /version` and MCP metadata,
+  not response headers. Client declaration request headers for stateless HTTP
+  validation are separate from these server discovery surfaces.
 
 Every published release must have a [changelog entry](../CHANGELOG.md) and GitHub
 Release linking to these instructions. The [release guide](releasing.md) describes

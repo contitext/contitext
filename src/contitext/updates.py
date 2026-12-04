@@ -18,8 +18,59 @@ from contitext import __version__
 from contitext.versioning import RELEASES, upgrade_guidance, version_key
 
 DAY = 86400
-URL = 'https://api.github.com/repos/contitext/contitext/releases/latest'
-MAX_BYTES = 262144
+URL = 'https://pypi.org/pypi/contitext/json'
+MAX_BYTES = 2097152
+
+
+class CacheNotPrivate(OSError):
+    def __init__(self, directory):
+        super().__init__(f'update check unavailable: cache directory not private ({directory})')
+
+
+def _private_fd(path, flags, *, directory=False):
+    """Repair only caller-owned real entries; chmod the verified inode, never a symlink."""
+    mode = 0o700 if directory else 0o600
+    kind = stat.S_ISDIR if directory else stat.S_ISREG
+    directory_path = path if directory else path.parent
+    flags |= os.O_NONBLOCK | getattr(os, 'O_NOFOLLOW', 0)
+    if directory:
+        flags |= os.O_DIRECTORY
+    fd = None
+    try:
+        try:
+            fd = os.open(path, flags, mode)
+        except PermissionError:
+            # Owner read permission may also be missing. Do not follow a replaced link.
+            info = path.lstat()
+            if not kind(info.st_mode) or info.st_uid != os.getuid():
+                raise CacheNotPrivate(directory_path)
+            os.chmod(path, mode, follow_symlinks=False)
+            fd = os.open(path, flags, mode)
+        info = os.fstat(fd)
+        if not kind(info.st_mode) or info.st_uid != os.getuid():
+            raise CacheNotPrivate(directory_path)
+        if stat.S_IMODE(info.st_mode) != mode:
+            os.fchmod(fd, mode)
+            if stat.S_IMODE(os.fstat(fd).st_mode) != mode:
+                raise CacheNotPrivate(directory_path)
+        return fd
+    except FileNotFoundError:
+        if fd is not None:
+            os.close(fd)
+        raise
+    except (OSError, NotImplementedError):
+        if fd is not None:
+            os.close(fd)
+        raise CacheNotPrivate(directory_path) from None
+
+
+def _directory(path, *, create=False):
+    if create:
+        try:
+            path.mkdir(mode=0o700, parents=True, exist_ok=True)
+        except OSError:
+            raise CacheNotPrivate(path) from None
+    os.close(_private_fd(path, os.O_RDONLY, directory=True))
 
 
 def enabled():
@@ -47,13 +98,10 @@ def child_environment(configured=None):
 
 def _read(path):
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | getattr(os, 'O_NOFOLLOW', 0))
+        fd = _private_fd(path, os.O_RDONLY)
     except FileNotFoundError:
         return {}
     with os.fdopen(fd, 'rb') as stream:
-        info = os.fstat(stream.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
-            raise OSError('unsafe update cache')
         raw = stream.read(8193)
     if len(raw) > 8192:
         raise ValueError('invalid update cache')
@@ -91,15 +139,9 @@ def locked():
     """Nonblocking interprocess lock; no writable/private cache means no request."""
     import fcntl
     path = cache_path()
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    info = path.parent.lstat()
-    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
-        raise OSError('update cache directory must be private')
-    fd = os.open(path.with_suffix('.lock'), os.O_CREAT | os.O_RDWR | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+    _directory(path.parent, create=True)
+    fd = _private_fd(path.with_suffix('.lock'), os.O_CREAT | os.O_RDONLY)
     try:
-        info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
-            raise OSError('unsafe update lock')
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         yield path, _read(path)
     finally:
@@ -110,34 +152,45 @@ def fetch_release():
     import httpx
     # No cookies, credentials, proxy environment, redirects, local identity or project data.
     with httpx.Client(timeout=2, trust_env=False, follow_redirects=False,
-            headers={'User-Agent': 'contitext/' + __version__, 'Accept': 'application/vnd.github+json'}) as client:
+            headers={'User-Agent': 'contitext/' + __version__, 'Accept': 'application/json'}) as client:
         deadline = time.monotonic() + 2
         with client.stream('GET', URL) as response:
             response.raise_for_status()
             body = bytearray()
-            for chunk in response.iter_bytes():
+            for chunk in response.iter_bytes(chunk_size=8192):
                 body.extend(chunk)
                 if len(body) > MAX_BYTES or time.monotonic() > deadline:
                     raise ValueError('release metadata too large')
     value = json.loads(body)
-    if value.get('draft') is not False or value.get('prerelease') is not False:
-        raise ValueError('not a published stable release')
-    tag = value.get('tag_name', '')
-    if not isinstance(tag, str) or not tag.startswith('v'):
-        raise ValueError('invalid release tag')
-    version = tag[1:]
-    if not version_key(version)[3]:
-        raise ValueError('prereleases are not stable updates')
-    return version
+    releases = value.get('releases') if isinstance(value, dict) else None
+    if not isinstance(releases, dict):
+        raise ValueError('invalid package release metadata')
+    eligible = []
+    for version, files in releases.items():
+        try:
+            stable = version_key(version)[3]
+        except ValueError:
+            continue  # Includes PEP 440 prereleases/dev/post versions outside our SemVer contract.
+        if stable and isinstance(files, list) and any(isinstance(file, dict) and
+                file.get('yanked') is False and file.get('packagetype') in {'sdist', 'bdist_wheel'} for file in files):
+            eligible.append(version)
+    if not eligible:
+        raise ValueError('no published non-yanked stable package')
+    return max(eligible, key=version_key)
 
 
-def _result(data, *, state=None):
-    latest = data.get('latest')
+def _result(data, *, state=None, error=None):
+    # A cached GitHub announcement is not evidence that its package was published.
+    latest = data.get('latest') if data.get('source') == URL else None
+    cached_status = data.get('status', 'not_checked')
+    if latest is None and cached_status == 'checked':
+        cached_status = 'not_checked'
     newer = latest is not None and version_key(latest) > version_key(__version__)
     return {'enabled': enabled(), 'status': state or ('update_available' if newer else
-        'current' if latest is not None else data.get('status', 'not_checked')),
+        'current' if latest is not None else cached_status),
         'running_version': __version__, 'latest_version': latest,
-        'checked_at': data.get('checked_at'), 'check_error': data.get('status') == 'unavailable',
+        'checked_at': data.get('checked_at'), 'check_error': state == 'unavailable' or data.get('status') == 'unavailable',
+        'source': URL, 'error': error,
         'release_notes': RELEASES + latest if latest else None,
         'upgrade': upgrade_guidance(target=latest) if newer else None}
 
@@ -146,7 +199,17 @@ def cached():
     if not enabled():
         return _result({}, state='disabled')
     try:
-        return _result(_read(cache_path()))
+        path = cache_path()
+        _directory(path.parent)
+        try:
+            os.close(_private_fd(path.with_suffix('.lock'), os.O_RDONLY))
+        except FileNotFoundError:
+            pass
+        return _result(_read(path))
+    except FileNotFoundError:
+        return _result({})
+    except CacheNotPrivate as error:
+        return _result({}, state='unavailable', error=str(error))
     except (OSError, ValueError, ImportError):
         return _result({}, state='unavailable')
 
@@ -174,12 +237,14 @@ def check(*, fetch=fetch_release, now=None, reservation=None):
                 latest = fetch()
                 if not version_key(latest)[3]:
                     raise ValueError('expected stable release')
-                data.update(latest=latest, status='checked')
+                data.update(latest=latest, status='checked', source=URL)
             except Exception:
                 # No network error strings, response bodies, or URLs enter notices.
                 data['status'] = 'unavailable'
             _write(path, data)
             return _result(data)
+    except CacheNotPrivate as error:
+        return _result({}, state='unavailable', error=str(error))
     except (OSError, ValueError, ImportError):
         return cached()
 

@@ -49,6 +49,8 @@ def run(args):
         value = updates.check()
         if args.json:
             print(json.dumps(value, sort_keys=True))
+        elif value.get('error'):
+            print(value['error'])
         elif value['status'] == 'update_available':
             # Explicit checks also share the daily notice budget.
             message = updates.notice()
@@ -56,7 +58,7 @@ def run(args):
         else:
             print('Contitext update check: ' + value['status'].replace('_', ' ') + '.')
         return
-    value = {'local': public_version(), 'installation': upgrade_guidance(), 'update': updates.cached()}
+    value = local_report()
     if args.connection or args.profile:
         try:
             value['remote'] = asyncio.run(probe(args))
@@ -82,6 +84,7 @@ def run(args):
     print('Installation: ' + guide['install_method'])
     print('Upgrade: ' + (guide['command'] or guide['documentation']))
     print(guide['instructions'])
+    print(value['update'].get('error') or 'Update check: ' + value['update']['status'].replace('_', ' ') + '.')
     if 'remote' in value:
         print('Connection: ' + value['remote']['status'])
         for component in ('connector', 'core'):
@@ -91,3 +94,9 @@ def run(args):
         if value['remote']['error']:
             print(value['remote']['error']['message'])
     updates.interactive_notice()
+
+
+def local_report():
+    """The same local data for version, doctor and the installed chat version helper."""
+    from contitext import updates
+    return {'local': public_version(), 'installation': upgrade_guidance(), 'update': updates.cached()}

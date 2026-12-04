@@ -9,15 +9,28 @@
   to report Core's version instead of the SDK's version; report connector and
   Core identities separately without changing the eight tool schemas.
 - Add optional, cached public-release checks and `contitext update-check`.
+  Use the PyPI JSON API and ignore prereleases, empty and fully yanked releases;
+  a GitHub announcement alone no longer triggers a package update notice.
   Limit attempts and terminal notices to once per 24 hours across processes and
   restarts; disable them in CI and with `CONTITEXT_UPDATE_CHECK=0`. Keep normal
   operations nonblocking and MCP/machine stdout clean. Never install automatically.
+- Repair caller-owned cache directory/lock/file permissions to 0700/0600. If that
+  is impossible, show an actionable local path diagnostic in `version` and
+  `update-check` without exposing local paths through public version metadata.
+- Include version, build commit, installation method and cached update status in
+  `doctor`, including configuration failures. Add `contitext: version` via the
+  installed local CLI helper, with no project binding or additional MCP tool.
 - Show manual upgrade commands for detected installations. Declare protocol
   ranges and client compatibility metadata; reject unsupported managed clients
   before forwarding operations, with actionable upgrade instructions. Keep 0.9
   and 0.10 clients supported and retain the existing bare `--version` output.
 - Document [manual upgrades and reloading existing connections](docs/upgrading.md).
   This patch has no database migration or authorization-policy change.
+- Accepted scope: no `self-update` in 0.10.1; manual upgrade commands only, with
+  self-update planned for a later patch. No `contitext_version` MCP tool: use
+  `serverInfo`, `capabilities.experimental` and `list_tools` `_meta` while keeping
+  all eight tool schemas unchanged. Cloud/hosting compatibility is exposed through
+  `GET /version` and MCP metadata, not response headers.
 
 ## 0.10.0 — 2026-12-04
 

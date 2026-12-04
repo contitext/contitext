@@ -57,6 +57,8 @@ service configuration or a database connection.
 
 | Command | Purpose |
 | --- | --- |
+| `contitext version [--json]` | Show local build, protocols, installation and cached update status (0.10.1 candidate) |
+| `contitext update-check [--json]` | Check published stable PyPI versions through the daily cache; never install (0.10.1 candidate) |
 | `contitext workspace list` | List accessible workspaces and membership roles |
 | `contitext workspace create team --name "Team"` | Create a workspace owned by the authenticated caller |
 | `contitext workspace member grant team PRINCIPAL_UUID` | Grant membership as workspace owner |
@@ -105,6 +107,9 @@ in a designated test deployment.
 The CLI covers service operation, administration and explicit client automation setup. Chat actions such
 as `use`, `status`, `search`, and `handoff` are not terminal subcommands in this
 release. Use MCP or the REST API for programmatic context operations.
+The 0.10.1 candidate's `contitext: version` is a local diagnostic: it uses the
+installed CLI helper and returns the same data as terminal `contitext version`,
+without selecting or binding a project.
 
 ### Compatibility entry points
 

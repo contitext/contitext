@@ -146,6 +146,28 @@ def test_cli_version_is_machine_readable_and_original_flag_is_unchanged(tmp_path
     assert p.returncode == 0 and p.stdout == __version__ + '\n' and not p.stderr
 
 
+def test_doctor_reports_runtime_even_without_database_configuration(monkeypatch, capsys):
+    from contitext.cli import main
+    monkeypatch.delenv('DATABASE_URL', raising=False)
+    monkeypatch.delenv('CONTITEXT_TEST_DATABASE_URL', raising=False)
+    with pytest.raises(SystemExit) as error:
+        main(['doctor'])
+    assert error.value.code == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report['version'] == __version__ and report['build_commit'] == v.BUILD['commit']
+    assert report['install_method'] == v.install_method()
+    assert report['update']['status'] == 'disabled' and report['update']['checked_at'] is None
+
+
+def test_public_version_does_not_leak_local_cache_permission_diagnostics(monkeypatch):
+    from contitext import updates
+    monkeypatch.setattr(updates, 'cached', lambda: {
+        'enabled': True, 'status': 'unavailable', 'latest_version': None, 'checked_at': None,
+        'check_error': True, 'release_notes': None,
+        'error': 'update check unavailable: cache directory not private (/private/local/cache)'})
+    assert '/private/local' not in json.dumps(v.version_document())
+
+
 @pytest.mark.parametrize('method,expected', [
     ('homebrew','brew upgrade contitext'), ('pipx','pipx upgrade contitext'),
     ('uv-tool','uv tool upgrade contitext'), ('oci','docker compose pull && docker compose up -d'),
