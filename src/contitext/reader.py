@@ -63,6 +63,8 @@ def snapshot(engine, identity, project_ids: list[str] | None = None) -> list[dic
                 events[e.project_id].append({
                     "id": str(e.event_id), "kind": e.event_kind, "payload": e.payload,
                     "event_metadata": e.event_metadata,
+                    "authentication": e.authentication,
+                    "provenance": "authenticated" if e.authentication else "legacy_caller_supplied",
                     "created_at": e.created_at.astimezone(timezone.utc).isoformat(),
                     "agent_id": e.agent_id, "source_kind": e.source_kind, "source_id": e.source_id,
                 })
@@ -87,11 +89,21 @@ def render_payload(payload: dict) -> str:
     return "\n".join(lines) or "No content recorded.\n"
 
 
+def authentication_label(value):
+    if value is None:
+        return "\nLegacy attribution; caller-supplied provenance.\n"
+    from contitext.schemas import EventAuthentication
+    proof = EventAuthentication.model_validate(value)
+    sponsor = f"; sponsor `{proof.sponsor_principal_id}`" if proof.sponsor_principal_id else ""
+    return f"\nAuthenticated actor: `{proof.principal_id}` ({proof.actor_kind}){sponsor}. Instance: `{proof.instance_id}`.\n"
+
+
 def render_event(event: dict, heading: str) -> str:
     return (f"### {heading} — {literal(event['created_at'])}\n\n"
             + ("**Context metadata:** " + literal(json.dumps(event["event_metadata"])) + "\n\n" if event.get("event_metadata") else "")
             + render_payload(event["payload"])
-            + f"\nRecorded by {literal(event['agent_id'])}. Event: `{event['id']}`.\n\n"
+            + authentication_label(event.get('authentication'))
+            + f"\nCaller-supplied agent label: {literal(event['agent_id'])}. Event: `{event['id']}`.\n\n"
             + f"Source: {literal(event['source_kind'])} / {literal(event['source_id'])}.\n\n")
 
 

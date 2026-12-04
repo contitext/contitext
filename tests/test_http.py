@@ -5,7 +5,7 @@ from workspace_fixtures import seed_members
 
 import json
 import logging
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
@@ -101,7 +101,12 @@ def test_auth_acl_validation_request_ids_and_safe_logs(migrated_database_url: st
         assert generic_handoff.status_code == 422
         with caplog.at_level(logging.INFO, logger="contitext.http"):
             response = client.get("/health/live", headers={"x-request-id": "request-123", "Authorization": "Bearer secret-never-log"})
-        assert response.headers["x-request-id"] == "request-123"
+        assert response.headers["x-request-id"] != "request-123"
+        assert UUID(response.headers["x-request-id"])
+        request_logs = [record for record in caplog.records if record.name == 'contitext.http']
+        assert request_logs[-1].request_id == response.headers['x-request-id']
+        assert request_logs[-1].path == '/health/live'
+        assert 'request-123' not in str([record.__dict__ for record in request_logs])
         logs = caplog.text
         assert "secret-never-log" not in logs and "searchable phrase" not in logs
     finally:
@@ -122,6 +127,7 @@ def test_readiness_fails_closed_without_database_and_openapi_is_exact(migrated_d
             "/v1/projects/{project_id}/search", "/v1/projects/{project_id}/events",
             "/v1/projects/{project_id}/handoffs", "/v1/projects/{project_id}/projection",
             "/health/live", "/health/ready", "/v1/projects",
+            "/v1/audit/projects/{workspace}/{project}", "/v1/audit/workspaces/{workspace}",
         }
     finally:
         engine.dispose()

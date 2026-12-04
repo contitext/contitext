@@ -63,7 +63,10 @@ def compact_event(event):
     return {'event_id': str(event.event_id), 'event_kind': event.event_kind,
             'created_at': event.created_at.isoformat(), 'principal_id': str(event.principal_id),
             'task_id': metadata.get('task_id'), 'candidate': metadata.get('candidate',False),
-            'payload': event.payload}
+            'payload': event.payload,
+            'provenance': 'authenticated' if event.authentication else 'legacy_caller_supplied',
+            'actor_kind': event.authentication.get('actor_kind') if event.authentication else None,
+            'sponsor_principal_id': event.authentication.get('sponsor_principal_id') if event.authentication else None}
 
 
 def measure(bundle):

@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import time
 from typing import Any, Callable
-from uuid import uuid4
+from uuid import UUID, uuid4
 from datetime import datetime
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
@@ -108,33 +108,59 @@ def create_app(
     app.state.projection = projection
     app.state.engine = owned_engine
 
+    audit_factory = getattr(getattr(service, '_repository', None), '_session_factory', None)
+    from contitext.audit import correlation, denial_marker, denied, AuditUnavailableError
+
     @app.middleware("http")
     async def request_context(request: Request, call_next):
-        request_id = request.headers.get("x-request-id") or str(uuid4())
+        request_id = str(uuid4())
         request.state.request_id = request_id
+        correlation_token = correlation.set(UUID(request_id))
+        marker_token = denial_marker.set({'recorded': False})
         started = time.monotonic()
-        response = await call_next(request)
-        response.headers["x-request-id"] = request_id
-        logger.info(
-            "http_request",
-            extra={
+        try:
+            response = await call_next(request)
+            response.headers["x-request-id"] = request_id
+            if audit_factory is not None and response.status_code >= 400:
+                from functools import partial
+                from starlette.concurrency import run_in_threadpool
+                await run_in_threadpool(partial(denied, audit_factory,
+                    getattr(request.state, 'audit_identity', None), 'http_request',
+                    outcome='denied' if response.status_code in (401, 403, 404) else 'error'))
+            logger.info("http_request", extra={
                 "request_id": request_id,
-                "method": request.method,
-                "path": request.url.path,
+                "method": request.method if request.method in {'GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS'} else 'OTHER',
+                "path": getattr(request.scope.get('route'), 'path', '<unmatched>'),
                 "status_code": response.status_code,
                 "duration_ms": round((time.monotonic() - started) * 1000, 3),
-            },
-        )
-        return response
+            })
+            return response
+        except Exception:
+            if audit_factory is not None:
+                from functools import partial
+                from starlette.concurrency import run_in_threadpool
+                await run_in_threadpool(partial(denied, audit_factory,
+                    getattr(request.state, 'audit_identity', None), 'http_request', outcome='error'))
+            raise
+        finally:
+            denial_marker.reset(marker_token)
+            correlation.reset(correlation_token)
 
     def principal(
+        request: Request,
         credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     ) -> PrincipalIdentity:
         if credentials is None or credentials.scheme.lower() != "bearer":
+            if audit_factory is not None:
+                denied(audit_factory, None, "authenticate")
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid bearer credential")
         try:
-            return token_store.resolve(credentials.credentials)
+            identity = token_store.resolve(credentials.credentials)
+            request.state.audit_identity = identity
+            return identity
         except AuthenticationError as exc:
+            if audit_factory is not None:
+                denied(audit_factory, None, "authenticate")
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
 
     from contitext.limits import ResourceLimitError
@@ -143,6 +169,10 @@ def create_app(
         from fastapi.responses import JSONResponse
         return JSONResponse({'error':exc.code},status_code=429 if exc.retry_after else 413,
             headers={'Retry-After':str(exc.retry_after)} if exc.retry_after else {})
+
+    @app.exception_handler(AuditUnavailableError)
+    async def audit_unavailable(_: Request, __: AuditUnavailableError):
+        return _json_error(503, "audit storage is temporarily unavailable")
 
     @app.exception_handler(GrantDeniedError)
     async def grant_denied(_: Request, __: GrantDeniedError):
@@ -177,6 +207,16 @@ def create_app(
     @app.exception_handler(WriterFencedError)
     async def writers_fenced(_: Request, exc: WriterFencedError):
         return _json_error(503, str(exc))
+
+    @app.get("/v1/audit/projects/{workspace}/{project}")
+    def project_audit(workspace: str, project: str, limit: int = Query(default=100, ge=1, le=100),
+                      cursor: str | None = None, identity: PrincipalIdentity = Depends(principal)):
+        return service.audit_project(identity, workspace + '/' + project, limit=limit, cursor=cursor)
+
+    @app.get("/v1/audit/workspaces/{workspace}")
+    def workspace_audit(workspace: str, limit: int = Query(default=100, ge=1, le=100),
+                        cursor: str | None = None, identity: PrincipalIdentity = Depends(principal)):
+        return service.audit_workspace(identity, workspace, limit=limit, cursor=cursor)
 
     @app.get("/v1/projects")
     def list_projects(

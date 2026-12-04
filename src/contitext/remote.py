@@ -22,6 +22,7 @@ from starlette.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
+from contitext.audit import AuditUnavailableError
 from contitext.auth import AuthenticationError, PrincipalIdentity
 from contitext.credentials import digest
 from contitext.db import create_database_engine, create_session_factory
@@ -146,11 +147,43 @@ def request_identity() -> PrincipalIdentity:
 
 
 class HTTPGuard:
-    def __init__(self, app, settings: RemoteSettings):
+    def __init__(self, app, settings: RemoteSettings, factory=None):
+        self.factory = factory
         self.app = RequestBodyLimitMiddleware(app, settings.max_body_bytes)
         self.settings = settings
 
     async def __call__(self, scope, receive, send):
+        if scope['type'] != 'http':
+            return await self.app(scope, receive, send)
+        from contitext.audit import correlation, denial_marker, denied
+        from functools import partial
+        from uuid import uuid4
+        request_id = uuid4()
+        correlation_token = correlation.set(request_id)
+        marker_token = denial_marker.set({'recorded': False})
+        status_code = None
+        async def correlated_send(message):
+            nonlocal status_code
+            if message['type'] == 'http.response.start':
+                status_code = message['status']
+                headers = [(name, value) for name, value in message.get('headers', []) if name.lower() != b'x-request-id']
+                message = {**message, 'headers': [*headers, (b'x-request-id', str(request_id).encode())]}
+            await send(message)
+        try:
+            await self._dispatch(scope, receive, correlated_send)
+            if self.factory is not None and status_code in (401, 403, 413, 421, 500, 503, 504):
+                operation = 'authenticate' if status_code in (401, 403) else 'http_request'
+                outcome = 'denied' if status_code in (401, 403, 421) else 'error'
+                await anyio.to_thread.run_sync(partial(denied, self.factory, None, operation, outcome=outcome), abandon_on_cancel=True)
+        except Exception:
+            if self.factory is not None:
+                await anyio.to_thread.run_sync(partial(denied, self.factory, None, 'http_request', outcome='error'), abandon_on_cancel=True)
+            raise
+        finally:
+            denial_marker.reset(marker_token)
+            correlation.reset(correlation_token)
+
+    async def _dispatch(self, scope, receive, send):
         if scope['type'] != 'http':
             return await self.app(scope, receive, send)
         headers = dict(scope['headers'])
@@ -214,8 +247,42 @@ def create_remote_app(factory, settings: RemoteSettings, *, introspection_client
                 headers={'Retry-After':str(error.retry_after)} if error.retry_after else {})
         except ValueError:
             return JSONResponse({'error':'invalid_export_request'},422)
-        except SQLAlchemyError:
+        except (SQLAlchemyError, AuditUnavailableError):
             return JSONResponse({'error':'storage_unavailable'},503)
+
+    async def permission_audit(request, *, project):
+        from functools import partial
+        from contitext.auth import GrantDeniedError, ProjectNotFoundError
+        token = get_access_token()
+        if not isinstance(token, CoreAccessToken):
+            return JSONResponse({'error': 'authentication_required'}, 401)
+        if 'contitext' not in token.scopes:
+            return JSONResponse({'error': 'insufficient_scope'}, 403)
+        target = request.path_params['workspace']
+        method = service.audit_workspace
+        if project:
+            target += '/' + request.path_params['project']
+            method = service.audit_project
+        try:
+            result = await anyio.to_thread.run_sync(partial(method, token.identity, target,
+                limit=int(request.query_params.get('limit', '100')), cursor=request.query_params.get('cursor')), abandon_on_cancel=True)
+            return JSONResponse(result.model_dump(mode='json'))
+        except GrantDeniedError:
+            return JSONResponse({'error': 'insufficient_scope'}, 403)
+        except ProjectNotFoundError:
+            return JSONResponse({'error': 'audit_target_not_found'}, 404)
+        except ValueError:
+            return JSONResponse({'error': 'invalid_audit_request'}, 422)
+        except (SQLAlchemyError, AuditUnavailableError):
+            return JSONResponse({'error': 'audit_storage_unavailable'}, 503)
+
+    @server.custom_route('/v1/audit/projects/{workspace}/{project}', methods=['GET'])
+    async def project_audit(request: Request):
+        return await permission_audit(request, project=True)
+
+    @server.custom_route('/v1/audit/workspaces/{workspace}', methods=['GET'])
+    async def workspace_audit(request: Request):
+        return await permission_audit(request, project=False)
 
     @server.custom_route('/health/ready', methods=['GET'])
     async def ready(request: Request):
@@ -242,7 +309,7 @@ def create_remote_app(factory, settings: RemoteSettings, *, introspection_client
             if introspection_client is None:
                 await client.aclose()
     app.router.lifespan_context = lifespan
-    app.add_middleware(HTTPGuard,settings=settings)
+    app.add_middleware(HTTPGuard,settings=settings,factory=factory)
     return app
 
 

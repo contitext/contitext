@@ -16,6 +16,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from contitext.auth import AuthenticationError
 from contitext.config import ConfigurationError, Settings
 from contitext.db import create_database_engine, create_session_factory
+from contitext.audit import permission_success
 from contitext.models import Principal, Project, ProjectACL, Workspace, WorkspaceMember
 from contitext.namespaces import ProjectResolver
 from contitext.workspaces import create_workspace, workspace_for_admin, change_membership
@@ -114,6 +115,7 @@ def seed_database(database_url: str, document: SeedDocument, *, if_empty: bool =
                     raise AuthenticationError("principal is erased")
                 session.execute(insert(Principal).values(id=item.id, name=item.name).on_conflict_do_update(
                     index_elements=[Principal.id], set_={"name": item.name}))
+                permission_success(session, 'principal_seed', subject_principal_id=item.id)
             for item in document.workspaces:
                 workspace = session.scalar(select(Workspace).where(Workspace.slug == item.slug).with_for_update(key_share=True))
                 if workspace is None:
@@ -139,17 +141,27 @@ def seed_database(database_url: str, document: SeedDocument, *, if_empty: bool =
                 ).on_conflict_do_update(index_elements=[Project.workspace_id, Project.slug],
                     set_={"display_name": item.display_name, "status": item.status}).returning(Project)).scalar_one()
                 project_map[item.id] = project
+                permission_success(session, 'project_seed', workspace_id=project.workspace_id,
+                                   project_id=project.id, visibility='project')
             for item in document.acls:
                 project = project_map[item.project_id]
                 # Applying an explicit operator seed provisions membership, never
                 # workspace ownership. --if-empty prevents resurrection on restart.
-                session.execute(insert(WorkspaceMember).values(
+                added = session.execute(insert(WorkspaceMember).values(
                     workspace_id=project.workspace_id, principal_id=item.principal_id, role="member",
-                ).on_conflict_do_nothing())
+                ).on_conflict_do_nothing().returning(WorkspaceMember.principal_id)).scalar_one_or_none()
+                if added is not None:
+                    permission_success(session, 'workspace_membership', workspace_id=project.workspace_id,
+                                       visibility='workspace', subject_principal_id=item.principal_id, new_role='member')
+                old_role = session.scalar(select(ProjectACL.role).where(ProjectACL.project_id == project.id,
+                                                                       ProjectACL.principal_id == item.principal_id))
                 session.execute(insert(ProjectACL).values(
                     project_id=project.id, principal_id=item.principal_id, role=item.role,
                     membership_generation=session.get(WorkspaceMember, (project.workspace_id, item.principal_id)).generation,
                 ).on_conflict_do_update(index_elements=[ProjectACL.project_id, ProjectACL.principal_id], set_={"role": item.role, "membership_generation": session.get(WorkspaceMember, (project.workspace_id, item.principal_id)).generation}))
+                permission_success(session, 'project_grant', workspace_id=project.workspace_id,
+                    project_id=project.id, visibility='project', subject_principal_id=item.principal_id,
+                    previous_role=old_role, new_role=item.role)
     finally:
         engine.dispose()
     return {
@@ -314,6 +326,8 @@ def manage(args) -> dict:
                 if session.get(Principal, item.id):
                     raise ValueError("principal already exists")
                 session.add(Principal(id=item.id, name=item.name))
+                session.flush()
+                permission_success(session, 'principal_create', subject_principal_id=item.id)
                 return {"id": str(item.id), "name": item.name}
             if args.command == "project" and args.action == "list":
                 return {"projects": [_metadata(p, w, resolver) for p, w in session.execute(select(Project, Workspace).join(Workspace).order_by(Workspace.slug, Project.slug))]}
@@ -332,6 +346,8 @@ def manage(args) -> dict:
                 session.flush()
                 session.add(ProjectACL(project_id=project.id, principal_id=args.owner, role="owner",
                     membership_generation=session.get(WorkspaceMember, (workspace.id, args.owner)).generation))
+                permission_success(session, 'project_create', workspace_id=workspace.id, project_id=project.id,
+                                   visibility='project', subject_principal_id=args.owner, new_role='owner')
                 return {**_metadata(project, workspace, resolver), "owner": str(args.owner)}
             project = session.execute(select(Project).where(Project.workspace_id == workspace.id, Project.slug == slug).with_for_update(key_share=True)).scalar_one_or_none()
             if project is None:
@@ -341,6 +357,8 @@ def manage(args) -> dict:
                     raise ValueError("provide --name or --status")
                 item = SeedProject(id=args.project_id, display_name=args.name if args.name is not None else project.display_name, status=args.status if args.status is not None else project.status)
                 project.display_name, project.status = item.display_name, item.status
+                permission_success(session, 'project_metadata', workspace_id=workspace.id,
+                                   project_id=project.id, visibility='project')
                 return _metadata(project, workspace, resolver)
             if args.action in ("list", "show"):
                 grants = [{"principal_id": str(acl.principal_id), "name": name, "role": acl.role}
@@ -348,6 +366,8 @@ def manage(args) -> dict:
                 return {**_metadata(project, workspace, resolver), "access": grants}
             if session.get(Principal, args.principal_id) is None:
                 raise ValueError("principal does not exist")
+            old_role = session.scalar(select(ProjectACL.role).where(ProjectACL.project_id == project.id,
+                                                                   ProjectACL.principal_id == args.principal_id))
             if args.action == "grant":
                 member = session.execute(select(WorkspaceMember).where(
                     WorkspaceMember.workspace_id == workspace.id, WorkspaceMember.principal_id == args.principal_id,
@@ -355,8 +375,12 @@ def manage(args) -> dict:
                 if member is None:
                     raise ValueError("grant workspace membership before project access")
                 session.execute(insert(ProjectACL).values(project_id=project.id, principal_id=args.principal_id, role=args.role, membership_generation=member.generation).on_conflict_do_update(index_elements=[ProjectACL.project_id, ProjectACL.principal_id], set_={"role": args.role, "membership_generation": member.generation}))
+                permission_success(session, 'project_grant', workspace_id=workspace.id, project_id=project.id,
+                    visibility='project', subject_principal_id=args.principal_id, previous_role=old_role, new_role=args.role)
                 return {"project_id": resolver.reference(project, workspace), "principal_id": str(args.principal_id), "role": args.role}
             result = session.execute(delete(ProjectACL).where(ProjectACL.project_id == project.id, ProjectACL.principal_id == args.principal_id))
+            permission_success(session, 'project_revoke', workspace_id=workspace.id, project_id=project.id,
+                visibility='project', subject_principal_id=args.principal_id, previous_role=old_role)
             return {"project_id": resolver.reference(project, workspace), "principal_id": str(args.principal_id), "revoked": bool(result.rowcount)}
     finally:
         engine.dispose()

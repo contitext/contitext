@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class AccessRole(StrEnum):
@@ -126,7 +126,33 @@ class HandoffRequest(BaseModel):
     expected_binding_updated_at: datetime | None = None
 
 
+class EventAuthentication(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    provenance: Literal['authenticated']
+    principal_id: UUID
+    actor_kind: Literal['legacy', 'human', 'agent', 'service_account']
+    sponsor_principal_id: UUID | None
+    credential_id: UUID | None
+    credential_kind: Literal['config', 'database', 'external']
+    credential_policy: Literal['legacy-v1', 'collaboration-v1']
+    workspace_policy: Literal['legacy-v1', 'collaboration-v1']
+    delegation_id: UUID | None
+    instance_id: UUID
+    operation: Literal['context_record', 'context_handoff']
+    outcome: Literal['success']
+    correlation_id: UUID
+    recorded_at: datetime
+
+
 class ContextEventResult(BaseModel):
+    authentication: EventAuthentication | None = None
+    provenance: Literal['legacy_caller_supplied', 'authenticated'] = 'legacy_caller_supplied'
+
+    @model_validator(mode='after')
+    def provenance_from_stored_evidence(self):
+        self.provenance = 'authenticated' if self.authentication is not None else 'legacy_caller_supplied'
+        return self
+
     event_id: UUID
     project_id: str
     principal_id: UUID

@@ -10,7 +10,7 @@ from contitext.models import Base
 
 config = context.config
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 database_url = os.environ.get("CONTITEXT_TEST_DATABASE_URL") or os.environ.get("DATABASE_URL")
 if not database_url:

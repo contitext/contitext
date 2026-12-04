@@ -18,6 +18,8 @@ EXPECTED_TABLES = {
     "alembic_version",
     "core_instance",
     "actor_delegations",
+    "audit_policy",
+    "operation_audit",
     "projects",
     "principals",
     "project_acl",
@@ -67,7 +69,7 @@ def test_upgrade_downgrade_reupgrade_and_schema(
         assert {column["name"] for column in inspector.get_columns("context_events")} == {
             "event_id", "project_id", "principal_id", "scope_id", "session_id",
             "agent_id", "source_kind", "source_id", "event_kind", "payload",
-            "idempotency_key", "created_at", "event_metadata",
+            "idempotency_key", "created_at", "event_metadata", "authentication",
         }
         assert {
             index["name"] for index in inspector.get_indexes("context_events")

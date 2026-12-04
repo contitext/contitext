@@ -35,6 +35,7 @@ from contitext.service import ContextService
 def create_mcp_server(service: ContextService, principal: PrincipalIdentity | Callable[[], PrincipalIdentity],
                       *, run_in_threads: bool = False, instance_id=None, **server_options) -> FastMCP:
     server = FastMCP("contitext", log_level="WARNING", **server_options)
+    audit_factory = getattr(getattr(service, '_repository', None), '_session_factory', None)
 
     def tool(**options):
         def decorate(function):
@@ -59,7 +60,13 @@ def create_mcp_server(service: ContextService, principal: PrincipalIdentity | Ca
         return decorate
 
     def identity() -> PrincipalIdentity:
-        return principal() if callable(principal) else principal
+        try:
+            return principal() if callable(principal) else principal
+        except AuthenticationError:
+            if audit_factory is not None:
+                from contitext.audit import denied
+                denied(audit_factory, None, 'authenticate')
+            raise
 
     @tool(name="project_bind", structured_output=True)
     def project_bind(scope_id: str, project_id: str, session_id: str, if_unbound: bool = False) -> ProjectBinding:
@@ -177,18 +184,34 @@ def create_mcp_server(service: ContextService, principal: PrincipalIdentity | Ca
             metadata.update({"io.contitext/instance_id": str(instance_id), "io.contitext/connection_protocol": 1})
         return ListToolsResult(tools=await server.list_tools(), _meta=metadata)
 
-    if run_in_threads:
-        # The SDK emits both structuredContent and text. Bound their combined
-        # serialized size after normalization, not just the application object.
-        from mcp import types
-        handler = server._mcp_server.request_handlers[types.CallToolRequest]
-        async def bounded_result(request):
+    # One server-generated correlation per RPC, shared with the worker thread.
+    # SDK validation failures also get a bounded record with no tool arguments.
+    from mcp import types
+    from contitext.audit import correlation, denial_marker, denied
+    from uuid import uuid4
+    handler = server._mcp_server.request_handlers[types.CallToolRequest]
+    async def bounded_result(request):
+        correlation_token = correlation.set(correlation.get() or uuid4())
+        marker_token = denial_marker.set(denial_marker.get() or {'recorded': False})
+        try:
             result = await handler(request)
-            if len(result.model_dump_json(by_alias=True, exclude_none=True).encode()) > 1048576:
-                return types.ServerResult(types.CallToolResult(isError=True, content=[types.TextContent(
+            if run_in_threads and len(result.model_dump_json(by_alias=True, exclude_none=True).encode()) > 1048576:
+                result = types.ServerResult(types.CallToolResult(isError=True, content=[types.TextContent(
                     type='text', text='{"code":"response_too_large_use_bounded_context_or_export"}')]))
+            if result.root.isError and audit_factory is not None and not denial_marker.get()['recorded']:
+                try:
+                    caller = identity()
+                except AuthenticationError:
+                    caller = None
+                import anyio
+                from functools import partial
+                await anyio.to_thread.run_sync(partial(denied, audit_factory, caller, 'mcp_request', outcome='error'))
+            result.root.meta = {**(result.root.meta or {}), 'io.contitext/correlation_id': str(correlation.get())}
             return result
-        server._mcp_server.request_handlers[types.CallToolRequest] = bounded_result
+        finally:
+            denial_marker.reset(marker_token)
+            correlation.reset(correlation_token)
+    server._mcp_server.request_handlers[types.CallToolRequest] = bounded_result
 
     return server
 

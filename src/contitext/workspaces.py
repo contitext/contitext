@@ -6,6 +6,7 @@ from uuid import uuid4
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
+from contitext.audit import permission_success
 from contitext.auth import active_principal
 from contitext.models import Principal, Workspace, WorkspaceMember
 from contitext.namespaces import validate_slug
@@ -27,6 +28,8 @@ def create_workspace(session, slug, display_name, owner):
         raise ValueError("workspace slug is unavailable")
     session.add(WorkspaceMember(workspace_id=workspace.id, principal_id=owner, role="owner"))
     session.flush()
+    permission_success(session, 'workspace_create', workspace_id=workspace.id, visibility='workspace',
+                       subject_principal_id=owner, new_role='owner')
     return workspace
 
 
@@ -61,8 +64,12 @@ def change_membership(session, slug, actor, target, role, *, operator=False):
         result = session.execute(delete(WorkspaceMember).where(
             WorkspaceMember.workspace_id == workspace.id, WorkspaceMember.principal_id == target,
         ))
+        permission_success(session, 'workspace_membership', workspace_id=workspace.id, visibility='workspace',
+                           subject_principal_id=target, previous_role=existing.role if existing else None, new_role=None)
         return bool(result.rowcount)
     session.execute(insert(WorkspaceMember).values(
         workspace_id=workspace.id, principal_id=target, role=role,
     ).on_conflict_do_update(index_elements=[WorkspaceMember.workspace_id, WorkspaceMember.principal_id], set_={"role": role}))
+    permission_success(session, 'workspace_membership', workspace_id=workspace.id, visibility='workspace',
+                       subject_principal_id=target, previous_role=existing.role if existing else None, new_role=role)
     return True

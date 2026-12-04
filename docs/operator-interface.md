@@ -71,3 +71,8 @@ discard hosting identities, operation receipts or credential restrictions.
 The candidate 0.10 [actor and policy interface](collaboration-actors.md) is separate
 from `OperatorV1`. Existing provisioning/grant methods keep `legacy-v1` semantics;
 only explicit reviewed enrollment or policy activation enables collaboration rules.
+
+The candidate [authenticated audit interface](authenticated-audit.md) provides
+independent project/workspace permission views and a separate `AuditOperatorV1`
+security reader with distinct maintenance authorization. Operator mutations and
+new context writes commit their server-derived audit evidence atomically.

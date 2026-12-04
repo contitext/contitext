@@ -184,7 +184,9 @@ class ScopeBinding(Base):
 
 class ContextEvent(Base):
     __tablename__ = "context_events"
+    authentication: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     __table_args__ = (
+        CheckConstraint("authentication IS NULL OR (jsonb_typeof(authentication)='object' AND authentication->>'principal_id' IS NOT NULL AND authentication->>'principal_id'=principal_id::text)", name="ck_context_event_authentication"),
         CheckConstraint("event_kind IN ('note', 'decision', 'question', 'checkpoint', 'handoff')", name="ck_context_events_kind"),
         UniqueConstraint("project_id", "idempotency_key", name="uq_context_events_project_idempotency"),
         Index("ix_context_events_project_created_event", "project_id", "created_at", "event_id"),
@@ -236,3 +238,64 @@ class WorkspaceUsage(Base):
     workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True)
     window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     requests: Mapped[int] = mapped_column(BigInteger, nullable=False)
+
+
+class AuditPolicy(Base):
+    __tablename__ = 'audit_policy'
+    __table_args__ = (
+        CheckConstraint('singleton=1', name='ck_audit_policy_singleton'),
+        CheckConstraint('security_retention_days BETWEEN 1 AND 3650', name='ck_audit_retention'),
+        CheckConstraint('security_max_records BETWEEN 1 AND 1000000', name='ck_audit_capacity'),
+    )
+    singleton: Mapped[int] = mapped_column(Integer, primary_key=True)
+    security_retention_days: Mapped[int] = mapped_column(Integer, nullable=False, server_default='30')
+    security_max_records: Mapped[int] = mapped_column(Integer, nullable=False, server_default='10000')
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp())
+    last_pruned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp())
+
+
+class OperationAudit(Base):
+    __tablename__ = 'operation_audit'
+    __table_args__ = (
+        CheckConstraint("actor_kind IN ('legacy','human','agent','service_account','trusted_operator','unauthenticated')", name='ck_audit_actor_kind'),
+        CheckConstraint("credential_kind IN ('config','database','external','trusted_operator','none')", name='ck_audit_credential_kind'),
+        CheckConstraint("credential_policy IS NULL OR credential_policy IN ('legacy-v1','collaboration-v1')", name='ck_audit_credential_policy'),
+        CheckConstraint("workspace_policy IS NULL OR workspace_policy IN ('legacy-v1','collaboration-v1')", name='ck_audit_workspace_policy'),
+        CheckConstraint("operation ~ '^[a-z][a-z_.]{0,63}$'", name='ck_audit_operation'),
+        CheckConstraint("outcome IN ('success','denied','error')", name='ck_audit_outcome'),
+        CheckConstraint("visibility IN ('security','workspace','project')", name='ck_audit_visibility'),
+        CheckConstraint("(visibility<>'workspace' OR workspace_id IS NOT NULL) AND (visibility<>'project' OR (workspace_id IS NOT NULL AND project_id IS NOT NULL))", name='ck_audit_visible_target'),
+        CheckConstraint("outcome='success' OR (visibility='security' AND workspace_id IS NULL AND project_id IS NULL AND event_id IS NULL AND subject_principal_id IS NULL AND subject_credential_id IS NULL AND related_credential_id IS NULL)", name='ck_audit_denied_target'),
+        CheckConstraint("(subject_credential_id IS NULL AND subject_credential_kind IS NULL) OR (subject_credential_id IS NOT NULL AND subject_credential_kind IN ('database','external'))", name='ck_audit_subject_credential'),
+        CheckConstraint("previous_role IS NULL OR previous_role IN ('reader','writer','owner','member')", name='ck_audit_previous_role'),
+        CheckConstraint("new_role IS NULL OR new_role IN ('reader','writer','owner','member')", name='ck_audit_new_role'),
+        Index('ix_audit_security_time', 'created_at', 'id', postgresql_where=text("visibility='security'")),
+        Index('ix_audit_project_time', 'project_id', 'created_at', 'id', postgresql_where=text("visibility='project'")),
+        Index('ix_audit_workspace_time', 'workspace_id', 'created_at', 'id', postgresql_where=text("visibility='workspace'")),
+    )
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
+    correlation_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    instance_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    principal_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), ForeignKey('principals.id',ondelete='RESTRICT'), nullable=True)
+    actor_kind: Mapped[str] = mapped_column(Text, nullable=False)
+    sponsor_principal_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), ForeignKey('principals.id',ondelete='RESTRICT'), nullable=True)
+    credential_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
+    credential_kind: Mapped[str] = mapped_column(Text, nullable=False)
+    credential_policy: Mapped[str | None] = mapped_column(Text, nullable=True)
+    workspace_policy: Mapped[str | None] = mapped_column(Text, nullable=True)
+    delegation_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
+    operator_reference: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
+    workspace_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
+    project_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
+    event_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
+    subject_principal_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), ForeignKey('principals.id',ondelete='RESTRICT'), nullable=True)
+    subject_credential_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
+    subject_credential_kind: Mapped[str | None] = mapped_column(Text, nullable=True)
+    related_credential_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
+    previous_role: Mapped[str | None] = mapped_column(Text, nullable=True)
+    new_role: Mapped[str | None] = mapped_column(Text, nullable=True)
+    authorization_revision: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
+    operation: Mapped[str] = mapped_column(Text, nullable=False)
+    outcome: Mapped[str] = mapped_column(Text, nullable=False)
+    visibility: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp())

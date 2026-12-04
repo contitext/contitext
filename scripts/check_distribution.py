@@ -39,6 +39,8 @@ for name, path in archives.items():
         assert any(x.endswith('contitext/state_migration.py') for x in names), 'missing explicit state migration'
         assert any(x.endswith('contitext/migrations/versions/0009_collaboration_actors.py') for x in names), 'missing actor migration'
         assert any(x.endswith('contitext/collaboration_v1.py') for x in names), 'missing collaboration interface'
+        for module in ('audit.py', 'audit_views.py', 'migrations/versions/0010_authenticated_audit.py'):
+            assert any(x.endswith('contitext/' + module) for x in names), 'missing audit module: ' + module
         assert any(x.endswith('contitext/authority.py') for x in names), 'missing actor authorization'
         assert any(x.endswith('contitext/upgrade.py') for x in names), 'missing upgrade command'
     else:

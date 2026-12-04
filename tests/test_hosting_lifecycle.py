@@ -95,6 +95,9 @@ def test_suspension_and_purge_preserve_other_workspaces_shared_principal(lifecyc
         assert session.get(ScopeBinding,(principal.principal_id,'same')) is None
         assert session.get(ScopeBinding,(principal.principal_id,'two')) is not None
         assert len(list(session.scalars(select(ContextEvent))))==1
+        from contitext.models import OperationAudit
+        assert not list(session.scalars(select(OperationAudit).where(OperationAudit.workspace_id==owner.workspace_id)))
+        assert list(session.scalars(select(OperationAudit).where(OperationAudit.workspace_id==second.workspace_id)))
 
 
 def test_portable_export_all_events_provenance_and_cursor_isolation(lifecycle):
@@ -111,7 +114,9 @@ def test_portable_export_all_events_provenance_and_cursor_isolation(lifecycle):
         events+=page['events'];cursor=page['next_cursor']
     assert [e['event_id'] for e in events]==[str(e.event_id) for e in recorded]
     assert all(e['source_kind']=='test' and e['session_id']=='same' and e['idempotency_key'] for e in events)
-    assert not any(key in json.dumps(page) for key in ('token_hash','credential_id'))
+    assert 'token_hash' not in json.dumps(page)
+    assert all(e['provenance']=='authenticated' and e['authentication']['credential_kind']=='config' for e in events)
+    assert all(e['authentication']['credential_id'] is None for e in events)
     with pytest.raises(ValueError):export_project(factory,principal,'one/research',cursor='bad')
     stranger=PrincipalIdentity(uuid4(),'Stranger')
     with pytest.raises(ProjectNotFoundError):export_project(factory,stranger,'one/research')
@@ -196,8 +201,17 @@ def test_runtime_role_can_use_core_but_cannot_administer_credentials(lifecycle,m
         restricted=Repository(create_session_factory(runtime),compatibility_workspace='')
         assert restricted.get_context(principal,'one/research').overview.display_name=='One'
         assert restricted.record_context(principal,event(principal,'runtime')).idempotency_key=='runtime'
+        from contitext.audit import denied
+        with admin.begin() as connection:
+            connection.execute(text('UPDATE audit_policy SET security_max_records=2'))
+        for _ in range(5):denied(create_session_factory(runtime),None,'authenticate')
+        with runtime.connect() as connection:
+            assert connection.scalar(text("SELECT count(*) FROM operation_audit WHERE visibility='security'"))==2
         with runtime.begin() as connection:
             with pytest.raises(DBAPIError):connection.execute(text('DELETE FROM credentials'))
+        for forbidden in ('DELETE FROM operation_audit', 'UPDATE audit_policy SET security_max_records=1'):
+            with runtime.begin() as connection:
+                with pytest.raises(DBAPIError): connection.execute(text(forbidden))
         with pytest.raises(ValueError):require_runtime_role(admin)
     finally:
         if runtime:runtime.dispose()

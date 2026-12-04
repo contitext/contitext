@@ -4,7 +4,7 @@ from sqlalchemy import text
 
 READ_TABLES=('alembic_version','core_instance','workspaces','workspace_members','projects','project_acl','principals',
     'scope_bindings','context_events','credentials','external_identities','external_grants',
-    'workspace_policies','workspace_usage','actor_delegations')
+    'workspace_policies','workspace_usage','actor_delegations','audit_policy','operation_audit')
 
 
 def grant_runtime_access(connection,role: str):
@@ -14,7 +14,7 @@ def grant_runtime_access(connection,role: str):
     connection.execute(text(f'GRANT USAGE ON SCHEMA public TO {quoted}'))
     for table in READ_TABLES:
         connection.execute(text(f'GRANT SELECT ON TABLE public.{table} TO {quoted}'))
-    for table in ('projects','project_acl','scope_bindings','context_events','workspace_usage'):
+    for table in ('projects','project_acl','scope_bindings','context_events','workspace_usage','operation_audit'):
         connection.execute(text(f'GRANT INSERT ON TABLE public.{table} TO {quoted}'))
     for table in ('scope_bindings','workspace_usage'):
         connection.execute(text(f'GRANT UPDATE ON TABLE public.{table} TO {quoted}'))

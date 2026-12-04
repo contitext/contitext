@@ -114,7 +114,10 @@ class ProjectResolver:
         if lock:
             from contitext.limits import admit
             admit(session,workspace.id)
-        return ResolvedProject(project, workspace, role, self.reference(project, workspace))
+        result = ResolvedProject(project, workspace, role, self.reference(project, workspace))
+        from contitext.audit import authorized_target
+        authorized_target(session, result)
+        return result
 
     def resolve(self, session, principal_id: UUID, reference: str, minimum_role="reader", *, lock=True, operation='context_get'):
         workspace, slug = self.split(reference)
