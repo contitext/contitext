@@ -12,16 +12,16 @@ An agent finishes a session by recording what changed and what comes next. Anoth
 agent resumes from the same project context, selected manually or resolved through
 opt-in trusted mappings, and continues from the recorded handoff.
 
-**Current stable release: [0.10.0](https://github.com/contitext/contitext/releases/tag/v0.10.0).**
+**Current stable release: [0.10.1](https://github.com/contitext/contitext/releases/tag/v0.10.1).**
 Install with `brew install jessysw/tap/contitext`, `python -m pip install contitext`,
-or pin `contitext==0.10.0` for a reproducible Python setup. Version 0.10 adds
+or pin `contitext==0.10.1` for a reproducible Python setup. Version 0.10 adds
 verified named connections and conversation routes, independently authenticated
 actors with bounded delegation, authenticated audit, authorized sharing and
 trusted identity erasure. Existing workspaces retain their legacy authorization
 policy until an operator explicitly activates collaboration rules.
 
 Existing deployments should follow [the 0.10 upgrade guide](docs/upgrading-to-0.10.md).
-The unreleased 0.10.1 candidate adds [version visibility and manual update notices](docs/upgrading.md).
+Version 0.10.1 adds [version visibility and manual update notices](docs/upgrading.md).
 Chat syntax remains `contitext:`; see [chat command compatibility](docs/chat-commands.md)
 for the distinction between instructions, parsers and native execution.
 
@@ -43,7 +43,7 @@ Contributions follow the [PR workflow](CONTRIBUTING.md#development-workflow).
 
 An [alpha npm launcher](npm/README.md) is available for macOS/Linux users with
 Node.js and uv. That separately versioned alpha still pins Python 0.8.4; it does
-not expose the new 0.9 capabilities. Use a stable installation path below for 0.10.0.
+not expose the new 0.9 capabilities. Use a stable installation path below for 0.10.1.
 
 The stable options below run the same Contitext Core implementation and expose
 the same eight MCP tools.
@@ -51,9 +51,9 @@ the same eight MCP tools.
 | Option | Requirements | Operation |
 | --- | --- | --- |
 | Homebrew | Homebrew on Apple Silicon macOS / x86-64 Linux and your PostgreSQL 16+ database | `brew install jessysw/tap/contitext`; isolated native CLI/MCP |
-| Python package | Standard CPython 3.11–3.14 and your PostgreSQL 16+ database | Install `contitext==0.10.0` from PyPI; run native stdio MCP and optionally REST |
+| Python package | Standard CPython 3.11–3.14 and your PostgreSQL 16+ database | Install `contitext==0.10.1` from PyPI; run native stdio MCP and optionally REST |
 | Docker Compose | Docker with Compose, Git, and Python 3.11–3.14 for bootstrap | Build the release source; Compose runs Contitext and PostgreSQL together |
-| Remote Core OCI image | Docker, a separately managed PostgreSQL database and TLS proxy | Pin the published `ghcr.io/contitext/contitext:0.10.0` digest; [remote self-hosting](docs/remote-self-hosting.md) |
+| Remote Core OCI image | Docker, a separately managed PostgreSQL database and TLS proxy | Pin the published `ghcr.io/contitext/contitext:0.10.1` digest; [remote self-hosting](docs/remote-self-hosting.md) |
 
 The historical 0.9.0 image remains at `ghcr.io/jessysw/contitext:0.9.0`.
 Images from 0.9.1 onward publish under `ghcr.io/contitext/contitext`.
@@ -71,7 +71,7 @@ alive through SSH/HTTP outages; new offline writes fail explicitly and are not q
 Requires Docker with Compose, Git, and standard CPython 3.11–3.14.
 
 ```sh
-git clone --branch v0.10.0 --depth 1 https://github.com/contitext/contitext.git
+git clone --branch v0.10.1 --depth 1 https://github.com/contitext/contitext.git
 cd contitext
 python3 scripts/bootstrap.py
 docker compose up --build -d --wait

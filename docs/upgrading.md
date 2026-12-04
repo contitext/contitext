@@ -1,9 +1,8 @@
 # Versions and manual upgrades
 
-The version visibility and update-check features below are **unreleased, targeting
-0.10.1**. The currently published stable release remains 0.10.0. Do not install an
-unpublished version from the package index. Existing installation guides continue
-to describe the stable release until publication is verified.
+Contitext 0.10.1 adds the version visibility and update-check features below.
+It is the current stable release. Upgrades are manual; existing services and
+connectors keep running their loaded version until upgraded and reloaded.
 
 ## Identify the running components
 
@@ -134,7 +133,7 @@ installation evidence, never a command supplied by release metadata.
 | Source checkout or operator-managed versioned environment | Follow the installation owner's deployment procedure; the CLI does not invent a command that would overwrite an active environment |
 
 The separately versioned npm alpha pins an older Python release. Updating that
-launcher does not install this candidate; use a supported Python, Homebrew or OCI
+launcher does not install 0.10.1; use a supported Python, Homebrew or OCI
 installation. Install-method detection covers standard layouts; unknown or custom
 layouts receive documentation instead of a speculative command.
 

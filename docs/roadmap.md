@@ -10,6 +10,7 @@ not shipped capabilities or authorization to change running deployments.
 | 0.9.0 | Validate Core remote operation and hosting integration | Released; an operated service has separate acceptance gates |
 | 0.9.1 | Repository, registry and image namespace update; no behavior/schema change | Released; baseline for 0.10 |
 | [0.10](v0.10-plan.md) | Multi-user, multi-agent, multi-instance project continuity: connections, identity, workspace access, sharing, audit and complete identity erasure | Delivered in 0.10.0; [acceptance and coverage](acceptance-0.10.md) |
+| [0.10.1](upgrading.md) | Version and build visibility, optional daily update notices and manual upgrade guidance | Delivered in 0.10.1 |
 | [0.11](v0.11-plan.md) | Bidirectional project migration, onboarding and improvements from real use | Planned; priorities informed by real consumer use |
 
 0.9.x patch releases contain only fixes to 0.9.0. New capabilities and schema

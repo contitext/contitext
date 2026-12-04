@@ -41,7 +41,7 @@ as new commands. A parser cannot establish authorship; its caller must do that.
   [MCP mapping and binding rules](../integrations/PROJECT-CONTEXT-PROTOCOL.md)
   remain authoritative. A known command still needs valid arguments and access.
 
-In the unreleased 0.10.1 candidate, `version` takes no arguments or extra payload.
+Since 0.10.1, `version` takes no arguments or extra payload.
 It invokes the trusted installed local `version_helper` and returns the same data
 as `contitext version --json`, without reading a project or choosing a connection.
 Reinstall instructions to deliver the command and helper; an older cached agent
