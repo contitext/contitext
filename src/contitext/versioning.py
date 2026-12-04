@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from contextvars import ContextVar
 from importlib.metadata import distribution, PackageNotFoundError
 import json
 import os
@@ -16,6 +17,7 @@ RELEASES = 'https://github.com/contitext/contitext/releases/tag/v'
 UPGRADING = 'https://github.com/contitext/contitext/blob/main/docs/upgrading.md'
 RUNTIME_KEY = 'io.contitext/runtime'
 CONNECTOR_KEY = 'io.contitext/connector'
+HTTP_CLIENT = ContextVar('contitext_http_client', default=None)
 SEMVER = re.compile(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z.-]+))?(?:\+([0-9A-Za-z.-]+))?')
 
 
@@ -183,6 +185,7 @@ class CompatibilityError(ValueError):
         guide = upgrade_guidance(method, target=minimum)
         action = guide['command'] or ('Follow ' + guide['documentation'])
         self.details = {'code': 'client_upgrade_required', 'minimum_version': minimum,
+            'protocol': protocol,
             'upgrade_command': guide['command'], 'upgrade_documentation': guide['documentation']}
         super().__init__(f'Contitext requires client version {minimum} or newer'
             + (' with a compatible connection protocol' if protocol else '') + '. Upgrade: ' + action)

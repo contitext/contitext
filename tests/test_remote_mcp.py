@@ -223,3 +223,57 @@ def test_metadata_preserves_exact_issuer_identifier(issuer, migrated_database_ur
         introspection_url='https://issuer.example/introspect/',introspection_client_id='test',introspection_client_secret='test')
     assert settings.issuer_url==issuer
     assert settings.introspection_url.endswith('/introspect/')
+
+
+def test_stateless_client_version_enforcement_preserves_auth_and_legacy_hosts(remote):
+    from contitext import __version__
+    from contitext.models import Project
+    from sqlalchemy import select
+    factory, operator, url = remote
+    _, token, _ = key(operator, 'versions', url)
+    headers = {'Authorization': 'Bearer ' + token, 'Accept': 'application/json, text/event-stream',
+        'MCP-Protocol-Version': '2025-11-25'}
+    init = {'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {
+        'protocolVersion': '2025-11-25', 'capabilities': {},
+        'clientInfo': {'name': 'contitext-client', 'version': '0.8.0'}}}
+    with httpx.Client(trust_env=False) as http:
+        assert http.post(url, json=init).status_code == 401
+        assert http.post(url, json=init, headers={**headers, 'Authorization': 'Bearer invalid'}).status_code == 401
+        error = http.post(url, json=init, headers=headers).json()['error']
+        assert error['data']['code'] == 'client_upgrade_required' and '0.9.0' in error['message']
+        outdated = {**headers, 'Contitext-Client-Version': '0.8.0', 'Contitext-Connection-Protocol': '1'}
+        write = {'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call',
+            'params': {'name': 'project_create', 'arguments': {'project_id': 'versions/not-created', 'display_name': 'Never created'}}}
+        assert http.post(url, json=write, headers=outdated).json()['error']['data']['minimum_version'] == '0.9.0'
+        with factory() as session:
+            assert session.scalar(select(Project).where(Project.slug == 'not-created')) is None
+        catalog = {'jsonrpc': '2.0', 'id': 3, 'method': 'tools/list', 'params': {}}
+        compatible = {**outdated, 'Contitext-Client-Version': '0.10.0'}
+        result = http.post(url, json=catalog, headers=compatible).json()['result']
+        assert len(result['tools']) == 8
+        assert result['_meta']['io.contitext/client_compatibility']['status'] == 'update_available'
+        bad_protocol = {**compatible, 'Contitext-Client-Version': __version__, 'Contitext-Connection-Protocol': '2'}
+        assert http.post(url, json=catalog, headers=bad_protocol).json()['error']['data']['protocol'] is True
+        assert len(http.post(url, json=catalog, headers=headers).json()['result']['tools']) == 8
+
+
+def test_http_handshake_refusal_reaches_client_with_local_upgrade_command(remote, tmp_path, monkeypatch):
+    from dataclasses import replace
+    import json
+    from contitext import versioning as v
+    from contitext.session_client import connect
+    from contitext.connector import failures
+    _, operator, url = remote
+    _, token, _ = key(operator, 'future', url)
+    credential = tmp_path / 'credential.json'
+    credential.write_text(json.dumps({'token': token})); credential.chmod(0o600)
+    monkeypatch.setattr(v, 'POLICY', replace(v.POLICY, minimum_client='0.11.0'))
+    monkeypatch.setattr(v, 'install_method', lambda: 'homebrew')
+    async def run():
+        with pytest.raises(Exception) as caught:
+            async with connect({'url': url, 'credential_file': str(credential)}):
+                pytest.fail('incompatible HTTP connection was accepted')
+        errors = [e for e in failures(caught.value) if isinstance(e, v.CompatibilityError)]
+        assert errors and errors[0].details['upgrade_command'] == 'brew upgrade contitext'
+        assert '0.11.0' in str(errors[0])
+    asyncio.run(run())

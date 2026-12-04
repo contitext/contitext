@@ -89,15 +89,24 @@ async def connect(connection: dict, *, startup_timeout: float = 5):
     client_info = Implementation(name='contitext-client', version=__version__,
         contitextProtocols={'connection': {'minimum': 1, 'maximum': 1}})
     async def initialize(client):
-        from contitext.versioning import check_remote
-        result = await client.initialize()
+        from mcp.shared.exceptions import McpError
+        from contitext.versioning import check_remote, CompatibilityError, version_key
+        try:
+            result = await client.initialize()
+        except McpError as error:
+            data = error.error.data
+            if isinstance(data, dict) and data.get('code') == 'client_upgrade_required':
+                version_key(data.get('minimum_version'))
+                raise CompatibilityError(data['minimum_version'], protocol=data.get('protocol') is True) from None
+            raise
         check_remote(result.capabilities.experimental)
         await verify_connection(client, connection)
     from mcp.client.stdio import StdioServerParameters, stdio_client
     if 'url' in connection:
         import httpx
         from mcp.client.streamable_http import streamable_http_client
-        async with httpx.AsyncClient(headers={'Authorization':'Bearer '+http_token(connection)},
+        async with httpx.AsyncClient(headers={'Authorization':'Bearer '+http_token(connection),
+                'Contitext-Client-Version': __version__, 'Contitext-Connection-Protocol': '1'},
                 timeout=httpx.Timeout(15,connect=5),trust_env=False,follow_redirects=False) as http:
             async with streamable_http_client(connection['url'],http_client=http) as (read,write,_):
                 async with ClientSession(read,write,client_info=client_info) as client:

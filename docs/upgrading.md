@@ -145,6 +145,11 @@ range, is refused before any tool operation is forwarded. The error names the
 minimum and includes the locally detected upgrade command or the operator guide
 where the installation method is unknown. A server cannot infer a remote client's
 installation path. Core also checks declared clients before catalog/tool access.
+On stateless HTTP, initialization declarations are checked after authentication;
+Contitext clients also send `Contitext-Client-Version` and
+`Contitext-Connection-Protocol` on every request. These are compatibility hints,
+never authentication or authorization. Legacy hosts without those headers remain
+supported. CI/update opt-outs do not remove the version declaration.
 
 Before raising a supported software minimum, publish `deprecated_below`,
 `deprecation_announced_in` and `removal_release` in the compatibility policy and release notes. Client compatibility

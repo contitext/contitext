@@ -51,7 +51,8 @@ def create_mcp_server(service: ContextService, principal: PrincipalIdentity | Ca
             params = server._mcp_server.request_context.session.client_params
         except LookupError:
             return None  # Direct in-process service tests have no MCP handshake.
-        return check_client(params.clientInfo if params else None)
+        from contitext.versioning import HTTP_CLIENT
+        return check_client(params.clientInfo if params else HTTP_CLIENT.get())
 
     def tool(**options):
         def decorate(function):
