@@ -13,6 +13,9 @@
   unreleased/candidate wording in README and documentation before publication. The 0.10.1
   heading is corrected in maintained source; its published tag and archives are
   unchanged.
+- Constrain OpenTelemetry API below 1.46 until FastAPI supports its changed
+  logger API. Fresh installs otherwise fail on HTTP requests and health checks;
+  the release matrix exercises the compatible dependency resolution.
 
 ## 0.10.1 — 2026-12-04
 

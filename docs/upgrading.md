@@ -6,6 +6,12 @@ compatibility information and service/connector background checks require opt-in
 Upgrades are manual; existing services and connectors keep running their loaded
 version until upgraded and reloaded.
 
+Version 0.10.2 also bounds OpenTelemetry API below 1.46: that release changed a
+logger interface still called positionally by FastAPI 0.165.1, breaking HTTP
+requests and health checks in fresh installations. Install through the package
+resolver so the compatible dependency range is applied; do not upgrade this
+dependency independently beyond the declared range.
+
 ## Identify the running components
 
 ```sh
