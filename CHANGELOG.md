@@ -22,6 +22,10 @@
   receipts. Preserve shared events through non-authenticating principal tombstones.
 - Reject erased identities across credentials, existing sessions and administration;
   add migration 0007 with downgrade refusal after erasure. This is unreleased 0.10 work.
+- Document the 0.10 collaboration contracts and six-stage delivery plan, plus
+  0.11 portability/onboarding scope. These documents add no runtime capabilities.
+- Retarget the identity-erasure follow-up from the initial 0.9.1 plan to 0.10;
+  reserve 0.9.x for fixes to 0.9.0.
 
 ## 0.9.1 — 2026-12-03
 

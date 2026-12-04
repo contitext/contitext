@@ -81,7 +81,7 @@ names, external issuer/subject associations, credential labels and operation/aud
 metadata can remain after the last workspace is removed. Core 0.9.0 has no supported
 identity-erasure operation. Do not mutate Core tables to work around this boundary
 or describe workspace purge as complete account deletion. A supported, idempotent
-identity-erasure interface is targeted as a separate 0.9.1 follow-up; operators
+identity-erasure interface is targeted as a separate 0.10 follow-up; operators
 requiring it must wait for a released and validated implementation.
 
 ## Database roles and migration
