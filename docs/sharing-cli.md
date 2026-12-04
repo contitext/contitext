@@ -95,5 +95,5 @@ your ability to fetch the receipt. Escalate reconciliation through an authorized
 owner rather than assuming the original mutation failed.
 
 The public API and consumer-owned invitation obligations are documented in
-[sharing management](sharing-management.md). These candidate commands do not
-activate a live policy or constitute native-client/consumer release acceptance.
+[sharing management](sharing-management.md). These commands do not activate a live policy. See [Core acceptance](acceptance-0.10.md)
+for native-client evidence; consumers verify their own integration separately.
