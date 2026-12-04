@@ -18,6 +18,29 @@ UNKNOWN = 'Unknown Contitext command. ' + HELP
 SPACE = ' \t\u3000'
 PREFIX = re.compile(r'^[ \t\u3000]*contitext[ \t\u3000]*[:\uff1a][ \t\u3000]*', re.I | re.A)
 ASCII_LOWER = str.maketrans('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')
+INVALID_SELECTION = 'Invalid Contitext selection arguments.'
+
+
+def selection_arguments(result):
+    """Parse routing only in selection commands; quoted names stay literal."""
+    command,args=result['command'],result['args']
+    if command not in {'list','create','use'}:
+        if command in {'current','get','status'} and args.strip(SPACE):
+            return {**result,'action':'error','message':INVALID_SELECTION}
+        return result
+    if args.startswith('--connection'):
+        match=re.match(r'--connection[ \t\u3000]+([A-Za-z][A-Za-z0-9_-]{0,63})(?=[ \t\u3000]|\Z)',args)
+        if match is None:
+            return {**result,'action':'error','message':INVALID_SELECTION}
+        result={**result,'connection':match[1],'args':args[match.end():].lstrip(SPACE)}
+        args=result['args']
+    token=r'[^ \t\u3000\r\n-][^ \t\u3000\r\n]*'
+    if command=='list': valid=not args.strip(SPACE)
+    elif command=='use': valid=re.fullmatch(token+r'[ \t\u3000]*',args) is not None
+    else:
+        match=re.fullmatch(token+r'[ \t\u3000]+--name[ \t\u3000]+"((?:[^"\r\n\\]|\\.)*)"[ \t\u3000]*',args)
+        valid=match is not None and bool(match[1].strip(SPACE))
+    return result if valid else {**result,'action':'error','message':INVALID_SELECTION}
 
 
 def parse_chat_command(text: object) -> dict:
@@ -42,7 +65,7 @@ def parse_chat_command(text: object) -> dict:
         return {**result, 'action': 'help', 'message': HELP}
     if command not in COMMANDS:
         return {**result, 'action': 'error', 'message': UNKNOWN}
-    return {**result, 'action': 'dispatch'}
+    return selection_arguments({**result, 'action': 'dispatch'})
 
 
 def main():

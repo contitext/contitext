@@ -99,7 +99,7 @@ async def connect(connection: dict, *, startup_timeout: float = 5):
         tail = [b'']
         try:
             with bounded_stderr(tail) as errors:
-                transport = {key: value for key, value in connection.items() if key != "_contitext"}
+                transport = {key: value for key, value in connection.items() if not key.startswith("_contitext")}
                 async with stdio_client(StdioServerParameters(**transport), errlog=errors) as (read, write):
                     async with ClientSession(read, write) as client:
                         async with asyncio.timeout(startup_timeout):
@@ -147,6 +147,10 @@ async def resolve_command(args) -> dict:
     try:
         async with asyncio.timeout(args.timeout):
             async with connect(connection) as client:
+                if '_contitext' in connection:
+                    from contitext.routes import guard
+                    async with guard(client,connection,args.scope_id):
+                        return await resolve_with_client(client, mappings, args.cwd, args.scope_id, args.session_id, bind=args.bind)
                 return await resolve_with_client(client, mappings, args.cwd, args.scope_id, args.session_id, bind=args.bind)
     except ResolutionError:
         raise

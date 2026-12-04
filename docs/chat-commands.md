@@ -100,3 +100,21 @@ The prefix change avoids documented shell entry points in
 [Claude Code](https://code.claude.com/docs/en/interactive-mode)
 and [OpenCode](https://opencode.ai/docs/cli/tui/#shell). It is not a claim that all
 versions and interaction surfaces of every host have been tested.
+
+## Named selection (unreleased 0.10)
+
+`list`, `create` and `use` accept `--connection NAME` immediately after the command.
+The flag is case-sensitive, occurs once, and is never scanned inside a quoted
+creation name or a search/record/checkpoint/handoff payload. Missing values,
+duplicate/trailing/unknown selection flags fail before dispatch. A successful
+reference-parser result includes `connection` only when supplied and `args`
+contains the exact remaining arguments. Known selection commands also validate
+basic argument shape; dispatch still grants no permission.
+
+The [installed protocol](../integrations/PROJECT-CONTEXT-PROTOCOL.md) uses private
+conversation routes and independent named MCP entries. List/create never change
+that route. Explicit use invokes the installed local helper, saves any unsaved
+old-project handoff, and publishes the new route only after successful target
+binding/read. A terminal `connection use` changes only the CLI default and cannot
+redirect a conversation. See [named connections](connections.md) for host
+requirements, partial failures and explicit legacy state migration.

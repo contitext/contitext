@@ -175,3 +175,52 @@ def test_opencode_conflicting_files_refuse_before_any_write(tmp_path):
     config=tmp_path/'client.json';config.write_text('{"command":"/bin/true"}')
     with pytest.raises(SystemExit):a.main(['--home',str(home),'--config',str(config),'--target','opencode'])
     assert not (home/'.local').exists()
+
+
+@pytest.mark.parametrize('target',a.TARGETS)
+def test_named_entries_install_without_changing_cli_default_or_route(tmp_path,capsys,target):
+    from uuid import uuid4
+    from contitext.connections import client_config
+    from test_connections import private_json
+    registry=tmp_path/'connections.json'
+    entries={}
+    for name in ('private','Hosted'):
+        identity={key:str(uuid4()) for key in ('connection_id','instance_id','principal_id')}
+        profile=private_json(tmp_path/(name+'.json'),{'version':2,'identity':identity,
+            'transport':{'command':'/bin/true','args':[]}})
+        entries[name]={**identity,'profile':str(profile),'enrolled_at':'test'}
+    private_json(registry,{'version':1,'default':entries['Hosted']['connection_id'],'connections':entries})
+    initial=registry.read_bytes()
+    config=private_json(tmp_path/'client.json',client_config(registry))
+    home=tmp_path/'home';home.mkdir()
+    argv=['--home',str(home),'--config',str(config),'--connections-file',str(registry),
+          '--target',target,'--yaml-python',sys.executable]
+    a.main(argv+['--dry-run']);capsys.readouterr()
+    assert not (home/'.local').exists()
+    a.main(argv);installed=json.loads(capsys.readouterr().out)
+    assert len(installed['launchers'])==2
+    for name in entries:
+        wrapper=home/('.local/bin/contitext-mcp-'+target+'-'+name)
+        assert str(tmp_path/(name+'.json')) in wrapper.read_text()
+    paths={'codex':'.codex/config.toml','claude':'.claude.json','zed':'.config/zed/settings.json',
+           'hermes':'.hermes/config.yaml','openclaw':'.openclaw/openclaw.json','copilot':'.copilot/mcp-config.json',
+           'cursor':'.cursor/mcp.json','opencode':'.config/opencode/opencode.json','gemini':'.gemini/settings.json'}
+    content=(home/paths[target]).read_text()
+    if target=='codex':servers=tomllib.loads(content)['mcp_servers']
+    elif target=='hermes':servers=a.yaml_document(content,sys.executable)['mcp_servers']
+    else:
+        document=a.node_value(content,a.parse_jsonc(content)[0])
+        if target=='zed':servers=document['context_servers']
+        elif target in ('openclaw','opencode'):servers=document['mcp']['servers']
+        else:servers=document['mcpServers']
+    assert set(servers)=={'contitext-private','contitext-Hosted'}
+    a.main(argv);assert json.loads(capsys.readouterr().out)['changed']==[]
+    assert registry.read_bytes()==initial
+    assert not (tmp_path/'.contitext-routes').exists()
+
+
+def test_named_install_rejects_ambiguous_legacy_entry():
+    with pytest.raises(a.InstallError,match='legacy entry explicitly'):
+        a.codex_config('[mcp_servers.contitext]\ncommand="old"\n',Path('/tmp/named'),[],server_name='contitext-work')
+    with pytest.raises(a.InstallError,match='legacy entry explicitly'):
+        a.json_config('{"mcpServers":{"contitext":{"command":"old"}}}',['mcpServers'],Path('/tmp/named'),[],server_name='contitext-work')

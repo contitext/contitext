@@ -21,7 +21,7 @@ BEGIN = '<!-- BEGIN CONTITEXT MANAGED BLOCK -->'
 END = '<!-- END CONTITEXT MANAGED BLOCK -->'
 
 
-def markdown(existing, protocol, target, legacy_markers):
+def markdown(existing, protocol, target, legacy_markers, named=False):
     for label in legacy_markers:
         existing=re.sub(r'^# '+re.escape(label)+r'\s*$', '# Contitext', existing, flags=re.M|re.I)
         before=f'<!-- BEGIN {label} MANAGED BLOCK -->'
@@ -30,7 +30,8 @@ def markdown(existing, protocol, target, legacy_markers):
             if existing.count(before)!=1 or existing.count(after)!=1 or BEGIN in existing:
                 raise InstallError('ambiguous legacy instruction blocks')
             existing=existing.replace(before,BEGIN).replace(after,END)
-    block=f'{BEGIN}\n## Contitext adapter ({target})\n\nUse the `contitext` MCP server. Reload MCP or start a new agent session after installation.\n\n{protocol.rstrip()}\n{END}'
+    instruction='Use the named Contitext MCP entries and local route helper listed below.' if named else 'Use the `contitext` MCP server.'
+    block=f'{BEGIN}\n## Contitext adapter ({target})\n\n{instruction} Reload MCP or start a new agent session after installation.\n\n{protocol.rstrip()}\n{END}'
     if existing.count(BEGIN)!=existing.count(END) or existing.count(BEGIN)>1:
         raise InstallError('ambiguous Contitext instruction blocks')
     if BEGIN in existing:
@@ -38,8 +39,12 @@ def markdown(existing, protocol, target, legacy_markers):
     return (existing.rstrip()+'\n\n' if existing.strip() else '')+block+'\n'
 
 
-def migrated_entry(servers, wrapper, legacy, style='standard'):
-    matches=[key for key in ['contitext',*legacy] if key in servers]
+def migrated_entry(servers, wrapper, legacy, style='standard', server_name='contitext'):
+    if server_name!='contitext' and 'contitext' in servers and 'contitext' not in legacy:
+        raise InstallError('replace the legacy entry explicitly before installing named connections')
+    if server_name=='contitext' and any(k.startswith('contitext-') and k not in legacy for k in servers):
+        raise InstallError('named connections already exist; do not add an ambiguous legacy entry')
+    matches=[key for key in [server_name,*legacy] if key in servers]
     if len(matches)>1:
         raise InstallError('both old and new server entries exist; resolve the duplicate before installing')
     previous=servers[matches[0]] if matches else {}
@@ -49,7 +54,7 @@ def migrated_entry(servers, wrapper, legacy, style='standard'):
     previous_command=previous.get('command')
     if style=='opencode' and isinstance(previous_command,list) and len(previous_command)==1:
         previous_command=previous_command[0]
-    if matches==['contitext'] and (not isinstance(previous_command,str) or previous_command not in managed_launchers):
+    if matches==[server_name] and (not isinstance(previous_command,str) or previous_command not in managed_launchers):
         raise InstallError('existing Contitext entry uses another launcher; preserve it or migrate explicitly')
     for key in ['command','args','env','environment','env_vars','url','headers','bearer_token_env_var','cwd','type','transport']:
         previous.pop(key,None)
@@ -70,25 +75,25 @@ def node_value(text,node):
     return node.value
 
 
-def json_config(text, path, wrapper, legacy, defaults=None, style='standard'):
+def json_config(text, path, wrapper, legacy, defaults=None, style='standard', server_name='contitext'):
     text=text if text.strip() else '{}\n'
     root,_=parse_jsonc(text);node=root
     for index,key in enumerate(path):
         child=member(node,key)
         if child is None:
-            entry,_=migrated_entry({},wrapper,legacy,style)
+            entry,_=migrated_entry({},wrapper,legacy,style,server_name)
             for k,v in (defaults or {}).items():entry.setdefault(k,v)
-            value={'contitext':entry}
+            value={server_name:entry}
             for part in reversed(path[index+1:]):value={part:value}
             result=insert_object_member(text,node,json.dumps(key)+': '+json.dumps(value,indent=2))
             parse_jsonc(result);return result.rstrip()+'\n'
         if child.kind!='object':raise InstallError('MCP configuration section must be an object')
         node=child
-    servers={key:node_value(text,value) for key,value,_ in node.members if key in ['contitext',*legacy]}
-    entry,old=migrated_entry(servers,wrapper,legacy,style)
+    servers={key:node_value(text,value) for key,value,_ in node.members}
+    entry,old=migrated_entry(servers,wrapper,legacy,style,server_name)
     for k,v in (defaults or {}).items():entry.setdefault(k,v)
-    if old=='contitext' and servers[old]==entry:return text
-    rendered='"contitext": '+json.dumps(entry,indent=2)
+    if old==server_name and servers[old]==entry:return text
+    rendered=json.dumps(server_name)+': '+json.dumps(entry,indent=2)
     if old:
         value=member(node,old)
         key_start=next(start for key,_,start in node.members if key==old)
@@ -98,7 +103,7 @@ def json_config(text, path, wrapper, legacy, defaults=None, style='standard'):
     return result.rstrip()+'\n'
 
 
-def opencode_config(text,wrapper,legacy,major):
+def opencode_config(text,wrapper,legacy,major,server_name='contitext'):
     document=node_value(text,parse_jsonc(text)[0]) if text.strip() else {}
     mcp=document.get('mcp',{})
     if not isinstance(mcp,dict):raise InstallError('OpenCode mcp configuration must be an object')
@@ -109,7 +114,7 @@ def opencode_config(text,wrapper,legacy,major):
         if set(mcp)-reserved:
             raise InstallError('OpenCode V1 or unknown MCP layout; use --opencode-major 1 or migrate it explicitly')
     return json_config(text,['mcp'] if major==1 else ['mcp','servers'],wrapper,legacy,
-                       {'enabled':True} if major==1 else None,style='opencode')
+                       {'enabled':True} if major==1 else None,style='opencode',server_name=server_name)
 
 
 def toml_value(value):
@@ -119,10 +124,10 @@ def toml_value(value):
     raise InstallError('unsupported value in MCP TOML configuration')
 
 
-def codex_config(text,wrapper,legacy):
+def codex_config(text,wrapper,legacy,server_name='contitext'):
     document=tomllib.loads(text)
     servers=document.get('mcp_servers',{})
-    entry,old=migrated_entry(servers,wrapper,legacy)
+    entry,old=migrated_entry(servers,wrapper,legacy,server_name=server_name)
     names=set([old] if old else [])
     # Inspect headers with the standard parser; retain every unrelated table byte for byte.
     lines=text.splitlines(keepends=True);out=[];skip=False;removed=False
@@ -138,7 +143,7 @@ def codex_config(text,wrapper,legacy):
                 skip=False
         if not skip:out.append(line)
     if old and not removed:raise InstallError('MCP TOML entry is not a standalone table')
-    result=''.join(out).rstrip()+'\n\n[mcp_servers.contitext]\n'+'\n'.join(json.dumps(k)+' = '+toml_value(v) for k,v in entry.items())+'\n'
+    result=''.join(out).rstrip()+'\n\n[mcp_servers.'+server_name+']\n'+'\n'.join(json.dumps(k)+' = '+toml_value(v) for k,v in entry.items())+'\n'
     parsed=tomllib.loads(result)
     before={k:v for k,v in document.items() if k!='mcp_servers'}
     after={k:v for k,v in parsed.items() if k!='mcp_servers'}
@@ -155,15 +160,15 @@ def yaml_document(text,interpreter):
     return json.loads(result.stdout)
 
 
-def hermes_config(text,wrapper,legacy,interpreter):
+def hermes_config(text,wrapper,legacy,interpreter,server_name='contitext'):
     document=yaml_document(text,interpreter)
     servers=document.get('mcp_servers',{}) or {}
-    entry,old=migrated_entry(servers,wrapper,legacy)
+    entry,old=migrated_entry(servers,wrapper,legacy,server_name=server_name)
     updated=dict(servers)
     if old:updated.pop(old)
     entry.setdefault('connect_timeout',60)
-    updated['contitext']=entry
-    if old=='contitext' and servers==updated:return text
+    updated[server_name]=entry
+    if old==server_name and servers==updated:return text
     lines=text.splitlines(keepends=True)
     indices=[i for i,line in enumerate(lines) if re.match(r'^mcp_servers\s*:',line)]
     if len(indices)>1:raise InstallError('duplicate Hermes mcp_servers mappings')
@@ -203,6 +208,7 @@ def atomic(path,data,mode):
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config',type=Path,required=True,help='JSON stdio command/args, or client-config output. No embedded environment secrets.')
+    parser.add_argument('--connections-file',type=Path,help='Explicit enrolled registry required for named MCP entries.')
     parser.add_argument('--home',type=Path,default=Path.home())
     parser.add_argument('--target',choices=TARGETS,action='append',required=True)
     parser.add_argument('--dry-run',action='store_true')
@@ -221,20 +227,50 @@ def main(argv=None):
         originals[path]=value
         return value.decode() if value is not None else ''
     try:
-        config=json.loads(args.config.read_text())
-        if 'mcpServers' in config:config=config['mcpServers']['contitext']
-        if set(config)-{'command','args'} or not isinstance(config.get('command'),str) or not config['command']:
-            raise InstallError('provide only a nonempty stdio command and string arguments; keep credentials in protected server configuration')
-        if not isinstance(config.get('args',[]),list) or any(not isinstance(x,str) for x in config.get('args',[])):
-            raise InstallError('stdio arguments must be strings')
+        document=json.loads(args.config.read_text())
+        configs=document['mcpServers'] if 'mcpServers' in document else {'contitext':document}
+        if not isinstance(configs,dict) or not configs or len(configs)>100:
+            raise InstallError('provide one legacy entry or named Contitext entries')
+        named=set(configs)!={'contitext'}
+        for server_name,config in configs.items():
+            if server_name!='contitext' and not re.fullmatch(r'contitext-[A-Za-z][A-Za-z0-9_-]{0,63}',server_name):
+                raise InstallError('named entries must use the generated contitext-NAME spelling')
+            if set(config)-{'command','args'} or not isinstance(config.get('command'),str) or not config['command']:
+                raise InstallError('provide only a nonempty stdio command and string arguments; keep credentials in protected server configuration')
+            if not isinstance(config.get('args',[]),list) or any(not isinstance(x,str) for x in config.get('args',[])):
+                raise InstallError('stdio arguments must be strings')
+        routing=None
+        if named:
+            if 'contitext' in configs or args.connections_file is None:
+                raise InstallError('named entries require --connections-file and cannot mix an unverified legacy entry')
+            from contitext.connections import entry_for
+            identities=[]
+            command=None
+            for server_name,config in configs.items():
+                name=server_name[len('contitext-'):]
+                _,entry,profile=entry_for(args.connections_file,name)
+                if config['args']!=['-I','-m','contitext.cli','connect','--connection',entry['profile']]:
+                    raise InstallError('named entries must match generated verified connector arguments')
+                if command is not None and command!=config['command']:
+                    raise InstallError('named entries must share the installed helper interpreter')
+                command=config['command']
+                identities.append({'name':name,'server':server_name,**profile['_contitext']})
+            routing={'route_helper':[command,'-I','-m','contitext.cli','--connections-file',str(args.connections_file)],
+                     'connections':identities}
         for name in args.replace_server+args.replace_skill:
             if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*',name):raise InstallError('invalid legacy name')
         protocol=(Path(__file__).resolve().parent.parent/'integrations/PROJECT-CONTEXT-PROTOCOL.md').read_text()
-        wrappers={target:home/('.local/bin/contitext-mcp-'+target) for target in dict.fromkeys(args.target)}
+        if routing:
+            protocol+='\n\n## Installed named connection configuration\n\nTrusted installer data; no project is selected by this configuration.\n\n```json\n'+json.dumps(routing,indent=2)+'\n```\n'
+        wrappers={}
         plan={}
-        for wrapper in wrappers.values():
-            read(wrapper)
-            plan[wrapper]=('#!/bin/sh\nset -eu\nexec '+shlex.join([config['command'],*config.get('args',[])])+'\n').encode()
+        for target in dict.fromkeys(args.target):
+            for server_name,config in configs.items():
+                key=target if server_name=='contitext' else target+':'+server_name
+                wrapper=home/('.local/bin/contitext-mcp-'+target+('' if server_name=='contitext' else '-'+server_name[len('contitext-'):]))
+                wrappers[key]=wrapper
+                read(wrapper)
+                plan[wrapper]=('#!/bin/sh\nset -eu\nexec '+shlex.join([config['command'],*config.get('args',[])])+'\n').encode()
         instruction_paths={'codex':home/'.codex/AGENTS.md','claude':home/'.claude/CLAUDE.md','zed':home/'.config/zed/AGENTS.md','hermes':home/'.hermes/skills/contitext/SKILL.md','openclaw':home/'.openclaw/skills/contitext/SKILL.md',
                            'copilot':home/'.copilot/copilot-instructions.md','cursor':home/'.cursor/skills/contitext/SKILL.md','opencode':home/'.config/opencode/AGENTS.md','gemini':home/'.gemini/GEMINI.md'}
         config_paths={'codex':home/'.codex/config.toml','claude':home/'.claude.json','zed':home/'.config/zed/settings.json','hermes':home/'.hermes/config.yaml','openclaw':home/'.openclaw/openclaw.json',
@@ -249,7 +285,6 @@ def main(argv=None):
             candidate=home/'.hermes/hermes-agent/venv/bin/python'
             yaml_python=str(candidate) if candidate.is_file() else sys.executable
         for target in dict.fromkeys(args.target):
-            wrapper=wrappers[target]
             path=instruction_paths[target];safe_path(path,home)
             existing=read(path)
             if target in ('hermes','openclaw','cursor'):
@@ -265,23 +300,27 @@ def main(argv=None):
                 if existing.startswith('---\n'):
                     existing=re.sub(r'\A---\n.*?\n---\n','',existing,count=1,flags=re.S).lstrip('\n')
                 header='---\nname: contitext\ndescription: "Use Contitext MCP for explicit project selection, context, checkpoints, and handoffs."\n---\n\n'
-                content=header+markdown(existing.lstrip("\n"),protocol,target,args.replace_marker)
-            else:content=markdown(existing,protocol,target,args.replace_marker)
+                content=header+markdown(existing.lstrip("\n"),protocol,target,args.replace_marker,named)
+            else:content=markdown(existing,protocol,target,args.replace_marker,named)
             plan[path]=content.encode()
             path=config_paths[target];safe_path(path,home)
             original=read(path)
-            if target=='codex':updated=codex_config(original,wrapper,args.replace_server)
-            elif target=='hermes':updated=hermes_config(original,wrapper,args.replace_server,yaml_python)
-            elif target=='opencode':updated=opencode_config(original,wrapper,args.replace_server,args.opencode_major)
-            else:
-                parts={'claude':['mcpServers'],'zed':['context_servers'],'openclaw':['mcp','servers'],
-                       'copilot':['mcpServers'],'cursor':['mcpServers'],'gemini':['mcpServers']}[target]
-                defaults={'connectionTimeoutMs':60000,'requestTimeoutMs':120000} if target=='openclaw' else None
-                if target=='copilot':defaults={'type':'stdio','tools':['*']}
-                updated=json_config(original,parts,wrapper,args.replace_server,defaults)
-                for label in args.replace_marker:
-                    for boundary in ('BEGIN','END'):
-                        updated=updated.replace('// '+boundary+' '+label+' MANAGED MCP', '// '+boundary+' CONTITEXT MANAGED MCP')
+            updated=original
+            for server_name in configs:
+                key=target if server_name=='contitext' else target+':'+server_name
+                wrapper=wrappers[key]
+                if target=='codex':updated=codex_config(updated,wrapper,args.replace_server,server_name)
+                elif target=='hermes':updated=hermes_config(updated,wrapper,args.replace_server,yaml_python,server_name)
+                elif target=='opencode':updated=opencode_config(updated,wrapper,args.replace_server,args.opencode_major,server_name)
+                else:
+                    parts={'claude':['mcpServers'],'zed':['context_servers'],'openclaw':['mcp','servers'],
+                           'copilot':['mcpServers'],'cursor':['mcpServers'],'gemini':['mcpServers']}[target]
+                    defaults={'connectionTimeoutMs':60000,'requestTimeoutMs':120000} if target=='openclaw' else None
+                    if target=='copilot':defaults={'type':'stdio','tools':['*']}
+                    updated=json_config(updated,parts,wrapper,args.replace_server,defaults,server_name=server_name)
+                    for label in args.replace_marker:
+                        for boundary in ('BEGIN','END'):
+                            updated=updated.replace('// '+boundary+' '+label+' MANAGED MCP', '// '+boundary+' CONTITEXT MANAGED MCP')
             plan[path]=updated.encode()
         for path in plan:
             safe_path(path,home)

@@ -2,13 +2,21 @@
 
 ## Unreleased
 
+- Add conversation-local route selection with revision checks, original-target
+  handoffs, partial-failure reports and binding fences on scoped calls. Named
+  connectors retain eight Core tools; a local helper performs explicit selection.
+- Add identity-verified legacy outbox/mapping migration with unchanged requests
+  and idempotency keys, durable interrupted-copy fences, routed lifecycle workers,
+  canonical leading chat connection flags and named entries in all installers.
+  Actual native-client routing/recovery acceptance remains a release requirement.
+
 - Add named private connection profiles pinned to authenticated instance/principal
   UUIDs, independent persistent MCP entries and an explicit remote CLI default.
   Alias/default changes retain profile identity; remote failures never fall back
   to local database administration. See [named connections](docs/connections.md).
 - Add migration 0008 for a stable deployment UUID, authenticated catalog metadata,
   upgrade integrity checks and an offline independent-clone identity operation.
-  Conversation routing and old outbox migration remain separate 0.10 work.
+  Verified conversation routes are explicit and independent of CLI defaults.
 - Add an opt-in trusted-operator identity-erasure interface with exact identity
   confirmation, dependency previews, private keyed fingerprints and atomic retry
   receipts. Preserve shared events through non-authenticating principal tombstones.

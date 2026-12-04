@@ -78,6 +78,8 @@ def error_result(code, *, outcome='not_sent', retryable=True, arguments=None, ca
         'connection_identity_changed':'The enrolled instance or account changed; explicitly re-enroll before starting a new connector.',
         'account_changed':'The remote account changed; review the connection before starting a new connector.',
         'incompatible_server':'The remote server does not support this connector or request.',
+        'route_selection_required':'Use the installed connection route helper to select this conversation explicitly.',
+        'route_changed':'This connection, project or binding revision is not the active conversation route; reread and explicitly select it.',
         'result_unknown':'The request was sent but its outcome is unknown; reconcile before repeating a write.',
     }
     payload={'code':code,'message':messages[code],'outcome':outcome,'retryable':retryable}
@@ -184,6 +186,37 @@ class Connector:
             if not self.retryable and self.code not in {'account_changed','connection_identity_changed'}:
                 self.wake.set()
             return error_result(self.code,retryable=self.retryable,arguments=arguments)
+        if '_contitext' in self.connection:
+            from contitext.routes import guard
+            if name == 'project_bind':
+                return error_result('route_selection_required',retryable=False)
+            if name in {'context_get','context_search','context_record','context_handoff'}:
+                arguments=dict(arguments)
+                scope=arguments.pop('route_scope_id',None) if name in {'context_get','context_search'} else arguments.get('scope_id')
+                if not scope:
+                    return error_result('route_selection_required',retryable=False)
+                try:
+                    async with guard(client,self.connection,scope,project=arguments.get('project_id'),timeout=self.policy.request_timeout) as route:
+                        if name in {'context_record','context_handoff'}:
+                            tool=self.remote_tools.get(name)
+                            if tool is None or 'expected_binding_updated_at' not in tool.inputSchema.get('properties',{}):
+                                return error_result('incompatible_server',retryable=False)
+                            expected=route['binding']['updated_at']
+                            from datetime import datetime
+                            provided=arguments.get('expected_binding_updated_at',expected)
+                            if datetime.fromisoformat(provided.replace('Z','+00:00')) != datetime.fromisoformat(expected.replace('Z','+00:00')):
+                                return error_result('route_changed',retryable=False)
+                            arguments['expected_binding_updated_at']=expected
+                        return await self.forward(client,generation,name,arguments)
+                except (ResolutionError,OSError,ValueError,TypeError,AttributeError):
+                    return error_result('route_changed',retryable=False)
+                except Exception as error:
+                    code,retryable=classify(error)
+                    self.invalidate(generation,code,retryable)
+                    return error_result(code,retryable=retryable)
+        return await self.forward(client,generation,name,arguments)
+
+    async def forward(self,client,generation,name,arguments):
         tool=self.remote_tools.get(name)
         if tool is None:
             return error_result('incompatible_server',retryable=False)
@@ -218,6 +251,13 @@ async def run(path: Path):
     from contitext.mcp_server import create_mcp_server
     definitions=create_mcp_server(None,lambda:None)
     catalog=await definitions.list_tools()
+    if '_contitext' in connection:
+        for tool in catalog:
+            if tool.name in {'context_get','context_search'}:
+                tool.inputSchema['properties']['route_scope_id']={'type':'string','description':'Stable conversation scope selected by the local route helper.'}
+                tool.inputSchema.setdefault('required',[]).append('route_scope_id')
+            if tool.name == 'project_bind':
+                tool.description='Verified connections require the local connection route select helper to bind and publish the conversation route.'
     def diagnostic(state):
         print(json.dumps(state),file=sys.stderr,flush=True)
     async with Connector(connection,diagnostic=diagnostic) as connector:

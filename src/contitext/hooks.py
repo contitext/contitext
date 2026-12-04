@@ -59,9 +59,14 @@ async def session_start(args, event, connector=hook_connection):
     scope, session = identity(args.client, event)
     cwd = event.get('cwd')
     directory = Path(cwd) if isinstance(cwd, str) and Path(cwd).is_absolute() else None
-    connection = load_connection(args.connection)
+    from contitext.routes import effective_connection, pinned_route
+    connection = effective_connection(args.connection,scope)
     async with connector(connection) as client:
-        if directory is None:
+        if '_contitext' in connection:
+            binding=await call(client,'project_current',{'scope_id':scope})
+            pinned_route(connection,scope,binding)
+            resolved={'status':'bound','binding':binding}
+        elif directory is None:
             # A missing/ambiguous cwd cannot select a project. An explicit runtime
             # binding can still hydrate without inventing any filesystem identity.
             try:
@@ -74,6 +79,8 @@ async def session_start(args, event, connector=hook_connection):
         if resolved['status'] != 'bound':
             return {}
         binding = resolved['binding']
+        if '_contitext' in connection:
+            pinned_route(connection,scope,binding)
         tools = await client.list_tools()
         tool = next((t for t in tools.tools if t.name == 'context_get'), None)
         supports_assembly = tool is not None and 'token_budget' in tool.inputSchema.get('properties', {})
@@ -89,10 +96,13 @@ async def session_start(args, event, connector=hook_connection):
         current = await call(client, 'project_current', {'scope_id': scope})
         if current != binding:
             return {}  # Never inject a project fetched across a manual switch.
+        if '_contitext' in connection:
+            pinned_route(connection,scope,binding)
         if getattr(args, 'state_dir', None):
             from contitext.outbox import remember
             remember(args, connection, binding)
-        text = startup_text({**binding, 'session_id': session}, context, args.max_bytes)
+        target={'connection_identity':connection['_contitext']} if '_contitext' in connection else {}
+        text = startup_text({**binding, **target, 'session_id': session}, context, args.max_bytes)
         return {'hookSpecificOutput': {'hookEventName': 'SessionStart', 'additionalContext': text}} if text else {}
 
 
@@ -100,7 +110,8 @@ async def progress_event(args, event):
     if not args.state_dir or event.get('hook_event_name') not in {'Stop','Checkpoint','PreCompact','SessionEnd','Interrupt'}:
         return {}
     scope, _ = identity(args.client, event)
-    connection = load_connection(args.connection)
+    from contitext.routes import effective_connection
+    connection = effective_connection(args.connection,scope)
     async with hook_connection(connection) as client:
         binding = await call(client, 'project_current', {'scope_id':scope})
         from contitext.outbox import flush, remember

@@ -149,7 +149,7 @@ def test_exact_confirmation_and_instance_metadata_survive_restart(migrated_datab
             assert not registry.exists()
             asyncio.run(enroll(registry,'private',source,str(expected),str(owner.principal_id)))
             _,_,profile=entry_for(registry,'private')
-            assert load_connection(source)=={k:v for k,v in profile.items() if k!='_contitext'}
+            assert load_connection(source)=={k:v for k,v in profile.items() if not k.startswith('_contitext')}
             assert '_contitext' not in load_connection(source)
             with pytest.raises(ResolutionError,match='unavailable'):
                 asyncio.run(enroll(registry,'private',source,str(expected),str(owner.principal_id)))

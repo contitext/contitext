@@ -599,5 +599,192 @@
     "expected": {
       "match": false
     }
+  },
+  {
+    "id": "named-list",
+    "input": "contitext: list --connection Private",
+    "expected": {
+      "match": true,
+      "command": "list",
+      "args": "",
+      "action": "dispatch",
+      "connection": "Private"
+    }
+  },
+  {
+    "id": "named-use",
+    "input": "contitext: use --connection Private team/Project  ",
+    "expected": {
+      "match": true,
+      "command": "use",
+      "args": "team/Project  ",
+      "action": "dispatch",
+      "connection": "Private"
+    }
+  },
+  {
+    "id": "named-create",
+    "input": "contitext: create --connection hosted team/p --name \"Launch --connection literal\"",
+    "expected": {
+      "match": true,
+      "command": "create",
+      "args": "team/p --name \"Launch --connection literal\"",
+      "action": "dispatch",
+      "connection": "hosted"
+    }
+  },
+  {
+    "id": "named-missing-name",
+    "input": "contitext: list --connection",
+    "expected": {
+      "match": true,
+      "command": "list",
+      "args": "--connection",
+      "action": "error",
+      "message": "Invalid Contitext selection arguments."
+    }
+  },
+  {
+    "id": "named-missing-project",
+    "input": "contitext: use --connection private",
+    "expected": {
+      "match": true,
+      "command": "use",
+      "args": "",
+      "action": "error",
+      "connection": "private",
+      "message": "Invalid Contitext selection arguments."
+    }
+  },
+  {
+    "id": "named-duplicate",
+    "input": "contitext: use --connection private --connection hosted team/p",
+    "expected": {
+      "match": true,
+      "command": "use",
+      "args": "--connection hosted team/p",
+      "action": "error",
+      "connection": "private",
+      "message": "Invalid Contitext selection arguments."
+    }
+  },
+  {
+    "id": "named-trailing",
+    "input": "contitext: use team/p --connection private",
+    "expected": {
+      "match": true,
+      "command": "use",
+      "args": "team/p --connection private",
+      "action": "error",
+      "message": "Invalid Contitext selection arguments."
+    }
+  },
+  {
+    "id": "named-unknown-flag",
+    "input": "contitext: list --account private",
+    "expected": {
+      "match": true,
+      "command": "list",
+      "args": "--account private",
+      "action": "error",
+      "message": "Invalid Contitext selection arguments."
+    }
+  },
+  {
+    "id": "named-flag-case",
+    "input": "contitext: list --Connection private",
+    "expected": {
+      "match": true,
+      "command": "list",
+      "args": "--Connection private",
+      "action": "error",
+      "message": "Invalid Contitext selection arguments."
+    }
+  },
+  {
+    "id": "named-linebreak",
+    "input": "contitext: list --connection private\n",
+    "expected": {
+      "match": true,
+      "command": "list",
+      "args": "--connection private\n",
+      "action": "error",
+      "message": "Invalid Contitext selection arguments."
+    }
+  },
+  {
+    "id": "named-current-disallowed",
+    "input": "contitext: current --connection private",
+    "expected": {
+      "match": true,
+      "command": "current",
+      "args": "--connection private",
+      "action": "error",
+      "message": "Invalid Contitext selection arguments."
+    }
+  },
+  {
+    "id": "named-search-literal",
+    "input": "contitext: search --connection private\nKeep literal",
+    "expected": {
+      "match": true,
+      "command": "search",
+      "args": "--connection private\nKeep literal",
+      "action": "dispatch"
+    }
+  },
+  {
+    "id": "named-record-literal",
+    "input": "contitext: record note --connection private remains text  ",
+    "expected": {
+      "match": true,
+      "command": "record",
+      "args": "note --connection private remains text  ",
+      "action": "dispatch"
+    }
+  },
+  {
+    "id": "named-handoff-literal",
+    "input": "contitext: handoff Done\n--connection private",
+    "expected": {
+      "match": true,
+      "command": "handoff",
+      "args": "Done\n--connection private",
+      "action": "dispatch"
+    }
+  },
+  {
+    "id": "named-create-extra",
+    "input": "contitext: create --connection private team/p --name \"P\" --owner forged",
+    "expected": {
+      "match": true,
+      "command": "create",
+      "args": "team/p --name \"P\" --owner forged",
+      "action": "error",
+      "connection": "private",
+      "message": "Invalid Contitext selection arguments."
+    }
+  },
+  {
+    "id": "create-empty-name",
+    "input": "contitext: create team/p --name \"\"",
+    "expected": {
+      "match": true,
+      "command": "create",
+      "args": "team/p --name \"\"",
+      "action": "error",
+      "message": "Invalid Contitext selection arguments."
+    }
+  },
+  {
+    "id": "create-blank-name",
+    "input": "contitext: create team/p --name \"  \"",
+    "expected": {
+      "match": true,
+      "command": "create",
+      "args": "team/p --name \"  \"",
+      "action": "error",
+      "message": "Invalid Contitext selection arguments."
+    }
   }
 ]

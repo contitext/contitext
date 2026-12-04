@@ -143,6 +143,7 @@ class ContextService:
                     "blockers": request.blockers,
                 },
                 idempotency_key=request.idempotency_key,
+                expected_binding_updated_at=request.expected_binding_updated_at,
             ),
         )
 
