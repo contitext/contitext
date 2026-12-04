@@ -140,3 +140,8 @@ resolved, it scrubs retained delegated scope metadata while preserving minimal
 pseudonymous references and shared context history. See [authenticated audit](authenticated-audit.md) for event authentication,
 permission views and finite security retention. Integration and native-client
 acceptance remain separate requirements before release.
+
+The candidate [sharing management interface](sharing-management.md) adds explicit
+human `workspace_manage`, `project_manage`, `workspace_leave` and `project_leave`
+credential rights. Workspace/project approvals remain independent and every
+mutation rechecks current authority and reviewed revisions.

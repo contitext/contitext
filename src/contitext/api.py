@@ -208,6 +208,9 @@ def create_app(
     async def writers_fenced(_: Request, exc: WriterFencedError):
         return _json_error(503, str(exc))
 
+    from contitext.management_http import install_rest
+    install_rest(app, audit_factory, principal)
+
     @app.get("/v1/audit/projects/{workspace}/{project}")
     def project_audit(workspace: str, project: str, limit: int = Query(default=100, ge=1, le=100),
                       cursor: str | None = None, identity: PrincipalIdentity = Depends(principal)):

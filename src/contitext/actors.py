@@ -14,7 +14,7 @@ from contitext.urls import secure_url
 
 # Legacy grant validation keeps its original vocabulary. New management rights
 # require an explicitly issued collaboration credential, never an old wildcard.
-COLLABORATION_OPERATIONS = GRANT_OPERATIONS | {'actor_manage', 'policy_manage', 'credential_manage', 'audit_project', 'audit_workspace'}
+COLLABORATION_OPERATIONS = GRANT_OPERATIONS | {'actor_manage', 'policy_manage', 'credential_manage', 'audit_project', 'audit_workspace', 'workspace_manage', 'project_manage', 'workspace_leave', 'project_leave'}
 
 
 def grant_bounds(session, principal_id, *, workspace_ids, project_ids, operations,

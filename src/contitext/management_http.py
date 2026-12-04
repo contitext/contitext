@@ -1,0 +1,113 @@
+"""Shared bounded HTTP adapter for authenticated sharing; never an MCP tool."""
+from functools import partial
+from uuid import UUID
+
+import anyio
+from pydantic import ValidationError
+from sqlalchemy.exc import SQLAlchemyError
+from starlette.requests import Request as HTTPRequest
+from starlette.responses import JSONResponse
+
+from contitext.audit import AuditUnavailableError, denied
+from contitext.auth import AuthenticationError,GrantDeniedError,ProjectNotFoundError
+from contitext.limits import ResourceLimitError
+from contitext.management_v1 import (ManagementV1,MembershipChange,ProjectAccessChange,ProjectLeave,Request,
+    ManagementConflictError,OwnershipDependencyError,Receipt,AccessState)
+from contitext.models import CoreInstance
+from contitext.repository import IdempotencyConflictError
+from contitext.service import WriterFencedError
+
+ROOT='/v1/management'
+ROUTES=(
+    ('GET',ROOT+'/workspaces/{workspace}/members','members',None),
+    ('PUT',ROOT+'/workspaces/{workspace}/members','change_member',MembershipChange),
+    ('GET',ROOT+'/workspaces/{workspace}/self','workspace_self',None),
+    ('POST',ROOT+'/workspaces/{workspace}/leave','leave_workspace',Request),
+    ('GET',ROOT+'/projects/{workspace}/{project}/access','access',None),
+    ('PUT',ROOT+'/projects/{workspace}/{project}/access','change_access',ProjectAccessChange),
+    ('GET',ROOT+'/projects/{workspace}/{project}/self','project_self',None),
+    ('POST',ROOT+'/projects/{workspace}/{project}/leave','leave_project',ProjectLeave),
+)
+
+
+def _pins(factory,identity,headers):
+    with factory() as session:
+        instance=session.get(CoreInstance,1)
+        if instance is None:raise AuditUnavailableError('instance identity is unavailable')
+        actual={'x-contitext-instance':str(instance.instance_id),'x-contitext-principal':str(identity.principal_id)}
+    for name,value in actual.items():
+        if name in headers and headers[name]!=value:
+            raise ManagementConflictError('connection identity changed; enroll the intended instance and account')
+    return actual
+
+
+async def handle(request,identity,factory,action,model):
+    headers={}
+    try:
+        headers=await anyio.to_thread.run_sync(partial(_pins,factory,identity,request.headers))
+        target=request.path_params['workspace']
+        if 'project' in request.path_params:target+='/'+request.path_params['project']
+        arguments={}
+        if model is not None:
+            body=bytearray()
+            async for chunk in request.stream():
+                body.extend(chunk)
+                if len(body)>16384:raise ValueError('management request is too large')
+            arguments['request']=model.model_validate_json(bytes(body))
+            if request.query_params:raise ValueError('unexpected management arguments')
+        elif action in ('members','access'):
+            allowed={'limit','cursor'}|({'recipient_id'} if action=='access' else set())
+            if not set(request.query_params)<=allowed:raise ValueError('unexpected management arguments')
+            arguments={'limit':int(request.query_params.get('limit','100')),'cursor':request.query_params.get('cursor')}
+            if 'recipient_id' in request.query_params:arguments['recipient_id']=UUID(request.query_params['recipient_id'])
+        elif request.query_params:raise ValueError('unexpected management arguments')
+        method=getattr(ManagementV1(factory),action)
+        result=await anyio.to_thread.run_sync(partial(method,identity,target,**arguments),abandon_on_cancel=True)
+        return JSONResponse(result.model_dump(mode='json'),headers=headers)
+    except AuthenticationError:
+        status,code=401,'authentication_required'
+    except GrantDeniedError:
+        status,code=403,'insufficient_scope'
+    except ProjectNotFoundError:
+        status,code=404,'management_target_not_found'
+    except (ManagementConflictError,IdempotencyConflictError):
+        status,code=409,'management_revision_or_operation_conflict'
+    except OwnershipDependencyError:
+        status,code=409,'ownership_transfer_required'
+    except (ValidationError,ValueError):
+        status,code=422,'invalid_management_request'
+    except ResourceLimitError as error:
+        status,code=429 if error.retry_after else 413,error.code
+    except (AuditUnavailableError,WriterFencedError,SQLAlchemyError):
+        status,code=503,'management_unavailable'
+    # Domain failures have already recorded a bounded receipt. Transport-only
+    # validation/pin failures are captured here without request body or headers.
+    await anyio.to_thread.run_sync(partial(denied,factory,identity,'management_request',
+        outcome='denied' if status in (401,403,404) else 'error'),abandon_on_cancel=True)
+    return JSONResponse({'error':code},status,headers=headers)
+
+
+def install_rest(app,factory,principal):
+    from fastapi import Depends
+    def endpoint(action,model):
+        async def call(request: HTTPRequest,identity=Depends(principal)):
+            return await handle(request,identity,factory,action,model)
+        call.__name__='management_'+action
+        return call
+    for method,path,action,model in ROUTES:
+        extra={'requestBody':{'required':True,'content':{'application/json':{'schema':model.model_json_schema()}}}} if model else None
+        app.add_api_route(path,endpoint(action,model),methods=[method],response_model=Receipt if model else AccessState,openapi_extra=extra)
+
+
+def install_remote(server,factory):
+    from mcp.server.auth.middleware.auth_context import get_access_token
+    from contitext.remote import CoreAccessToken
+    def endpoint(action,model):
+        async def call(request):
+            token=get_access_token()
+            if not isinstance(token,CoreAccessToken):return JSONResponse({'error':'authentication_required'},401)
+            if 'contitext' not in token.scopes:return JSONResponse({'error':'insufficient_scope'},403)
+            return await handle(request,token.identity,factory,action,model)
+        return call
+    for method,path,action,model in ROUTES:
+        server.custom_route(path,methods=[method])(endpoint(action,model))

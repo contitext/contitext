@@ -7,7 +7,12 @@ from urllib.request import Request,urlopen
 
 # Explicit public user surfaces; trusted operator methods must never become
 # endpoints. Keep the method allowlist strict when adding a reviewed interface.
-WORKSPACE_ROUTES={'/v1/audit/workspaces/{workspace}':{'get'}}
+WORKSPACE_ROUTES={
+    '/v1/audit/workspaces/{workspace}':{'get'},
+    '/v1/management/workspaces/{workspace}/members':{'get','put'},
+    '/v1/management/workspaces/{workspace}/self':{'get'},
+    '/v1/management/workspaces/{workspace}/leave':{'post'},
+}
 
 
 def check(base_url):
