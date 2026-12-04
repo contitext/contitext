@@ -5,7 +5,7 @@ connection fails. It supports offline startup and recovery in the same client
 session. It needs the Contitext package locally, not a local database or service.
 The remote Core must advertise authenticated account metadata (0.9 or later).
 Existing direct stdio/SSH configurations continue to work without the connector.
-The unreleased 0.10.1 candidate reports connector and Core build identities
+Since 0.10.1, the connector reports connector and Core build identities
 separately; see [versions, updates and existing connections](upgrading.md).
 
 ## Connection profiles

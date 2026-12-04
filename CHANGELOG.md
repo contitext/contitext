@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — 0.10.1
+## 0.10.1 — 2026-12-04
 
 - Embed the software version, commit SHA and UTC build time in distributions;
   preserve source-archive identity and flag modified development builds.

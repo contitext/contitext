@@ -14,7 +14,7 @@ Choose a **new absolute directory** for each export:
 
 ```sh
 contitext plugins export --client openclaw \
-  --output "$HOME/.local/share/contitext/plugins/openclaw-0.10.0" \
+  --output "$HOME/.local/share/contitext/plugins/openclaw-0.10.1" \
   --connection "$HOME/.config/contitext/client.json" \
   --mappings "$HOME/.config/contitext/projects.json" --dry-run
 ```
