@@ -31,6 +31,22 @@ class ConnectionAuthenticationError(ResolutionError):
     pass
 
 
+class ConnectionIdentityError(ConnectionAuthenticationError):
+    pass
+
+
+async def verify_connection(client, connection):
+    expected = connection.get('_contitext')
+    if expected is not None:
+        from contitext.connections import catalog_identity
+        actual = catalog_identity(await client.list_tools())
+        if not actual['verified']:
+            raise ConnectionIdentityError('server lacks verified instance identity; no legacy fallback')
+        if any(actual[key] != expected[key] for key in ('instance_id','principal_id')):
+            raise ConnectionIdentityError('connection instance or account changed; explicit re-enrollment required')
+
+
+
 def http_token(connection):
     from contitext.resolution import read_local_json
     try:
@@ -75,6 +91,7 @@ async def connect(connection: dict, *, startup_timeout: float = 5):
                 async with ClientSession(read,write) as client:
                     async with asyncio.timeout(startup_timeout):
                         await client.initialize()
+                        await verify_connection(client, connection)
                     yield client
     else:
         # Drain stderr continuously, retaining only a bounded private in-memory
@@ -82,10 +99,12 @@ async def connect(connection: dict, *, startup_timeout: float = 5):
         tail = [b'']
         try:
             with bounded_stderr(tail) as errors:
-                async with stdio_client(StdioServerParameters(**connection), errlog=errors) as (read, write):
+                transport = {key: value for key, value in connection.items() if key != "_contitext"}
+                async with stdio_client(StdioServerParameters(**transport), errlog=errors) as (read, write):
                     async with ClientSession(read, write) as client:
                         async with asyncio.timeout(startup_timeout):
                             await client.initialize()
+                            await verify_connection(client, connection)
                         yield client
         except Exception:
             message = tail[0].decode('utf-8', errors='replace').lower()

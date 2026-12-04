@@ -50,11 +50,21 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument("--version", action="version", version=version("contitext"))
     parser.add_argument("--env-file", type=Path, action="append", default=[], help="Explicit dotenv file; repeat for ordered overrides. Never loaded implicitly.")
+    from contitext.connections import default_registry
+    parser.add_argument('--connections-file', type=Path, default=default_registry(), help='Private named-connection registry.')
+    parser.add_argument('--local-operator', action='store_true', help='Explicitly use trusted local database operations instead of a remote CLI default.')
     commands = parser.add_subparsers(dest="command", required=True, title="commands", metavar="COMMAND")
     from contitext.onboarding import add_arguments
     add_arguments(commands.add_parser("init", help="Create private configuration and an initial project seed."))
     from contitext.admin import add_management_commands
     add_management_commands(commands)
+    from contitext.connections import add_arguments as add_connections
+    add_connections(commands)
+    instance = commands.add_parser('instance', help='Inspect or fork a trusted local Core deployment identity.')
+    instance_commands = instance.add_subparsers(dest='instance_action', required=True)
+    instance_commands.add_parser('show')
+    fork = instance_commands.add_parser('fork', help='Assign an independent offline clone a new identity; stop all serving processes first.')
+    fork.add_argument('--expect-instance', required=True)
     from contitext.credentials import add_arguments as add_credentials
     add_credentials(commands)
     plugins = commands.add_parser('plugins', help='Export optional native runtime adapters for review.')
@@ -174,6 +184,29 @@ def main(argv: list[str] | None = None) -> None:
         except (OSError, UnicodeError):
             parser.error("cannot read configuration file")
         os.environ.update({key: value for key, value in values.items() if value is not None})
+    if args.command == 'connection':
+        from contitext.connections import manage as manage_connections
+        from contitext.resolution import ResolutionError
+        try:
+            print(json.dumps(manage_connections(args), indent=2))
+        except (ResolutionError, OSError, ValueError) as error:
+            parser.error(str(error))
+        return
+    if args.command in {'project', 'workspace', 'principal', 'access', 'credential', 'export', 'migrate', 'admin', 'instance'}:
+        from contitext.connections import selected_for_cli, remote_project
+        from contitext.resolution import ResolutionError
+        try:
+            selected = selected_for_cli(args)
+            if selected is not None:
+                if args.command != 'project':
+                    raise ResolutionError('this command is a local database operation; select --local-operator explicitly or use the supported remote interface')
+                import asyncio
+                name, entry, profile = selected
+                result = asyncio.run(remote_project(args, profile))
+                print(json.dumps({'connection': name, **profile['_contitext'], **result}, indent=2))
+                return
+        except (ResolutionError, OSError, ValueError) as error:
+            parser.error(str(error))
     if args.command == 'plugins':
         from contitext.plugin_export import export
         from contitext.resolution import ResolutionError
@@ -256,7 +289,7 @@ def main(argv: list[str] | None = None) -> None:
             raise SystemExit(run(args))
         except (AuthenticationError, ConfigurationError, ValueError, OSError, ProjectionSafetyError):
             parser.error("cannot start reader; check authentication, output ownership, permissions, and configuration")
-    if args.command in {"init", "upgrade-check", "workspace", "project", "principal", "access", "credential", "doctor", "client-config"}:
+    if args.command in {"init", "upgrade-check", "workspace", "project", "principal", "access", "credential", "doctor", "client-config", "instance"}:
         from contitext.admin import manage
         from contitext.config import ConfigurationError
         from contitext.auth import AuthenticationError, ProjectNotFoundError
@@ -269,6 +302,17 @@ def main(argv: list[str] | None = None) -> None:
         try:
             if args.command == "init":
                 result = initialize(args)
+            elif args.command == 'instance':
+                from contitext.config import Settings
+                from contitext.db import create_database_engine, create_session_factory
+                from contitext.instance import instance_id, fork_instance
+                engine = create_database_engine(Settings.from_env(require_auth=False).database_url)
+                try:
+                    factory = create_session_factory(engine)
+                    value = instance_id(factory) if args.instance_action == 'show' else fork_instance(factory, args.expect_instance)
+                    result = {'instance_id': str(value)}
+                finally:
+                    engine.dispose()
             elif args.command == "upgrade-check":
                 from contitext.upgrade import inspect_upgrade, compare_snapshot, write_snapshot
                 from contitext.config import Settings

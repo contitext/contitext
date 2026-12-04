@@ -181,8 +181,9 @@ def create_remote_app(factory, settings: RemoteSettings, *, introspection_client
     verifier = RemoteVerifier(factory,settings,client)
     origin = urlsplit(settings.resource_url)
     service = ContextService(Repository(factory,compatibility_workspace='',max_event_read_bytes=262144))
+    from contitext.instance import instance_id
     server = create_mcp_server(service, request_identity,
-        run_in_threads=True, token_verifier=verifier,
+        instance_id=instance_id(factory), run_in_threads=True, token_verifier=verifier,
         auth=AuthSettings(issuer_url=settings.issuer_url,resource_server_url=settings.resource_url,
                           required_scopes=['contitext'],validate_token_resource=True),
         stateless_http=True,json_response=True,max_request_body_size=settings.max_body_bytes,

@@ -6,13 +6,21 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, Text, UniqueConstraint, func, text
+from sqlalchemy import Integer, BigInteger, CheckConstraint, DateTime, ForeignKey, Index, Text, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID as PGUUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
 class Base(DeclarativeBase):
     pass
+
+
+class CoreInstance(Base):
+    __tablename__ = "core_instance"
+    __table_args__ = (CheckConstraint("singleton = 1", name="ck_core_instance_singleton"),)
+
+    singleton: Mapped[int] = mapped_column(Integer, primary_key=True)
+    instance_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, unique=True)
 
 
 class Workspace(Base):

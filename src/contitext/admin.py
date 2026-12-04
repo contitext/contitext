@@ -184,11 +184,11 @@ def main(argv: list[str] | None = None, *, prog: str = "contitext-admin") -> Non
 
 
 def add_management_commands(commands) -> None:
-    """Local operator commands. These are deliberately not exposed to MCP clients."""
+    """Operator commands with an explicit remote-user path for project list/create."""
     project = commands.add_parser(
         "project",
-        help="List, show, create, or update projects (trusted database access).",
-        description="Manage projects using trusted access to the configured database.",
+        help="Manage projects locally, or list/create through a named remote connection.",
+        description="Use trusted database access locally, or caller permissions on a named remote connection.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Examples:\n"
@@ -200,18 +200,22 @@ def add_management_commands(commands) -> None:
         ),
     )
     actions = project.add_subparsers(dest="action", required=True, title="project commands", metavar="ACTION")
-    actions.add_parser(
+    listing = actions.add_parser(
         "list", help="List projects.",
-        description="List projects using trusted access to the configured database.",
+        description="List local projects, or accessible projects with --connection NAME or an explicit remote CLI default.",
     )
+    listing.add_argument("--connection", help="Use this named remote connection with caller permissions.")
     show = actions.add_parser("show", help="Show project metadata and access grants.")
     show.add_argument("project_id")
+    show.add_argument("--connection")
     create = actions.add_parser("create", help="Create a project and its first owner atomically.")
     create.add_argument("project_id")
+    create.add_argument("--connection")
     create.add_argument("--name", required=True)
     create.add_argument("--owner", type=UUID, help="Optional operator override; defaults to the authenticated MCP identity.")
     update = actions.add_parser("update", help="Update project metadata without deleting history.")
     update.add_argument("project_id")
+    update.add_argument("--connection")
     update.add_argument("--name")
     update.add_argument("--status")
     principal = commands.add_parser("principal", help="Manage caller identities (not bearer credentials).")

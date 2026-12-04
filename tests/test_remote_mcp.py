@@ -202,12 +202,16 @@ def test_response_limit_counts_both_sdk_representations():
 
 
 @pytest.mark.parametrize('issuer',['https://issuer.example','https://issuer.example/'])
-def test_metadata_preserves_exact_issuer_identifier(issuer):
-    with running_server(None,issuer=issuer) as url:
-        with httpx.Client(trust_env=False) as client:
-            metadata=client.get(url.replace('/mcp','/.well-known/oauth-protected-resource/mcp'))
-            assert metadata.status_code==200
-            assert metadata.json()['authorization_servers']==[issuer]
+def test_metadata_preserves_exact_issuer_identifier(issuer, migrated_database_url):
+    engine=create_engine(migrated_database_url)
+    try:
+        with running_server(create_session_factory(engine),issuer=issuer) as url:
+            with httpx.Client(trust_env=False) as client:
+                metadata=client.get(url.replace('/mcp','/.well-known/oauth-protected-resource/mcp'))
+                assert metadata.status_code==200
+                assert metadata.json()['authorization_servers']==[issuer]
+    finally:
+        engine.dispose()
     settings=RemoteSettings(resource_url='https://context.example/mcp',issuer_url=issuer,
         introspection_url='https://issuer.example/introspect/',introspection_client_id='test',introspection_client_secret='test')
     assert settings.issuer_url==issuer

@@ -97,6 +97,7 @@ jobs:
           native/bin/contitext --env-file native.env export --output native-reader
           native/bin/contitext client-config --config-file "$RUNNER_TEMP/native.env" --executable "$RUNNER_TEMP/native/bin/contitext" > "$RUNNER_TEMP/client.json"
           native/bin/python "$GITHUB_WORKSPACE/scripts/check_hook_installation.py" --connection "$RUNNER_TEMP/client.json" --project personal/demo --directory "$RUNNER_TEMP/native-hooks"
+          native/bin/python "$GITHUB_WORKSPACE/scripts/check_connection_installation.py" --connection "$RUNNER_TEMP/client.json" --project personal/demo --directory "$RUNNER_TEMP/native-connections"
           test -f native-reader/README.md
       - name: Fresh Compose installation from the release source artifact
         run: |
