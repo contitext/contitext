@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate a checksummed Homebrew formula from a stable public PyPI release.
+"""Generate a checksummed Homebrew formula from PyPI or an explicit local candidate.
 
 Requires uv and packaging. Resolution/build happens without publishing credentials.
 Four macOS/Linux resolution targets must agree on common dependency versions.
@@ -9,10 +9,13 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from email.parser import BytesParser
+import hashlib
 import json
 from pathlib import Path
 import re
 import subprocess
+import tarfile
 import tempfile
 import time
 from urllib.parse import urlsplit
@@ -57,6 +60,23 @@ def source(info: dict) -> tuple[str, str]:
             or parsed.query or parsed.fragment or not re.fullmatch(r"[a-f0-9]{64}", checksum)):
         raise ValueError("Untrusted source URL or invalid SHA256")
     return url, checksum
+
+
+def candidate_metadata(archive: Path, version: str) -> dict:
+    """Read the built candidate's dependency metadata without extracting files."""
+    with tarfile.open(archive, 'r:gz') as package:
+        name = f'contitext-{version}/PKG-INFO'
+        members = [member for member in package.getmembers() if member.name == name]
+        if len(members) != 1 or not members[0].isfile():
+            raise ValueError('Expected one candidate PKG-INFO regular file')
+        with package.extractfile(members[0]) as stream:
+            info = BytesParser().parse(stream)
+    if (canonicalize_name(info.get('Name', '')) != 'contitext'
+            or info.get('Version') != version):
+        raise ValueError('Candidate package name/version mismatch')
+    if any(field.lower() == 'requires-dist' for field in info.get_all('Dynamic', [])):
+        raise ValueError('Candidate dependencies must be finalized in PKG-INFO')
+    return {'info': {'version': version, 'requires_dist': info.get_all('Requires-Dist', [])}}
 
 
 def requirements(info: dict) -> list[str]:
@@ -113,8 +133,11 @@ def resolve(info: dict, directory: Path) -> dict[str, str]:
     return common
 
 
-def render(info: dict, resources: dict[str, tuple[str, str]]) -> str:
-    url, checksum = source(info)
+def render(info: dict, resources: dict[str, tuple[str, str]], *, archive: Path | None = None) -> str:
+    # Local sources are allowed only by the explicit candidate option, never by
+    # relaxing the public PyPI URL validation above.
+    url, checksum = (source(info) if archive is None else
+                     (archive.resolve().as_uri(), hashlib.sha256(archive.read_bytes()).hexdigest()))
     blocks = []
     for name, (resource_url, sha256) in sorted(resources.items()):
         if not re.fullmatch(r"[a-z0-9-]+", name):
@@ -128,8 +151,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version", type=stable_version)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--candidate-sdist", type=Path,
+                        help="Resolve the explicit local candidate archive instead of a published version.")
     args = parser.parse_args()
-    info = metadata("contitext", args.version)
+    info = (candidate_metadata(args.candidate_sdist, args.version) if args.candidate_sdist
+            else metadata("contitext", args.version))
     if info["info"]["version"] != args.version:
         raise ValueError("PyPI version mismatch")
     with tempfile.TemporaryDirectory(prefix="contitext-homebrew-") as directory:
@@ -140,7 +166,7 @@ def main() -> None:
     with ThreadPoolExecutor(max_workers=4) as pool:
         resources = dict(pool.map(fetch, sorted(resolved.items())))
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(render(info, resources))
+    args.output.write_text(render(info, resources, archive=args.candidate_sdist))
     print(f"Generated Contitext {args.version} formula with {len(resources)} pinned resources.")
 
 

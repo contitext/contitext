@@ -104,6 +104,10 @@ A stable PyPI release triggers a formula update PR in
 macOS/Linux dependencies for Python 3.14, pins source URLs and SHA256 hashes, and
 uses system `libpq` with the source-built Psycopg driver. The tap checks macOS
 Apple Silicon and x86-64 Linux before merging automated formula updates.
+Candidate CI resolves dependencies from the built candidate's `PKG-INFO`,
+independently of the published upgrade baseline, so new dependency bounds are
+tested before publication. Published formulas continue to use versioned PyPI
+metadata and checksummed public source archives.
 
 The release job uses `HOMEBREW_TAP_TOKEN`: a fine-grained GitHub token owned by
 the owner of `jessysw/homebrew-tap`, limited to **homebrew-tap**, with

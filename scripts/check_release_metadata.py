@@ -1,4 +1,4 @@
-"""Refuse publication before the matching release has a dated changelog entry."""
+"""Require dated release notes and finalized documentation before publication."""
 import argparse
 from datetime import date
 from pathlib import Path
@@ -16,6 +16,21 @@ def check(root: Path, tag: str):
     if len(matching) != 1 or not (match := re.fullmatch(re.escape(version) + r' — (\d{4}-\d{2}-\d{2})', matching[0])):
         raise ValueError('date the release CHANGELOG entry before tagging: ## VERSION — YYYY-MM-DD')
     date.fromisoformat(match[1])
+    # Ignore historical/future versions, but catch both "unreleased VERSION"
+    # and "VERSION candidate", including Markdown emphasis and wrapped lines.
+    target = r'(?<![\w.])v?' + re.escape(version) + r'(?!\.\d|[\w+-])'
+    separator = r'[\s\u2014\u2013:-]+'
+    unfinished = re.compile(
+        r'\bunreleased' + separator + r'(?:Contitext\s+)?' + target
+        + '|' + target + separator + r'(?:release\s+)?(?:candidate|unreleased)\b',
+        re.IGNORECASE,
+    )
+    for path in [root / 'README.md', *sorted((root / 'docs').rglob('*.md'))]:
+        if not path.is_file():
+            continue
+        prose = re.sub(r'[`*_]', '', path.read_text())
+        if unfinished.search(prose):
+            raise ValueError(f'finalize current release wording in {path.relative_to(root)}')
 
 
 if __name__ == '__main__':

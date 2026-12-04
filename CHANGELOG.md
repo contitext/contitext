@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — 0.10.2
+## 0.10.2 — 2026-12-04
 
 - Limit anonymous REST and remote MCP `/version` to `version`, `protocols` and
   `compatibility`. Build commit/time and cached update status remain available
@@ -9,9 +9,15 @@
   opt-in with `CONTITEXT_UPDATE_CHECK=1`. Interactive version notices and explicit
   CLI checks remain enabled by default; `CONTITEXT_UPDATE_CHECK=0` and CI disable
   all checks. No automatic upgrades or database migrations are introduced.
-- Require a matching, dated CHANGELOG heading before publication. The 0.10.1
+- Require a matching, dated CHANGELOG heading and reject current-version
+  unreleased/candidate wording in README and documentation before publication. The 0.10.1
   heading is corrected in maintained source; its published tag and archives are
   unchanged.
+- Constrain OpenTelemetry API below 1.46 until FastAPI supports its changed
+  logger API. Fresh installs otherwise fail on HTTP requests and health checks;
+  the release matrix exercises the compatible dependency resolution.
+- Resolve Homebrew candidate dependencies from the candidate source archive's
+  metadata instead of reusing the older upgrade baseline's resources.
 
 ## 0.10.1 — 2026-12-04
 

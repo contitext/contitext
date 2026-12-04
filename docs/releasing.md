@@ -32,6 +32,9 @@ publishing changes to onboarding; never use a production database for tests.
 Before tagging, replace the candidate CHANGELOG heading with
 `## VERSION — YYYY-MM-DD` using the actual release date. The publication preflight
 rejects an undated, mismatched or duplicate release heading before any upload.
+It also rejects current-version unreleased/candidate wording in `README.md` and
+Markdown files under `docs/`, including wrapped lines and Markdown emphasis.
+Historical and future-version descriptions remain valid.
 Published tags and archives are immutable; correct archived documentation errors
 in maintained source and the next patch.
 
@@ -53,8 +56,9 @@ stamps the source distribution and preserves that identity in the wheel; use
 `scripts/check_distribution.py` verifies version, full commit, time and clean
 source identity in both archives. OCI acceptance compares the minimal public `/version` software version and
 authenticated MCP build metadata against the image labels and installed wheel.
-Keep unreleased candidate notices until publication succeeds, then update stable
-pins and remove candidate labels from the version/upgrade documentation.
+Finalize release wording and installation pins in the release preparation commit
+before tagging, so published source archives contain the final documentation.
+Announce availability only after verifying publication in each release channel.
 Create a GitHub Release for the verified tag using its CHANGELOG entry and an
 explicit link to [manual upgrade instructions](upgrading.md); include backup,
 explicit migration requirements and the one-time MCP reload. Do not publish a

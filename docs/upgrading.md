@@ -1,9 +1,16 @@
 # Versions and manual upgrades
 
-Contitext 0.10.1 adds the version visibility and update-check features below.
-It is the current stable release. The unreleased 0.10.2 candidate changes anonymous
-HTTP discovery and background-check defaults as described below. Upgrades are manual; existing services and
-connectors keep running their loaded version until upgraded and reloaded.
+Contitext 0.10.2 is the current stable release. Version 0.10.1 introduced version
+visibility and update checks. Since 0.10.2, anonymous HTTP discovery contains only
+compatibility information and service/connector background checks require opt-in.
+Upgrades are manual; existing services and connectors keep running their loaded
+version until upgraded and reloaded.
+
+Version 0.10.2 also bounds OpenTelemetry API below 1.46: that release changed a
+logger interface still called positionally by FastAPI 0.165.1, breaking HTTP
+requests and health checks in fresh installations. Install through the package
+resolver so the compatible dependency range is applied; do not upgrade this
+dependency independently beyond the declared range.
 
 ## Identify the running components
 
@@ -47,11 +54,11 @@ may describe the MCP SDK rather than Core, so it is not used as a guessed Core
 version. Probe failures do not expose command arguments, tokens or transport logs.
 
 Both REST and remote MCP HTTP servers expose unauthenticated `GET /version`.
-In the 0.10.2 candidate its response contains exactly `version`, `protocols` and
+Since 0.10.2, its response contains exactly `version`, `protocols` and
 `compatibility`. It does not read the update cache or expose commit SHA, build
 time, update status or latest available version. Detailed build/update data remain
 in local `version`/`doctor` output and authenticated remote MCP metadata (or trusted
-local stdio). In stable 0.10.1, this anonymous endpoint also includes build/update
+local stdio). In 0.10.1, this anonymous endpoint also included build/update
 data; operators can restrict the route at their proxy and disable update checks
 until upgrading. `CONTITEXT_UPDATE_CHECK=0` alone does not remove build identity.
 The software version remains public for compatibility; an available update alone
@@ -75,8 +82,8 @@ contitext update-check --json
 
 An explicit check is bounded and reuses the same 24-hour cache as background
 checks. `version` in an interactive terminal schedules a detached check without
-waiting. In stable 0.10.1, long-running Core/connector processes also check in the
-background by default. In the 0.10.2 candidate, `serve`, `mcp-http`, stdio MCP and
+waiting. In 0.10.1, long-running Core/connector processes also checked in the
+background by default. Since 0.10.2, `serve`, `mcp-http`, stdio MCP and
 `connect` do not start background checks unless explicitly enabled with
 `CONTITEXT_UPDATE_CHECK=1` (`true`, `on` and `yes` also opt in). Manual CLI checks
 remain available by default. Automatic
@@ -143,7 +150,7 @@ installation evidence, never a command supplied by release metadata.
 | Source checkout or operator-managed versioned environment | Follow the installation owner's deployment procedure; the CLI does not invent a command that would overwrite an active environment |
 
 The separately versioned npm alpha pins an older Python release. Updating that
-launcher does not install 0.10.1; use a supported Python, Homebrew or OCI
+launcher does not install 0.10.2; use a supported Python, Homebrew or OCI
 installation. Install-method detection covers standard layouts; unknown or custom
 layouts receive documentation instead of a speculative command.
 
