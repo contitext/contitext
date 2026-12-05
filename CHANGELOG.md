@@ -13,8 +13,10 @@
   destination content before committing. Portable exports report imported
   provenance without asserting local authentication.
 - Refuse schema downgrade after any completed import, including after workspace
-  purge. Add the import guide, upgrade procedure and explicit pending real-use
-  release gates. No live migration or deployment is part of this change.
+  purge. Add the import guide, upgrade procedure and separately authorized
+  live-migration checks. No live data move is performed by the release.
+- Include imported origin rows in operator storage usage, matching the bytes
+  enforced by workspace import and write quotas.
 
 - Add maintainer and engineering-workflow documentation, a design reading guide,
   and a documentation index preserving historical release validation.
