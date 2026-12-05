@@ -272,3 +272,14 @@ counted as unresolved; they require explicit reconciliation. Do not edit the
 receipt to unblock old binaries. Older workers do not understand this fence,
 which is why stopping/upgrading them first is required. Migration is local only;
 it never copies context across instances or sends pending application writes.
+
+
+## Removing a connection (0.12 candidate)
+
+`contitext connection remove NAME` confirms bound conversation routes, clears a
+matching default and removes the local enrollment. It attempts self-revocation
+when reachable and warns if a credential remains valid. Shared credentials are
+retained. External credential files need the explicit `--remove-credential-file`
+ownership declaration before deletion. No server project or content is deleted.
+A retired route requires explicit `use`; it never falls back to another account.
+See [lifecycle and undeliverable writes](project-lifecycle.md).

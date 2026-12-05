@@ -124,7 +124,8 @@ def test_readiness_fails_closed_without_database_and_openapi_is_exact(migrated_d
         paths = set(client.get("/openapi.json").json()["paths"])
         from contitext.management_http import ROUTES
         from contitext.import_http import ROUTES as IMPORT_ROUTES
-        assert paths == {path for _,path,_,_ in ROUTES} | {path for _,path,_ in IMPORT_ROUTES} | {
+        from contitext.lifecycle_http import ROUTES as LIFECYCLE_ROUTES
+        assert paths == {path for _,path,_,_ in LIFECYCLE_ROUTES} | {path for _,path,_,_ in ROUTES} | {path for _,path,_ in IMPORT_ROUTES} | {
             "/v1/scopes/{scope_id}/binding", "/v1/projects/{project_id}/context",
             "/v1/projects/{project_id}/search", "/v1/projects/{project_id}/events",
             "/v1/projects/{project_id}/handoffs", "/v1/projects/{project_id}/projection",

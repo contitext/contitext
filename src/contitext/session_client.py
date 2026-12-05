@@ -12,9 +12,25 @@ class UnboundScope(ResolutionError):
     pass
 
 
+class TargetUnavailable(ResolutionError):
+    def __init__(self, reason, message):
+        self.reason = reason
+        super().__init__(message)
+
+
 async def call(client, name: str, args: dict) -> dict:
     result = await client.call_tool(name, args)
     if result.isError:
+        for item in result.content:
+            message = getattr(item, 'text', '')
+            prefix = f'Error executing tool {name}: '
+            if message.startswith(prefix): message = message[len(prefix):]
+            import re
+            if re.fullmatch(r'[A-Za-z0-9._/-]+ was deleted on [0-9-]+\. Its owner can restore it until [0-9-]+\.', message):
+                raise TargetUnavailable('project_deleted', message)
+            if message in {'project not found', 'credential does not permit this operation', 'invalid bearer credential',
+                'principal is erased', 'principal is not active', 'collaboration migration required: replace this legacy credential'} or message.startswith('account deletion is pending;'):
+                raise TargetUnavailable('access_revoked', message)
         if name == 'project_current' and any(
             getattr(item, 'text', '') == 'scope is not bound'
             or getattr(item, 'text', '') == 'Error executing tool project_current: scope is not bound'

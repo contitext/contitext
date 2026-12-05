@@ -42,9 +42,10 @@ def load_route(path, scope):
     if not path.exists() and not path.is_symlink():
         return None
     route = read_local_json(path, private=True)
-    if set(route) != {'version','scope_id','revision','identity','profile','binding'} or route['version'] != 1:
+    if set(route) - {'retired'} != {'version','scope_id','revision','identity','profile','binding'} or route['version'] != 1:
         raise RouteError('unsupported conversation route; select explicitly after restoring private state')
     try:
+        assert route.get('retired') in (None, 'connection_removed')
         assert route['scope_id'] == scope
         UUID(route['revision'])
         assert set(route['identity']) == {'connection_id','instance_id','principal_id'}
@@ -68,6 +69,8 @@ def current(registry, scope):
         route=load_route(path,scope)
     result = {'state':'selected' if route else 'unselected',
               'revision':route['revision'] if route else 'unbound','route':route}
+    if route is not None and route.get('retired'):
+        return {**result, 'state':'removed', 'message':'Connection removed; explicit use is required. Pending writes retain their original destination.'}
     if route is not None:
         from contitext.connections import resolve_selection, selection_metadata
         (name, _, profile), source = resolve_selection(registry, route=route)
@@ -91,6 +94,8 @@ def effective_connection(profile, scope):
     path=route_path(directory_for(connection),scope)
     with mapping_lock(path):
         route=load_route(path,scope)
+        if route is not None and route.get('retired'):
+            raise RouteError('connection was removed; select a new target explicitly')
         if route is None:
             raise RouteError('explicit conversation selection is required before lifecycle capture')
         selected=load_connection(Path(route['profile']))
@@ -102,7 +107,7 @@ def effective_connection(profile, scope):
 def pinned_route(connection, scope, binding=None):
     path=route_path(directory_for(connection),scope)
     route=load_route(path,scope)
-    if route is None or route['identity'] != connection['_contitext']:
+    if route is None or route.get('retired') or route['identity'] != connection['_contitext']:
         raise RouteError('this connection is not selected for the conversation; use explicit route selection')
     if binding is not None and binding != route['binding']:
         raise RouteError('the conversation binding changed; explicitly select it before writing')
@@ -155,7 +160,9 @@ async def select(registry, name, scope, session, project, revision, *, handoff=N
     if not isinstance(session,str) or not session.strip() or len(session)>512:
         raise RouteError('a stable session identifier is required')
     path=route_path(registry.parent/'.contitext-routes',scope,create=True)
-    with mapping_lock(path):
+    # Match removal's registry-before-route lock order. No enrollment can be
+    # removed between target verification and publishing a new route.
+    with mapping_lock(registry), mapping_lock(path):
         old=load_route(path,scope)
         if revision != (old['revision'] if old else 'unbound'):
             raise RouteError('conversation route changed; reread it before selecting')
@@ -173,7 +180,10 @@ async def select(registry, name, scope, session, project, revision, *, handoff=N
         phase='old_binding'
         try:
             async with asyncio.timeout(30):
-                if old is not None:
+                if old is not None and old.get('retired'):
+                    if not no_unsaved_work or handoff is not None:
+                        raise RouteError('removed connection cannot receive a handoff; preserve unsaved work before selecting')
+                if old is not None and not old.get('retired'):
                     previous=load_connection(Path(old['profile']))
                     if previous.get('_contitext') != old['identity']:
                         raise RouteError('original profile identity changed; old route remains selected')
@@ -231,6 +241,14 @@ async def select(registry, name, scope, session, project, revision, *, handoff=N
 def add_arguments(actions):
     parser=actions.add_parser('route',help='Inspect or select a conversation route; the default never overrides an active route.')
     sub=parser.add_subparsers(dest='route_action',required=True)
+    for action in ('archive', 'unarchive', 'projects', 'state'):
+        parser = sub.add_parser(action)
+        parser.add_argument('--scope-id', required=True)
+        if action != 'state': parser.add_argument('--connection')
+        if action in ('archive', 'unarchive'): parser.add_argument('--project', required=True)
+        if action == 'projects':
+            parser.add_argument('--all', action='store_true')
+            parser.add_argument('--archived', action='store_true')
     show=sub.add_parser('current');show.add_argument('--scope-id',required=True)
     resolution=sub.add_parser('resolve',help='Read-only connection choice for list/create/use.')
     resolution.add_argument('--scope-id',required=True);resolution.add_argument('--connection')
@@ -243,7 +261,40 @@ def add_arguments(actions):
 
 
 def manage(args):
+    if args.route_action in {'archive', 'unarchive', 'projects', 'state'}:
+        return lifecycle_helper(args)
     if args.route_action=='current':return current(args.connections_file,args.scope_id)
     if args.route_action=='resolve':return resolve(args.connections_file,args.scope_id,args.connection)
     return asyncio.run(select(args.connections_file,args.connection,args.scope_id,args.session_id,
         args.project,args.expect_revision,handoff=args.handoff_file,no_unsaved_work=args.no_unsaved_work))
+
+
+def lifecycle_helper(args):
+    """Installed helper only; never expose destructive mutations to chat."""
+    from types import SimpleNamespace
+    from contitext.connections import resolve_selection, selection_metadata, remote_project, all_projects
+    from contitext.lifecycle_cli import Remote, run
+    if args.route_action == 'projects' and args.all:
+        if args.connection: raise RouteError('--all cannot select a connection')
+        return asyncio.run(all_projects(SimpleNamespace(**{**vars(args), 'action':'list'})))
+    observed = current(args.connections_file, args.scope_id)
+    if args.route_action == 'state':
+        route = observed['route']
+        if route is None: raise RouteError('explicit use is required before project status')
+        (name, entry, profile), source = resolve_selection(args.connections_file, route=route)
+        async def checked():
+            async with connect(profile) as client:
+                binding = await call(client, 'project_current', {'scope_id':args.scope_id})
+                if binding != route['binding']: raise RouteError('server binding changed; explicitly select the project')
+        asyncio.run(checked())
+        reference = route['binding']['project_id']
+        result = Remote(profile).request('GET', '/v1/management/projects/'+reference+'/state')
+        return {**selection_metadata(name, profile, source, reference), **result}
+    (name, entry, profile), source = resolve_selection(args.connections_file, args.connection, observed['route'])
+    if args.route_action == 'projects':
+        result = asyncio.run(remote_project(SimpleNamespace(action='list', archived=args.archived), profile))
+        return {**selection_metadata(name, profile, source), **result}
+    values = SimpleNamespace(command='project', action=args.route_action, reference=args.project, connection=name,
+        connections_file=args.connections_file, local_operator=False, dry_run=False, confirm=None, purge_confirm=None,
+        operation_id=None, remove_members=False)
+    return run(values)

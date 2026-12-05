@@ -39,7 +39,7 @@ def workspace_for_admin(session, slug, principal_id, *, operator=False):
     # Serialize all membership mutations, including two concurrent last-owner
     # removals. Native operators can repair an unowned migrated workspace.
     workspace = session.execute(select(Workspace).where(
-        Workspace.slug == validate_slug(slug),
+        Workspace.slug == validate_slug(slug), Workspace.lifecycle_state == "active",
     ).with_for_update(key_share=True)).scalar_one_or_none()
     membership = session.get(WorkspaceMember, (workspace.id, principal_id)) if workspace and principal_id else None
     if workspace is None or (not operator and (membership is None or membership.role != "owner")):

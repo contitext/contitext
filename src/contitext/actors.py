@@ -14,11 +14,13 @@ from contitext.urls import secure_url
 
 # Legacy grant validation keeps its original vocabulary. New management rights
 # require an explicitly issued collaboration credential, never an old wildcard.
-COLLABORATION_OPERATIONS = GRANT_OPERATIONS | {'actor_manage', 'policy_manage', 'credential_manage', 'audit_project', 'audit_workspace', 'workspace_manage', 'project_manage', 'workspace_leave', 'project_leave'}
+LIFECYCLE_OPERATIONS = frozenset({'project_archive', 'project_delete', 'workspace_delete', 'account_delete'})
+DESTRUCTIVE_OPERATIONS = LIFECYCLE_OPERATIONS - {'project_archive'}
+COLLABORATION_OPERATIONS = LIFECYCLE_OPERATIONS | GRANT_OPERATIONS | {'actor_manage', 'policy_manage', 'credential_manage', 'audit_project', 'audit_workspace', 'workspace_manage', 'project_manage', 'workspace_leave', 'project_leave'}
 
 
 def grant_bounds(session, principal_id, *, workspace_ids, project_ids, operations,
-                 expires_at, resource, delegation_id=None, classification_revision=None):
+                 expires_at, resource, delegation_id=None, classification_revision=None, purpose="context"):
     principal = active_principal(session, principal_id)
     if principal.actor_kind == 'legacy':
         raise ValueError('review actor classification before issuing collaboration credentials')
@@ -27,7 +29,12 @@ def grant_bounds(session, principal_id, *, workspace_ids, project_ids, operation
     workspaces = {UUID(str(x)) for x in (workspace_ids or ())}
     projects = {UUID(str(x)) for x in project_ids} if project_ids is not None else None
     operations = set(operations or ())
-    if (not workspaces or len(workspaces) > 100 or not operations
+    if purpose not in ('context', 'human_management') or (purpose == 'human_management' and (principal.actor_kind != 'human' or delegation_id is not None)):
+        raise ValueError('human management credentials require a classified human')
+    if operations & DESTRUCTIVE_OPERATIONS and purpose != 'human_management':
+        raise ValueError('destructive operations require an explicitly issued human_management credential')
+    account_only = operations == {'account_delete'} and principal.actor_kind == 'human' and project_ids is None
+    if ((not workspaces and not account_only) or len(workspaces) > 100 or not operations
             or not operations <= COLLABORATION_OPERATIONS
             or (projects is not None and (not projects or len(projects) > 1000))
             or expires_at is None or expires_at.tzinfo is None
@@ -66,7 +73,7 @@ def grant_bounds(session, principal_id, *, workspace_ids, project_ids, operation
         check_project_grants(session, sponsor.id, workspaces, projects)
     elif delegation_id is not None:
         raise ValueError('human credentials cannot use a delegation')
-    return {'authorization_policy': STRICT, 'classification_revision': principal.classification_revision,
+    return {'purpose': purpose, 'authorization_policy': STRICT, 'classification_revision': principal.classification_revision,
             'workspace_ids': sorted(map(str, workspaces)),
             'project_ids': sorted(map(str, projects)) if projects is not None else None,
             'operations': sorted(operations), 'resource': resource,

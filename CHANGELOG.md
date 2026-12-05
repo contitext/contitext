@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased — 0.12.0
+
+- Add project archive/unarchive, 30-day project and workspace trash, owner-only
+  restore and explicitly confirmed permanent purge. Workspace trash overlays
+  each project's original state. Archived projects stay readable and exportable.
+- Introduce explicit `human_management` credentials for destructive management
+  operations. Context credentials, old wildcards and delegated actors do not gain
+  these rights. No destructive MCP or chat command is added.
+- Add self-service account deletion requests, immediate credential revocation,
+  operator-only cancellation within seven days, and delayed erasure through the
+  existing identity-erasure implementation. Existing shared contributions remain
+  pseudonymously attributed; cancellation never revives old credentials.
+- Add migration 0013, durable lifecycle audit/receipts and an irreversible purge
+  fence. Run `contitext migrate` after a verified backup. Downgrade is refused
+  after purge or erasure, and while lifecycle state or receipts would be lost.
+- Add `connection remove`, retired conversation routes, private undeliverable
+  pending writes and doctor diagnostics. Shared or externally managed credential
+  files require explicit ownership confirmation before removal.
+- Add reversible chat archive/unarchive and `list --archived` through the installed
+  helper. Accept exactly one trailing `?`, `.`, `。` or `？` on command names;
+  arguments and first-line/user-authorship boundaries remain unchanged (#29).
+- Establish the stable integration contract, deprecation policy and reviewed MCP,
+  REST OpenAPI and chat-grammar snapshots. Management and operator APIs remain
+  preview. Snapshot changes require release notes in the same change.
+- Reduce normal PR CI to Python 3.13/PostgreSQL 18 with full tests, syntax lint and
+  contracts; condition packaging rehearsals on relevant paths. Main/nightly run
+  the full matrix. Release verifies and promotes retained artifacts from a
+  successful trusted full-matrix run of the exact tagged commit.
+- This branch is a development candidate. No merge, release, production schema
+  migration or hosting rollout has been performed for 0.12.
+
 ## 0.11.0 — 2026-12-05
 
 - Add `project package`, offline `project package-verify`, and resumable

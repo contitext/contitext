@@ -98,7 +98,7 @@ class Repository:
                 raise ValueError("invalid project cursor") from exc
         with transaction(self._session_factory, principal, 'project_list') as session:
             active_principal(session, principal.principal_id, required=False)
-            statement = self.resolver.authorized(principal,operation='project_list').order_by(
+            statement = self.resolver.authorized(principal,operation='project_list').where(Workspace.lifecycle_state == 'active', Project.lifecycle_state == 'active').order_by(
                 Workspace.slug.collate("C"), Project.slug.collate("C"),
             ).limit(limit + 1)
             if after is not None:

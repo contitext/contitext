@@ -161,51 +161,57 @@ def erase_identity(operator, request: ErasureRequest) -> ErasureResult:
     request_hash = _fingerprint(operator.erasure_key, data)
 
     def execute(session):
-        principal = _locked_principal(session, request.principal_id)
-        preview, identities, credentials = _inventory(session, principal, operator.erasure_key)
-        if principal.erased_at is not None:
-            raise ErasureConflictError('principal already erased; retry the original operation ID')
-        actual = sorted((x.issuer, x.subject) for x in identities)
-        if (not hmac.compare_digest(preview.revision, request.expected_revision) or actual != expected
-                or set(preview.dormant_project_ids) != request.expected_dormant_project_ids):
-            raise ErasureConflictError('identity confirmation changed; review a fresh erasure preview')
-        if preview.dependencies:
-            raise ErasureDependencyError('resolve workspace membership and project ownership/access dependencies first')
-        now = datetime.now(timezone.utc)
-        # Credential audit keeps only opaque IDs/actions/timestamps. Remove the
-        # identifying label, scope/resource metadata and usable hash from each key.
-        for credential in credentials:
-            credential.name = 'Erased principal'
-            credential.token_hash = secrets.token_hex(32)
-            credential.revoked_at = credential.revoked_at or now
-            credential.expires_at = None
-            credential.workspace_ids, credential.operations, credential.resource = [], [], None
-            credential.project_ids = []
-            credential.classification_revision = credential.delegation_id = credential.delegation_revision = None
-        for delegation in session.scalars(select(ActorDelegation).where(or_(
-                ActorDelegation.actor_principal_id == principal.id,
-                ActorDelegation.sponsor_principal_id == principal.id))):
-            delegation.workspace_ids, delegation.project_ids, delegation.operations = [], [], []
-        identity_ids = [x.id for x in identities]
-        session.execute(delete(ExternalGrant).where(ExternalGrant.identity_id.in_(identity_ids)))
-        session.execute(delete(ExternalIdentity).where(ExternalIdentity.principal_id == principal.id))
-        session.execute(delete(ScopeBinding).where(ScopeBinding.principal_id == principal.id))
-        session.execute(delete(ProjectACL).where(ProjectACL.principal_id == principal.id))
-        from contitext.imports import _clear, ACTIVE
-        from contitext.models import ProjectImport
-        for staged in session.scalars(select(ProjectImport).where(
-                ProjectImport.creator_principal_id == principal.id,
-                ProjectImport.state.in_(ACTIVE)).with_for_update()):
-            _clear(session, staged, 'aborted')
-        # Prior operator receipts can contain credential names and workspace
-        # labels. Keep operation identity/digests, redact results for this actor.
-        receipts = session.scalars(select(OperatorOperation).where(
-            or_(OperatorOperation.result['principal_id'].astext == str(principal.id),
-                OperatorOperation.result['sponsor_principal_id'].astext == str(principal.id))).with_for_update())
-        for receipt in receipts:
-            receipt.result = {'principal_id': str(principal.id), 'erased': True}
-        principal.name, principal.erased_at = 'Erased principal', now
-        return ErasureResult(principal_id=principal.id, erased=True, erased_at=now).model_dump(mode='json')
+        return erase_in_transaction(session, operator.erasure_key, request)
 
     result = operator._run('erase_identity', request, execute, fingerprint={'hmac_sha256': request_hash})
     return ErasureResult.model_validate(result)
+
+
+def erase_in_transaction(session, key, request):
+    """Shared erasure implementation; caller verifies operator authority and commits."""
+    expected = sorted((x.issuer, x.subject.get_secret_value()) for x in request.expected_identities)
+    principal = _locked_principal(session, request.principal_id)
+    preview, identities, credentials = _inventory(session, principal, key)
+    if principal.erased_at is not None:
+        raise ErasureConflictError('principal already erased; retry the original operation ID')
+    actual = sorted((x.issuer, x.subject) for x in identities)
+    if (not hmac.compare_digest(preview.revision, request.expected_revision) or actual != expected
+            or set(preview.dormant_project_ids) != request.expected_dormant_project_ids):
+        raise ErasureConflictError('identity confirmation changed; review a fresh erasure preview')
+    if preview.dependencies:
+        raise ErasureDependencyError('resolve workspace membership and project ownership/access dependencies first')
+    now = datetime.now(timezone.utc)
+    # Credential audit keeps only opaque IDs/actions/timestamps. Remove the
+    # identifying label, scope/resource metadata and usable hash from each key.
+    for credential in credentials:
+        credential.name = 'Erased principal'
+        credential.token_hash = secrets.token_hex(32)
+        credential.revoked_at = credential.revoked_at or now
+        credential.expires_at = None
+        credential.workspace_ids, credential.operations, credential.resource = [], [], None
+        credential.project_ids = []
+        credential.classification_revision = credential.delegation_id = credential.delegation_revision = None
+    for delegation in session.scalars(select(ActorDelegation).where(or_(
+            ActorDelegation.actor_principal_id == principal.id,
+            ActorDelegation.sponsor_principal_id == principal.id))):
+        delegation.workspace_ids, delegation.project_ids, delegation.operations = [], [], []
+    identity_ids = [x.id for x in identities]
+    session.execute(delete(ExternalGrant).where(ExternalGrant.identity_id.in_(identity_ids)))
+    session.execute(delete(ExternalIdentity).where(ExternalIdentity.principal_id == principal.id))
+    session.execute(delete(ScopeBinding).where(ScopeBinding.principal_id == principal.id))
+    session.execute(delete(ProjectACL).where(ProjectACL.principal_id == principal.id))
+    from contitext.imports import _clear, ACTIVE
+    from contitext.models import ProjectImport
+    for staged in session.scalars(select(ProjectImport).where(
+            ProjectImport.creator_principal_id == principal.id,
+            ProjectImport.state.in_(ACTIVE)).with_for_update()):
+        _clear(session, staged, 'aborted')
+    # Prior operator receipts can contain credential names and workspace
+    # labels. Keep operation identity/digests, redact results for this actor.
+    receipts = session.scalars(select(OperatorOperation).where(
+        or_(OperatorOperation.result['principal_id'].astext == str(principal.id),
+            OperatorOperation.result['sponsor_principal_id'].astext == str(principal.id))).with_for_update())
+    for receipt in receipts:
+        receipt.result = {'principal_id': str(principal.id), 'erased': True}
+    principal.name, principal.erased_at = 'Erased principal', now
+    return ErasureResult(principal_id=principal.id, erased=True, erased_at=now).model_dump(mode='json')

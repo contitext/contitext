@@ -278,6 +278,7 @@ async def all_projects(args):
                 result = await remote_project(args, profile)
                 group['projects'] = [{**project, 'label': f"{name} · {project['project_id']}"}
                                      for project in result['projects']]
+                group['archived_hidden'] = result.get('archived_hidden', 0)
                 group['status'] = 'ok'
             except (ResolutionError, OSError, ValueError):
                 group.update(status='unavailable', error='connection_unavailable; check this connection and retry')
@@ -297,6 +298,20 @@ async def remote_project(args, profile):
                 if args.action == 'create':
                     creating = True
                     return await call(client, 'project_create', {'project_id': args.project_id, 'display_name': args.name})
+                catalog = await client.list_tools()
+                if (catalog.meta or {}).get('io.contitext/lifecycle') == 1 and 'url' in profile:
+                    from contitext.lifecycle_cli import remote_list
+                    values, seen, cursor = [], set(), None
+                    while True:
+                        page = await asyncio.to_thread(remote_list, profile, archived=getattr(args, 'archived', False), cursor=cursor)
+                        values.extend(page['projects'])
+                        cursor = page.get('next_cursor')
+                        if not cursor:
+                            return {'projects': values, 'archived_hidden': page.get('archived_hidden', 0)}
+                        if cursor in seen or len(values)>10000: raise ResolutionError('project listing exceeded its supported limit')
+                        seen.add(cursor)
+                if getattr(args, 'archived', False):
+                    raise ResolutionError('archived listing requires Core 0.12 and an HTTP management connection')
                 projects, seen, cursor = [], set(), None
                 while True:
                     page = await call(client, 'project_list', {'cursor': cursor} if cursor else {})
@@ -322,6 +337,10 @@ def add_arguments(commands):
     route_arguments(actions)
     from contitext.state_migration import add_arguments as migration_arguments
     migration_arguments(actions)
+    remove = actions.add_parser('remove', help='Remove one local connection; server data is never deleted.')
+    remove.add_argument('name'); remove.add_argument('--confirm'); remove.add_argument('--dry-run', action='store_true')
+    remove.add_argument('--state-dir', action='append', type=Path, help='Additional private legacy outbox directory; repeat as needed.')
+    remove.add_argument('--remove-credential-file', action='store_true', help='Declare that this private credential file is not used by any other client.')
     actions.add_parser('list', help='List enrolled identities; does not probe health or select a project.')
     inspect = actions.add_parser('inspect', help='Read authenticated server identity before enrollment.')
     inspect.add_argument('--profile', type=Path, required=True)
@@ -345,6 +364,9 @@ def add_arguments(commands):
 
 def manage(args):
     action, path = args.connection_action, args.connections_file
+    if action == 'remove':
+        from contitext.connection_removal import remove
+        return remove(args)
     if action == 'route':
         from contitext.routes import manage as manage_routes
         return manage_routes(args)

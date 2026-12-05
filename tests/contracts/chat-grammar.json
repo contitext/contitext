@@ -1,0 +1,1358 @@
+{
+  "commands": [
+    "help",
+    "version",
+    "upgrade",
+    "list",
+    "create",
+    "use",
+    "current",
+    "get",
+    "status",
+    "search",
+    "record",
+    "checkpoint",
+    "handoff",
+    "archive",
+    "unarchive"
+  ],
+  "fixtures": [
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "",
+        "command": "list",
+        "match": true
+      },
+      "id": "command-list",
+      "input": "contitext: list"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "personal/my-project --name \"My Project\"",
+        "command": "create",
+        "match": true
+      },
+      "id": "command-create",
+      "input": "contitext: create personal/my-project --name \"My Project\""
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "personal/My-Project",
+        "command": "use",
+        "match": true
+      },
+      "id": "command-use",
+      "input": "contitext: use personal/My-Project"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "",
+        "command": "current",
+        "match": true
+      },
+      "id": "command-current",
+      "input": "contitext: current"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "",
+        "command": "get",
+        "match": true
+      },
+      "id": "command-get",
+      "input": "contitext: get"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "",
+        "command": "status",
+        "match": true
+      },
+      "id": "command-status",
+      "input": "contitext: status"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "publishing",
+        "command": "search",
+        "match": true
+      },
+      "id": "command-search",
+      "input": "contitext: search publishing"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "decision Preserve Case.",
+        "command": "record",
+        "match": true
+      },
+      "id": "command-record",
+      "input": "contitext: record decision Preserve Case."
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "Done. Next action.",
+        "command": "checkpoint",
+        "match": true
+      },
+      "id": "command-checkpoint",
+      "input": "contitext: checkpoint Done. Next action."
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "Done. Next: continue.",
+        "command": "handoff",
+        "match": true
+      },
+      "id": "command-handoff",
+      "input": "contitext: handoff Done. Next: continue."
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "",
+        "command": "status",
+        "match": true
+      },
+      "id": "mobile-case-fullwidth-colon",
+      "input": "Contitext：status"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "",
+        "command": "status",
+        "match": true
+      },
+      "id": "uppercase-command",
+      "input": "CONTITEXT: STATUS"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "",
+        "command": "status",
+        "match": true
+      },
+      "id": "colon-no-space",
+      "input": "contitext:status"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "",
+        "command": "status",
+        "match": true
+      },
+      "id": "spaces-around-colon",
+      "input": "contitext \t　:　\t status"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "",
+        "command": "status",
+        "match": true
+      },
+      "id": "leading-horizontal-spaces",
+      "input": "　 \tCoNtItExT　：　StAtUs"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "发布 流程",
+        "command": "search",
+        "match": true
+      },
+      "id": "unicode-search",
+      "input": "Contitext：search 发布 流程"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "ＡＢＣ ① ㍿　！：",
+        "command": "search",
+        "match": true
+      },
+      "id": "fullwidth-arguments",
+      "input": "contitext: search ＡＢＣ ① ㍿　！："
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "Café",
+        "command": "search",
+        "match": true
+      },
+      "id": "decomposed-unicode",
+      "input": "contitext: search Café"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "Team/Project",
+        "command": "use",
+        "match": true
+      },
+      "id": "argument-case",
+      "input": "contitext: USE Team/Project"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "DECISION Keep This",
+        "command": "record",
+        "match": true
+      },
+      "id": "record-kind-not-normalized",
+      "input": "contitext: RECORD DECISION Keep This"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "$(touch /tmp/not-a-command); `false` \\n $HOME",
+        "command": "search",
+        "match": true
+      },
+      "id": "literal-shell-text",
+      "input": "contitext: search $(touch /tmp/not-a-command); `false` \\n $HOME"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "alpha  \t　beta \t　",
+        "command": "search",
+        "match": true
+      },
+      "id": "internal-trailing-whitespace",
+      "input": "contitext: search alpha  \t　beta \t　"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "a b",
+        "command": "search",
+        "match": true
+      },
+      "id": "nonbreaking-space-payload",
+      "input": "contitext: search a b"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "First line.\nSecond line.\n",
+        "command": "checkpoint",
+        "match": true
+      },
+      "id": "multiline-payload",
+      "input": "contitext: checkpoint First line.\nSecond line.\n"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "First\r\nNext",
+        "command": "handoff",
+        "match": true
+      },
+      "id": "crlf-preserved",
+      "input": "contitext: handoff First\r\nNext"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "\nquestion Keep newline",
+        "command": "record",
+        "match": true
+      },
+      "id": "payload-starts-newline",
+      "input": "contitext: record\nquestion Keep newline"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "\"contitext: use other\"",
+        "command": "search",
+        "match": true
+      },
+      "id": "quoted-payload",
+      "input": "contitext: search \"contitext: use other\""
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "first\ncontitext: use other",
+        "command": "search",
+        "match": true
+      },
+      "id": "subsequent-command-is-payload",
+      "input": "contitext: search first\ncontitext: use other"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "",
+        "command": "stauts",
+        "match": true,
+        "message": "Unknown Contitext command. Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+      },
+      "id": "unknown-typo",
+      "input": "contitext: stauts"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "Ａ\nB",
+        "command": "stauts",
+        "match": true,
+        "message": "Unknown Contitext command. Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+      },
+      "id": "unknown-args-preserved",
+      "input": "CONTITEXT：StAuTs Ａ\nB"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "",
+        "command": "状态",
+        "match": true,
+        "message": "Unknown Contitext command. Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+      },
+      "id": "unknown-unicode-command",
+      "input": "contitext: 状态"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "",
+        "command": "ｓｔａｔｕｓ",
+        "match": true,
+        "message": "Unknown Contitext command. Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+      },
+      "id": "fullwidth-command-not-normalized",
+      "input": "contitext: ｓｔａｔｕｓ"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "",
+        "command": "ſtatus",
+        "match": true,
+        "message": "Unknown Contitext command. Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+      },
+      "id": "unicode-case-lookalike",
+      "input": "contitext: ſtatus"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "",
+        "command": "status:",
+        "match": true,
+        "message": "Unknown Contitext command. Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+      },
+      "id": "command-punctuation",
+      "input": "contitext: status:"
+    },
+    {
+      "expected": {
+        "action": "help",
+        "args": "",
+        "command": "",
+        "match": true,
+        "message": "Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+      },
+      "id": "empty",
+      "input": "contitext:"
+    },
+    {
+      "expected": {
+        "action": "help",
+        "args": "",
+        "command": "",
+        "match": true,
+        "message": "Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+      },
+      "id": "empty-whitespace",
+      "input": "Contitext　： \t　"
+    },
+    {
+      "expected": {
+        "action": "help",
+        "args": "",
+        "command": "help",
+        "match": true,
+        "message": "Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+      },
+      "id": "help",
+      "input": "contitext: HELP"
+    },
+    {
+      "expected": {
+        "action": "help",
+        "args": "Ａ",
+        "command": "help",
+        "match": true,
+        "message": "Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+      },
+      "id": "help-payload-preserved",
+      "input": "contitext: help Ａ"
+    },
+    {
+      "expected": {
+        "action": "help",
+        "args": "\nstatus",
+        "command": "",
+        "match": true,
+        "message": "Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+      },
+      "id": "empty-first-line",
+      "input": "contitext:\nstatus"
+    },
+    {
+      "expected": {
+        "match": false
+      },
+      "id": "legacy-ascii",
+      "input": "!! contitext status"
+    },
+    {
+      "expected": {
+        "match": false
+      },
+      "id": "legacy-fullwidth",
+      "input": "！！ contitext status"
+    },
+    {
+      "expected": {
+        "match": false
+      },
+      "id": "legacy-short",
+      "input": "!! ctx status"
+    },
+    {
+      "expected": {
+        "match": false
+      },
+      "id": "legacy-context",
+      "input": "!! context status"
+    },
+    {
+      "expected": {
+        "match": false
+      },
+      "id": "legacy-no-space",
+      "input": "!!contitext status"
+    },
+    {
+      "expected": {
+        "match": false
+      },
+      "id": "legacy-wide-short",
+      "input": "！！ctx status"
+    },
+    {
+      "expected": {
+        "match": false
+      },
+      "id": "legacy-mixed",
+      "input": "!！ contitext status"
+    },
+    {
+      "expected": {
+        "match": false
+      },
+      "id": "ctx-alias",
+      "input": "ctx: status"
+    },
+    {
+      "expected": {
+        "match": false
+      },
+      "id": "context-alias",
+      "input": "context: status"
+    },
+    {
+      "expected": {
+        "match": false
+      },
+      "id": "ordinary-prose",
+      "input": "please run contitext: status"
+    },
+    {
+      "expected": {
+        "match": false
+      },
+      "id": "markdown-quote",
+      "input": "> contitext: status"
+    },
+    {
+      "expected": {
+        "match": false
+      },
+      "id": "code-fence",
+      "input": "```text\ncontitext: status\n```"
+    },
+    {
+      "expected": {
+        "match": false
+      },
+      "id": "inline-code",
+      "input": "`contitext: status`"
+    },
+    {
+      "expected": {
+        "match": false
+      },
+      "id": "quoted",
+      "input": "\"contitext: status\""
+    },
+    {
+      "expected": {
+        "match": false
+      },
+      "id": "second-line",
+      "input": "Hello\ncontitext: status"
+    },
+    {
+      "expected": {
+        "match": false
+      },
+      "id": "leading-newline",
+      "input": "\ncontitext: status"
+    },
+    {
+      "expected": {
+        "match": false
+      },
+      "id": "split-prefix",
+      "input": "contitext\n: status"
+    },
+    {
+      "expected": {
+        "match": false
+      },
+      "id": "fullwidth-letters",
+      "input": "ｃｏｎｔｉｔｅｘｔ：status"
+    },
+    {
+      "expected": {
+        "match": false
+      },
+      "id": "unicode-prefix-lookalike",
+      "input": "contİtext: status"
+    },
+    {
+      "expected": {
+        "match": false
+      },
+      "id": "bom",
+      "input": "﻿contitext: status"
+    },
+    {
+      "expected": {
+        "match": false
+      },
+      "id": "nonbreaking-leading-space",
+      "input": " contitext: status"
+    },
+    {
+      "expected": {
+        "match": false
+      },
+      "id": "no-colon",
+      "input": "contitext status"
+    },
+    {
+      "expected": {
+        "match": false
+      },
+      "id": "similar-name",
+      "input": "contitextual: status"
+    },
+    {
+      "expected": {
+        "match": false
+      },
+      "id": "empty-text",
+      "input": ""
+    },
+    {
+      "expected": {
+        "match": false
+      },
+      "id": "null",
+      "input": null
+    },
+    {
+      "expected": {
+        "match": false
+      },
+      "id": "number",
+      "input": 17
+    },
+    {
+      "expected": {
+        "match": false
+      },
+      "id": "object",
+      "input": {
+        "text": "contitext: status"
+      }
+    },
+    {
+      "expected": {
+        "match": false
+      },
+      "id": "array",
+      "input": [
+        "contitext: status"
+      ]
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "",
+        "command": "list",
+        "connection": "Private",
+        "match": true
+      },
+      "id": "named-list",
+      "input": "contitext: list --connection Private"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "team/Project  ",
+        "command": "use",
+        "connection": "Private",
+        "match": true
+      },
+      "id": "named-use",
+      "input": "contitext: use --connection Private team/Project  "
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "team/p --name \"Launch --connection literal\"",
+        "command": "create",
+        "connection": "hosted",
+        "match": true
+      },
+      "id": "named-create",
+      "input": "contitext: create --connection hosted team/p --name \"Launch --connection literal\""
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "--connection",
+        "command": "list",
+        "match": true,
+        "message": "Invalid Contitext selection arguments."
+      },
+      "id": "named-missing-name",
+      "input": "contitext: list --connection"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "",
+        "command": "use",
+        "connection": "private",
+        "match": true,
+        "message": "Invalid Contitext selection arguments."
+      },
+      "id": "named-missing-project",
+      "input": "contitext: use --connection private"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "--connection hosted team/p",
+        "command": "use",
+        "connection": "private",
+        "match": true,
+        "message": "Invalid Contitext selection arguments."
+      },
+      "id": "named-duplicate",
+      "input": "contitext: use --connection private --connection hosted team/p"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "team/p --connection private",
+        "command": "use",
+        "match": true,
+        "message": "Invalid Contitext selection arguments."
+      },
+      "id": "named-trailing",
+      "input": "contitext: use team/p --connection private"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "--account private",
+        "command": "list",
+        "match": true,
+        "message": "Invalid Contitext selection arguments."
+      },
+      "id": "named-unknown-flag",
+      "input": "contitext: list --account private"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "--Connection private",
+        "command": "list",
+        "match": true,
+        "message": "Invalid Contitext selection arguments."
+      },
+      "id": "named-flag-case",
+      "input": "contitext: list --Connection private"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "--connection private\n",
+        "command": "list",
+        "match": true,
+        "message": "Invalid Contitext selection arguments."
+      },
+      "id": "named-linebreak",
+      "input": "contitext: list --connection private\n"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "--connection private",
+        "command": "current",
+        "match": true,
+        "message": "Invalid Contitext selection arguments."
+      },
+      "id": "named-current-disallowed",
+      "input": "contitext: current --connection private"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "--connection private\nKeep literal",
+        "command": "search",
+        "match": true
+      },
+      "id": "named-search-literal",
+      "input": "contitext: search --connection private\nKeep literal"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "note --connection private remains text  ",
+        "command": "record",
+        "match": true
+      },
+      "id": "named-record-literal",
+      "input": "contitext: record note --connection private remains text  "
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "Done\n--connection private",
+        "command": "handoff",
+        "match": true
+      },
+      "id": "named-handoff-literal",
+      "input": "contitext: handoff Done\n--connection private"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "team/p --name \"P\" --owner forged",
+        "command": "create",
+        "connection": "private",
+        "match": true,
+        "message": "Invalid Contitext selection arguments."
+      },
+      "id": "named-create-extra",
+      "input": "contitext: create --connection private team/p --name \"P\" --owner forged"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "team/p --name \"\"",
+        "command": "create",
+        "match": true,
+        "message": "Invalid Contitext selection arguments."
+      },
+      "id": "create-empty-name",
+      "input": "contitext: create team/p --name \"\""
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "team/p --name \"  \"",
+        "command": "create",
+        "match": true,
+        "message": "Invalid Contitext selection arguments."
+      },
+      "id": "create-blank-name",
+      "input": "contitext: create team/p --name \"  \""
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "",
+        "command": "version",
+        "match": true
+      },
+      "id": "version",
+      "input": "contitext: version"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "",
+        "command": "version",
+        "match": true
+      },
+      "id": "version-case-and-width",
+      "input": "　Contitext：VERSION\t"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "--connection private",
+        "command": "version",
+        "match": true,
+        "message": "Invalid Contitext selection arguments."
+      },
+      "id": "version-reject-arguments",
+      "input": "contitext: version --connection private"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "\ncontitext: use other",
+        "command": "version",
+        "match": true,
+        "message": "Invalid Contitext selection arguments."
+      },
+      "id": "version-reject-payload",
+      "input": "contitext: version\ncontitext: use other"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "",
+        "command": "upgrade",
+        "match": true
+      },
+      "id": "upgrade-88",
+      "input": "contitext: upgrade"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "0.10.4",
+        "command": "upgrade",
+        "match": true
+      },
+      "id": "upgrade-89",
+      "input": "contitext: upgrade 0.10.4"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "0.9.0",
+        "command": "upgrade",
+        "match": true
+      },
+      "id": "upgrade-90",
+      "input": "contitext: upgrade 0.9.0"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "0.10.4\t",
+        "command": "upgrade",
+        "match": true
+      },
+      "id": "upgrade-91",
+      "input": "contitext: upgrade 0.10.4\t"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "v0.10.4",
+        "command": "upgrade",
+        "match": true,
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+      },
+      "id": "upgrade-92",
+      "input": "contitext: upgrade v0.10.4"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "0.10.4-rc.1",
+        "command": "upgrade",
+        "match": true,
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+      },
+      "id": "upgrade-93",
+      "input": "contitext: upgrade 0.10.4-rc.1"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "01.2.3",
+        "command": "upgrade",
+        "match": true,
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+      },
+      "id": "upgrade-94",
+      "input": "contitext: upgrade 01.2.3"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "０.10.4",
+        "command": "upgrade",
+        "match": true,
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+      },
+      "id": "upgrade-95",
+      "input": "contitext: upgrade ０.10.4"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "0.10.4\n",
+        "command": "upgrade",
+        "match": true,
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+      },
+      "id": "upgrade-96",
+      "input": "contitext: upgrade 0.10.4\n"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "--connection work",
+        "command": "upgrade",
+        "match": true,
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+      },
+      "id": "upgrade-97",
+      "input": "contitext: upgrade --connection work"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "0.10.4; touch /tmp/bad",
+        "command": "upgrade",
+        "match": true,
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+      },
+      "id": "upgrade-98",
+      "input": "contitext: upgrade 0.10.4; touch /tmp/bad"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "0.10.4 0.10.5",
+        "command": "upgrade",
+        "match": true,
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+      },
+      "id": "upgrade-99",
+      "input": "contitext: upgrade 0.10.4 0.10.5"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "0.10.4+build",
+        "command": "upgrade",
+        "match": true,
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+      },
+      "id": "upgrade-100",
+      "input": "contitext: upgrade 0.10.4+build"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "latest",
+        "command": "upgrade",
+        "match": true
+      },
+      "id": "upgrade-selector-101",
+      "input": "contitext: upgrade latest"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "latest --connector-only",
+        "command": "upgrade",
+        "match": true
+      },
+      "id": "upgrade-selector-102",
+      "input": "contitext: upgrade latest --connector-only"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "0.11.0 --connector-only",
+        "command": "upgrade",
+        "match": true
+      },
+      "id": "upgrade-selector-103",
+      "input": "contitext: upgrade 0.11.0 --connector-only"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "--connector-only",
+        "command": "upgrade",
+        "match": true,
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+      },
+      "id": "upgrade-selector-104",
+      "input": "contitext: upgrade --connector-only"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "--connector-only latest",
+        "command": "upgrade",
+        "match": true,
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+      },
+      "id": "upgrade-selector-105",
+      "input": "contitext: upgrade --connector-only latest"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "LATEST",
+        "command": "upgrade",
+        "match": true,
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+      },
+      "id": "upgrade-selector-106",
+      "input": "contitext: upgrade LATEST"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "latest --connector-only --connector-only",
+        "command": "upgrade",
+        "match": true,
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+      },
+      "id": "upgrade-selector-107",
+      "input": "contitext: upgrade latest --connector-only --connector-only"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "latest\n--connector-only",
+        "command": "upgrade",
+        "match": true,
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+      },
+      "id": "upgrade-selector-108",
+      "input": "contitext: upgrade latest\n--connector-only"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "latest --yes",
+        "command": "upgrade",
+        "match": true,
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+      },
+      "id": "upgrade-selector-109",
+      "input": "contitext: upgrade latest --yes"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "latest; id",
+        "command": "upgrade",
+        "match": true,
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+      },
+      "id": "upgrade-selector-110",
+      "input": "contitext: upgrade latest; id"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "all_connections": true,
+        "args": "",
+        "command": "list",
+        "match": true
+      },
+      "id": "list-all",
+      "input": "contitext: list --all"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "",
+        "command": "list",
+        "connection": "2-work",
+        "match": true
+      },
+      "id": "numeric-connection",
+      "input": "contitext: list --connection 2-work"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "--all",
+        "command": "list",
+        "connection": "work",
+        "match": true,
+        "message": "Invalid Contitext selection arguments."
+      },
+      "id": "list-all-explicit",
+      "input": "contitext: list --connection work --all"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "--all --connection work",
+        "command": "list",
+        "match": true,
+        "message": "Invalid Contitext selection arguments."
+      },
+      "id": "list-all-trailing",
+      "input": "contitext: list --all --connection work"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "--all",
+        "command": "status",
+        "match": true,
+        "message": "Invalid Contitext selection arguments."
+      },
+      "id": "status-all",
+      "input": "contitext: status --all"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "--all\nstatus",
+        "command": "list",
+        "match": true,
+        "message": "Invalid Contitext selection arguments."
+      },
+      "id": "list-all-multiline",
+      "input": "contitext: list --all\nstatus"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "",
+        "command": "status",
+        "match": true
+      },
+      "id": "punctuation-117",
+      "input": "contitext: status?"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "",
+        "command": "status",
+        "match": true
+      },
+      "id": "punctuation-118",
+      "input": "contitext: status."
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "",
+        "command": "status",
+        "match": true
+      },
+      "id": "punctuation-119",
+      "input": "contitext: status。"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "",
+        "command": "status",
+        "match": true
+      },
+      "id": "punctuation-120",
+      "input": "contitext: status？"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "",
+        "command": "status??",
+        "match": true,
+        "message": "Unknown Contitext command. Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+      },
+      "id": "punctuation-121",
+      "input": "contitext: status??"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "",
+        "command": "status?.",
+        "match": true,
+        "message": "Unknown Contitext command. Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+      },
+      "id": "punctuation-122",
+      "input": "contitext: status?."
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "",
+        "command": "status。？",
+        "match": true,
+        "message": "Unknown Contitext command. Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+      },
+      "id": "punctuation-123",
+      "input": "contitext: status。？"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "",
+        "command": "status？？",
+        "match": true,
+        "message": "Unknown Contitext command. Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+      },
+      "id": "punctuation-124",
+      "input": "contitext: status？？"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "",
+        "command": "status...",
+        "match": true,
+        "message": "Unknown Contitext command. Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+      },
+      "id": "punctuation-125",
+      "input": "contitext: status..."
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "team/project",
+        "command": "archive",
+        "match": true
+      },
+      "id": "lifecycle-126",
+      "input": "contitext: archive team/project"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "",
+        "command": "archive",
+        "match": true
+      },
+      "id": "lifecycle-127",
+      "input": "contitext: archive"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "team/project",
+        "command": "unarchive",
+        "connection": "work",
+        "match": true
+      },
+      "id": "lifecycle-128",
+      "input": "contitext: unarchive --connection work team/project"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "archived": true,
+        "args": "",
+        "command": "list",
+        "match": true
+      },
+      "id": "lifecycle-129",
+      "input": "contitext: list --archived"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "all_connections": true,
+        "archived": true,
+        "args": "",
+        "command": "list",
+        "match": true
+      },
+      "id": "lifecycle-130",
+      "input": "contitext: list --all --archived"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "archived": true,
+        "args": "",
+        "command": "list",
+        "connection": "work",
+        "match": true
+      },
+      "id": "lifecycle-131",
+      "input": "contitext: list --connection work --archived"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "--all --all",
+        "command": "list",
+        "match": true,
+        "message": "Invalid Contitext selection arguments."
+      },
+      "id": "lifecycle-132",
+      "input": "contitext: list --all --all"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "--all",
+        "command": "list",
+        "connection": "work",
+        "match": true,
+        "message": "Invalid Contitext selection arguments."
+      },
+      "id": "lifecycle-133",
+      "input": "contitext: list --connection work --all"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "What?\nUnchanged。",
+        "command": "search",
+        "match": true
+      },
+      "id": "lifecycle-134",
+      "input": "contitext: search? What?\nUnchanged。"
+    }
+  ]
+}

@@ -358,6 +358,8 @@ def create_remote_app(factory, settings: RemoteSettings, *, introspection_client
         return JSONResponse({'ok':ok},status_code=200 if ok else 503)
     from contitext.management_http import install_remote
     install_remote(server,factory)
+    from contitext.lifecycle_http import install_remote as install_lifecycle
+    install_lifecycle(server,factory)
     from contitext.import_worker import ImportWorker
     from contitext.import_http import install_remote as install_imports
     import_worker = ImportWorker(factory)

@@ -39,10 +39,10 @@ Published tags and archives are immutable; correct archived documentation errors
 in maintained source and the next patch.
 
 After CI passes, create a matching version tag (for example, `v0.8.0`). Manually
-dispatch the **Publish release** workflow (`publish.yml`) from that tag. It tests
-and builds on Python 3.11–3.14 without publishing credentials. All four jobs must
-pass before the Python 3.12 distributions are handed to a separate PyPI publishing
-job using OIDC. Once PyPI succeeds, another job verifies
+dispatch the **Publish release** workflow (`publish.yml`) from that tag. It verifies
+a successful full-matrix CI run for the exact commit and reuses its verified
+Python 3.12 distributions and OCI candidate. A separate PyPI publishing job uses
+OIDC; publication does not repeat the matrix or rebuild artifacts. Once PyPI succeeds, another job verifies
 the published ownership marker and publishes `server.json` to the MCP Registry
 using GitHub OIDC. A final job opens the Homebrew formula update PR.
 These publishing jobs do not run on every commit or release.
@@ -148,3 +148,31 @@ in release evidence. See [remote self-hosting](remote-self-hosting.md) and the
 Keep incomplete release work in draft until its acceptance gates pass. Do not
 create release tags or dispatch publication as a side effect of producing an
 isolated candidate.
+
+
+## Candidate pipeline beginning with 0.12
+
+Normal PRs run Python 3.13/PostgreSQL 18, the full test suite, Python syntax lint,
+chat fixtures and reviewed integration snapshots. Packaging, Docker/Compose,
+migration, dependency or workflow changes also run OCI, Homebrew, installed-wheel
+and published-upgrade rehearsals. Documentation-only changes run local-link and
+spelling checks; packaged agent instructions are not documentation-only.
+
+Main pushes with code changes and the nightly schedule run Python 3.11–3.14 with
+PostgreSQL 16 and 18, dependency-floor coverage, both OCI architectures, macOS and
+Linux Homebrew, installed-wheel/Compose checks and upgrade/portable-source
+rehearsals. A manually dispatched CI on main also runs the full matrix, including
+for a documentation-only commit that is intended to be tagged.
+
+The `Full matrix release gate` job records the exact commit, workflow run/attempt
+and hashes of the verified wheel, source distribution and OCI artifacts. The
+release workflow refuses publication unless that exact tagged commit has a
+successful trusted `ci.yml` run on main and retained gate/distribution/OCI
+artifacts. Pull-request, fork, different-commit and expired artifacts cannot be
+promoted. The release downloads and verifies those bytes and publishes them
+unchanged; it does not rerun the full test matrix or rebuild the artifacts.
+
+Artifacts are retained for 14 days. If they expire, rerun the full CI on the exact
+main commit before dispatching release. Do not move a published tag or substitute
+a nearby green commit. Native acceptance and explicit release approval remain
+separate requirements; a green matrix is not permission to publish.

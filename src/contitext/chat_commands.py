@@ -12,7 +12,7 @@ import sys
 
 
 COMMANDS = ('help', 'version', 'upgrade', 'list', 'create', 'use', 'current', 'get', 'status',
-            'search', 'record', 'checkpoint', 'handoff')
+            'search', 'record', 'checkpoint', 'handoff', 'archive', 'unarchive')
 HELP = 'Contitext chat commands: ' + ', '.join(COMMANDS) + '. Use contitext: <command> [args].'
 UNKNOWN = 'Unknown Contitext command. ' + HELP
 SPACE = ' \t\u3000'
@@ -28,12 +28,10 @@ def selection_arguments(result):
         target = args.strip(SPACE)
         valid = not target or (len(target) <= 160 and re.fullmatch(r'(?:latest|(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))(?:[ \t\u3000]+--connector-only)?', target))
         return result if valid else {**result, 'action': 'error', 'message': 'Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target].'}
-    if command not in {'list','create','use'}:
+    if command not in {'list','create','use','archive','unarchive'}:
         if command in {'version','current','get','status'} and args.strip(SPACE):
             return {**result,'action':'error','message':INVALID_SELECTION}
         return result
-    if command == 'list' and re.fullmatch(r'--all[ \t\u3000]*', args):
-        return {**result, 'args': '', 'all_connections': True}
     if args.startswith('--connection'):
         match=re.match(r'--connection[ \t\u3000]+([A-Za-z0-9_-]{1,64})(?=[ \t\u3000]|\Z)',args)
         if match is None:
@@ -41,7 +39,15 @@ def selection_arguments(result):
         result={**result,'connection':match[1],'args':args[match.end():].lstrip(SPACE)}
         args=result['args']
     token=r'[^ \t\u3000\r\n-][^ \t\u3000\r\n]*'
-    if command=='list': valid=not args.strip(SPACE)
+    if command == 'list':
+        flags = re.split(r'[ \t\u3000]+', args.strip(SPACE)) if args.strip(SPACE) else []
+        valid = len(flags) == len(set(flags)) and set(flags) <= {'--all', '--archived'} and not ('--all' in flags and 'connection' in result)
+        if valid and flags:
+            result = {**result, 'args': ''}
+            if '--all' in flags: result['all_connections'] = True
+            if '--archived' in flags: result['archived'] = True
+    elif command in {'archive','unarchive'}:
+        valid = not args.strip(SPACE) or re.fullmatch(token+r'[ \t\u3000]*',args) is not None
     elif command=='use': valid=re.fullmatch(token+r'[ \t\u3000]*',args) is not None
     else:
         match=re.fullmatch(token+r'[ \t\u3000]+--name[ \t\u3000]+"((?:[^"\r\n\\]|\\.)*)"[ \t\u3000]*',args)
@@ -65,6 +71,8 @@ def parse_chat_command(text: object) -> dict:
     while end < len(tail) and tail[end] not in SPACE + '\r\n':
         end += 1
     command = tail[:end].translate(ASCII_LOWER)
+    if command[-1:] in {'?', '.', '。', '？'} and command[:-1] and command[-2:-1] not in {'?', '.', '。', '？'}:
+        command = command[:-1]
     args = tail[end:].lstrip(SPACE)
     result = {'match': True, 'command': command, 'args': args}
     if not command or command == 'help':

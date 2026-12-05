@@ -197,7 +197,8 @@ def create_mcp_server(service: ContextService, principal: PrincipalIdentity | Ca
     @server._mcp_server.list_tools()
     async def authenticated_catalog():
         compatibility = client_compatibility()
-        metadata = {"io.contitext/principal_id": str(identity().principal_id), RUNTIME_KEY: version_document()}
+        metadata = {"io.contitext/principal_id": str(identity().principal_id), RUNTIME_KEY: version_document(), "io.contitext/lifecycle": 1,
+            "io.contitext/credential_purpose": identity().purpose}
         if compatibility is not None:
             metadata['io.contitext/client_compatibility'] = compatibility
         if instance_id is not None:

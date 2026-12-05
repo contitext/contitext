@@ -132,3 +132,22 @@ groups, including per-connection failures, without selecting or changing a route
 It cannot be combined with `--connection`. Results show `NAME · workspace/project`;
 when the default is used, the response says `Using default connection NAME`. See [named connections](connections.md) for host
 requirements, partial failures and explicit legacy state migration.
+
+
+## 0.12 candidate: punctuation and lifecycle
+
+Exactly one trailing `?`, `.`, `。` or `？` on a command name is accepted:
+`contitext: status?`. Repeated or mixed punctuation remains unknown. Arguments,
+project IDs, search content, flags and multiline payloads are unchanged. Reference
+parser guarantees are distinct from a model interpreting installed instructions.
+
+`contitext: archive PROJECT` and `contitext: unarchive PROJECT` use the installed
+management helper and require an explicit reference. Omitting it displays the
+current project and the exact command without acting. These are reversible
+owner operations. `contitext: list --archived` includes archived projects and
+combines with `--all`; normal lists show how many archived projects are hidden.
+`status` shows the connection and read-only archive date.
+
+Delete, restore, purge, workspace/account deletion and connection removal remain
+terminal or control-panel operations; they are not chat commands or MCP tools.
+See [project lifecycle](project-lifecycle.md) for confirmations and authority.

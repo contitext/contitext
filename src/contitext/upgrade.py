@@ -64,6 +64,19 @@ def inspect_upgrade(database_url: str) -> dict:
             project_workspaces = {str(p["id"]): str(p["workspace_id"]) for p in project_rows} if namespaced else {}
 
             def normalize(table, row):
+                if table in ('projects', 'workspaces'):
+                    row.pop('lifecycle_revision', None)
+                    if row.get('lifecycle_state', 'active') == 'active':
+                        row.pop('lifecycle_state', None)
+                    for field in ('lifecycle_restore_state', 'lifecycle_changed_at', 'lifecycle_changed_by', 'purge_after'):
+                        if row.get(field) is None:
+                            row.pop(field, None)
+                if table == 'principals':
+                    for field in ('config_revoked_at', 'deletion_requested_at', 'deletion_execute_after', 'deletion_request_id'):
+                        if row.get(field) is None:
+                            row.pop(field, None)
+                if table in ('credentials', 'external_grants') and row.get('purpose', 'context') == 'context':
+                    row.pop('purpose', None)
                 if table == 'principals' and row.get('actor_kind', 'legacy') == 'legacy':
                     row.pop('actor_kind', None)
                     row.pop('classification_revision', None)

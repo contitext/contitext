@@ -367,16 +367,16 @@ def run(args):
     if args.action == 'package-verify':
         return verify_package(args.package)
     if args.action == 'import-maintenance':
-        if not args.local_operator or args.connection or not 1 <= args.limit <= 10000:
-            raise PortabilityError('maintenance requires --local-operator and a limit from 1 to 10000')
+        if not args.local_operator or args.connection or not 1 <= args.limit <= 1000:
+            raise PortabilityError('maintenance requires --local-operator and a limit from 1 to 1000')
         from contitext.config import Settings
         from contitext.db import create_database_engine, create_session_factory, require_current_schema
-        from contitext.imports import expire_imports
+        from contitext.maintenance import maintain
         engine = create_database_engine(Settings.from_env(require_auth=False).database_url)
         try:
             require_current_schema(engine)
-            with create_session_factory(engine).begin() as session:
-                return {'expired': expire_imports(session, limit=args.limit)}
+            result = maintain(create_session_factory(engine), limit=args.limit)
+            return {**result, 'expired': result['imports_expired'], 'deprecated_alias': 'Use contitext maintenance --local-operator'}
         finally:
             engine.dispose()
     if args.action == 'import':

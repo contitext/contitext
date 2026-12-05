@@ -1,0 +1,105 @@
+"""Removal retires routes and preserves work without deleting shared secrets."""
+import asyncio
+import json
+from types import SimpleNamespace
+from uuid import uuid4
+from pathlib import Path
+import pytest
+from contitext.connections import enroll_transport, entry_for, select_default, load_registry
+from contitext.connection_removal import remove
+from contitext.outbox import atomic_json
+from contitext.routes import current, route_path
+from contitext.resolution import ResolutionError, connection_key
+from contitext.undeliverable import register, move, report
+from contitext.lifecycle_cli import confirm_exact
+
+
+def fixture(tmp_path, monkeypatch, *, shared=False):
+    tmp_path.chmod(0o700)
+    identity={'instance_id':str(uuid4()),'principal_id':str(uuid4()),'verified':True}
+    async def inspect(*args,**kwargs):return identity
+    monkeypatch.setattr('contitext.connections.inspect_profile',inspect)
+    monkeypatch.setattr('contitext.connection_removal.inspect_profile',inspect)
+    calls=[]
+    def request(self,*args,**kwargs):calls.append(args);return {'revoked':True}
+    monkeypatch.setattr('contitext.lifecycle_cli.Remote.request',request)
+    token=tmp_path/'token.json';atomic_json(token,{'token':'ctx_'+'a'*48})
+    registry=tmp_path/'connections.json'
+    transport={'url':'https://test.example/mcp','credential_file':str(token)}
+    asyncio.run(enroll_transport(registry,'personal',transport,identity['instance_id'],identity['principal_id']))
+    if shared:asyncio.run(enroll_transport(registry,'work',transport,identity['instance_id'],identity['principal_id']))
+    select_default(registry,'personal')
+    profile=entry_for(registry,'personal')[2]
+    binding={'scope_id':'scope','session_id':'session','project_id':'team/project','principal_id':identity['principal_id'],'updated_at':'2026-12-05T00:00:00+00:00'}
+    route={'version':1,'scope_id':'scope','revision':str(uuid4()),'identity':profile['_contitext'], 'profile':profile['_contitext_path'],'binding':binding}
+    atomic_json(route_path(tmp_path/'.contitext-routes','scope',create=True),route)
+    state=tmp_path/'state';state.mkdir(mode=0o700)
+    register(profile,state)
+    candidate={'version':1,'connection':connection_key(profile),'binding':binding,'request':{'payload':{'text':'work'},'idempotency_key':'unchanged'}}
+    atomic_json(state/'item.pending.json',candidate)
+    args=SimpleNamespace(connections_file=registry,name='personal',dry_run=False,confirm='personal',state_dir=[],remove_credential_file=True)
+    return args,profile,state,candidate,calls,token
+
+
+def test_remove_revokes_retires_route_clears_default_and_preserves_pending_bytes(tmp_path,monkeypatch):
+    args,profile,state,candidate,calls,token=fixture(tmp_path,monkeypatch)
+    raw=(state/'item.pending.json').read_bytes()
+    result=remove(args)
+    assert result['credential_revoked'] and len(calls)==1
+    assert not load_registry(args.connections_file)['connections']
+    assert load_registry(args.connections_file)['default'] is None
+    assert current(args.connections_file,'scope')['state']=='removed'
+    assert not token.exists() and not Path(profile['_contitext_path']).exists()
+    assert (state/'undeliverable/item.pending.json').read_bytes()==raw
+    assert report(state)['reasons']=={'connection_removed':1}
+
+
+def test_shared_credential_is_not_revoked_or_deleted(tmp_path,monkeypatch):
+    args,profile,state,candidate,calls,token=fixture(tmp_path,monkeypatch,shared=True)
+    result=remove(args)
+    assert not result['credential_revoked'] and not calls and token.exists()
+    assert 'work' in load_registry(args.connections_file)['connections']
+    assert any('shared' in warning for warning in result['warnings'])
+
+
+def test_offline_removal_warns_and_dry_run_changes_nothing(tmp_path,monkeypatch):
+    args,profile,state,candidate,calls,token=fixture(tmp_path,monkeypatch)
+    args.dry_run=True
+    assert remove(args)['server_data_deleted'] is False
+    assert current(args.connections_file,'scope')['state']=='selected' and not calls
+    args.dry_run=False
+    async def unavailable(*a,**k):raise ResolutionError('offline')
+    monkeypatch.setattr('contitext.connection_removal.inspect_profile',unavailable)
+    result=remove(args)
+    assert not result['credential_revoked']
+    assert any('remains valid until expiry' in warning for warning in result['warnings'])
+
+
+def test_non_tty_and_wrong_confirmation_refuse(monkeypatch):
+    monkeypatch.setattr('sys.stdin.isatty',lambda:False)
+    with pytest.raises(ResolutionError):confirm_exact('team/project')
+    with pytest.raises(ResolutionError):confirm_exact('team/project','team/other')
+    assert confirm_exact('team/project','team/project')=='team/project'
+
+
+def test_quarantine_does_not_touch_other_targets_or_rewrite_requests(tmp_path):
+    tmp_path.chmod(0o700)
+    original={'version':1,'connection':'origin','binding':{'scope_id':'scope','project_id':'team/project'},'request':{'idempotency_key':'key','payload':{'text':'keep'}}}
+    atomic_json(tmp_path/'one.pending.json',original)
+    atomic_json(tmp_path/'two.pending.json',{**original,'connection':'another'})
+    assert move(tmp_path,key='origin',reason='project_deleted')==1
+    assert (tmp_path/'two.pending.json').exists()
+    assert json.loads((tmp_path/'undeliverable/one.pending.json').read_text())==original
+    assert move(tmp_path,key='origin',reason='project_deleted')==0
+
+
+def test_new_route_during_confirmation_requires_new_preview(tmp_path, monkeypatch):
+    args,profile,state,candidate,calls,token=fixture(tmp_path,monkeypatch)
+    def confirm(*a, **kw):
+        path=route_path(tmp_path/'.contitext-routes','scope',create=False)
+        value=json.loads(path.read_text());value['scope_id']='new-scope';value['binding']['scope_id']='new-scope'
+        atomic_json(route_path(tmp_path/'.contitext-routes','new-scope',create=True),value)
+    monkeypatch.setattr('contitext.connection_removal.confirm_exact',confirm)
+    with pytest.raises(ResolutionError,match='routes changed'):remove(args)
+    assert not calls and token.exists()
+    assert 'personal' in load_registry(args.connections_file)['connections']

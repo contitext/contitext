@@ -21,6 +21,7 @@ from mcp.server.stdio import stdio_server
 
 from contitext import __version__
 from contitext.resolution import ResolutionError, load_connection
+from contitext.session_client import TargetUnavailable
 from contitext.session_client import ConnectionAuthenticationError, ConnectionIdentityError, connect
 from contitext.versioning import CompatibilityError, CONNECTOR_KEY, RUNTIME_KEY, version_document, check_remote
 
@@ -242,6 +243,16 @@ class Connector:
                                 return error_result('route_changed',retryable=False)
                             arguments['expected_binding_updated_at']=expected
                         return await self.forward(client,generation,name,arguments)
+                except TargetUnavailable as error:
+                    from contitext.undeliverable import directories, move
+                    from contitext.resolution import connection_key
+                    try:
+                        for directory in directories(Path(self.connection['_contitext_path'])):
+                            if directory.exists(): move(directory, key=connection_key(self.connection), reason=error.reason, scope=scope)
+                    except (OSError, ResolutionError):
+                        pass  # Retain the original candidate; doctor exposes inaccessible state.
+                    return types.CallToolResult(isError=True, content=[types.TextContent(type='text',text=str(error))],
+                        structuredContent={'code':error.reason,'message':str(error),'retryable':False,'outcome':'not_sent'})
                 except (ResolutionError,OSError,ValueError,TypeError,AttributeError):
                     return error_result('route_changed',retryable=False)
                 except Exception as error:

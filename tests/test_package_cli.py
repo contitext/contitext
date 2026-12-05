@@ -134,7 +134,10 @@ def test_terminal_local_package_import_and_maintenance(destination, tmp_path, mo
     result = json.loads(capsys.readouterr().out)
     assert result['imports'][0]['state']=='completed'
     main(['project','import-maintenance','--local-operator'])
-    assert json.loads(capsys.readouterr().out)=={'expired':0}
+    maintenance = json.loads(capsys.readouterr().out)
+    assert maintenance['expired'] == maintenance['imports_expired'] == 0
+    assert maintenance['projects_purged'] == maintenance['accounts_deleted'] == 0
+    assert maintenance['deprecated_alias'] == 'Use contitext maintenance --local-operator'
 
 
 def test_remote_event_limit_diagnostic_keeps_ids_but_never_arbitrary_prose():

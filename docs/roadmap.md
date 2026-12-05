@@ -15,6 +15,7 @@ not shipped capabilities or authorization to change running deployments.
 | [0.10.3](upgrading.md#connector-startup-fix-in-0103) | Bounded first-call handshake for fresh connectors and accurate startup status | Delivered in 0.10.3 |
 | [0.10.4](upgrading.md#local-upgrade-command-0104) | Explicit local CLI/chat upgrades, patch-series defaults, Core guards and stdio schema validation | Delivered in 0.10.4 |
 | [0.11](v0.11-plan.md) | Project packages, create-only import and explicit multi-connection usability | Delivered in 0.11.0; [acceptance](acceptance-0.11.0.md) |
+| [0.12](v0.12-plan.md) | Lifecycle, stable integration surface, punctuation tolerance and lighter releases | In development; not merged or released |
 
 0.9.x patch releases contain only fixes to 0.9.0. New capabilities and schema
 changes use minor versions, so a dependency pinned to `~=0.9.0` never receives a
@@ -119,3 +120,13 @@ A Core release does not announce the availability of an operated service.
 Broader memory/knowledge integrations remain separate from the remote-access
 milestone. No hosted availability or service-level guarantee is promised by this
 Core roadmap.
+
+
+## After 0.12: maintenance mode
+
+After the planned 0.12 feature release, work moves to security fixes, dependency
+updates and user-reported bugs. Batch ordinary fixes into a patch every one to two
+weeks; urgent security fixes need not wait. New feature work requires recorded
+user feedback and a new plan. Platform integration work moves to Synauta against
+the [stable integration contract](integration-contract.md). This is not a 1.0
+commitment or authorization to release the current candidate.

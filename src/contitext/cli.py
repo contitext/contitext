@@ -66,6 +66,8 @@ def main(argv: list[str] | None = None) -> None:
     add_connections(commands)
     from contitext.sharing_cli import add_arguments as add_sharing
     add_sharing(commands)
+    from contitext.lifecycle_cli import add_arguments as add_lifecycle
+    add_lifecycle(commands)
     instance = commands.add_parser('instance', help='Inspect or fork a trusted local Core deployment identity.')
     instance_commands = instance.add_subparsers(dest='instance_action', required=True)
     instance_commands.add_parser('show')
@@ -203,6 +205,18 @@ def main(argv: list[str] | None = None) -> None:
             run_version(args)
         except (ResolutionError, OSError, ValueError, TimeoutError) as error:
             parser.error(str(error) if isinstance(error, (ResolutionError, ValueError)) else 'version probe unavailable')
+        return
+    if getattr(args, 'lifecycle', False):
+        from contitext.lifecycle_cli import run as run_lifecycle
+        from contitext.resolution import ResolutionError
+        from contitext.auth import AuthenticationError
+        from sqlalchemy.exc import SQLAlchemyError
+        try:
+            print(json.dumps(run_lifecycle(args), indent=2))
+        except (ResolutionError, ValueError, OSError, AuthenticationError) as error:
+            parser.error(str(error))
+        except SQLAlchemyError:
+            parser.error('lifecycle storage is unavailable; check migrations and preserve saved requests')
         return
     if args.command == 'project' and args.action in {'package','package-verify','import','import-maintenance'}:
         from contitext.package_cli import run as run_portability
@@ -377,7 +391,7 @@ def main(argv: list[str] | None = None) -> None:
                 if args.snapshot:
                     write_snapshot(result, args.snapshot)
             elif args.command == "doctor":
-                result = doctor()
+                result = doctor(connections_file=args.connections_file)
             elif args.command == "client-config":
                 result = client_config(args)
             elif args.command == "credential":

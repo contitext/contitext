@@ -193,6 +193,12 @@ def create_app(
     async def grant_denied(_: Request, __: GrantDeniedError):
         return _json_error(403, "credential does not permit this operation")
 
+    from contitext.lifecycle import LifecycleUnavailable
+
+    @app.exception_handler(LifecycleUnavailable)
+    async def lifecycle_unavailable(_: Request, exc: LifecycleUnavailable):
+        return JSONResponse({'error': exc.code, 'message': str(exc)}, status_code=410 if exc.code == 'project_deleted' else 409)
+
     @app.exception_handler(ProjectNotFoundError)
     async def project_not_found(_: Request, __: ProjectNotFoundError):
         return _json_error(404, "project not found")
@@ -225,6 +231,8 @@ def create_app(
 
     from contitext.management_http import install_rest
     install_rest(app, audit_factory, principal)
+    from contitext.lifecycle_http import install_rest as install_lifecycle
+    install_lifecycle(app, audit_factory, principal)
     if audit_factory is not None:
         from contitext.import_worker import ImportWorker
         from contitext.import_http import install_rest as install_imports

@@ -5,7 +5,7 @@ from sqlalchemy import text
 READ_TABLES=('alembic_version','core_instance','workspaces','workspace_members','projects','project_acl','principals',
     'scope_bindings','context_events','credentials','external_identities','external_grants',
     'workspace_policies','workspace_usage','actor_delegations','audit_policy','operation_audit','management_operations',
-    'project_imports','project_import_batches','context_event_origins')
+    'project_imports','project_import_batches','context_event_origins','lifecycle_operations','account_deletions')
 
 
 def grant_runtime_access(connection,role: str):
@@ -31,6 +31,17 @@ def grant_runtime_access(connection,role: str):
         connection.execute(text(f'GRANT INSERT ON TABLE public.{table} TO {quoted}'))
     connection.execute(text(f'GRANT UPDATE ON TABLE public.project_imports TO {quoted}'))
     connection.execute(text(f'GRANT DELETE ON TABLE public.project_import_batches TO {quoted}'))
+
+    for table in ('lifecycle_operations', 'account_deletions'):
+        connection.execute(text(f'GRANT INSERT ON TABLE public.{table} TO {quoted}'))
+    for table in ('projects', 'workspaces'):
+        connection.execute(text(f'GRANT UPDATE (id, lifecycle_state, lifecycle_restore_state, lifecycle_changed_at, lifecycle_changed_by, lifecycle_revision, purge_after) ON TABLE public.{table} TO {quoted}'))
+        connection.execute(text(f'GRANT DELETE ON TABLE public.{table} TO {quoted}'))
+    connection.execute(text(f'GRANT UPDATE (config_revoked_at, deletion_requested_at, deletion_execute_after, deletion_request_id) ON TABLE public.principals TO {quoted}'))
+    for table in ('credentials', 'external_grants', 'actor_delegations'):
+        connection.execute(text(f'GRANT UPDATE (revoked_at, workspace_ids, project_ids) ON TABLE public.{table} TO {quoted}'))
+    connection.execute(text(f'GRANT UPDATE (operations) ON TABLE public.actor_delegations TO {quoted}'))
+    connection.execute(text(f'GRANT DELETE ON TABLE public.scope_bindings TO {quoted}'))
 
 
 def require_runtime_role(engine):

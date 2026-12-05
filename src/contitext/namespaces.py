@@ -73,7 +73,9 @@ class ProjectResolver:
                 .join(ProjectACL, (ProjectACL.project_id == Project.id)
                       & (ProjectACL.principal_id == principal_id))
                 .join(Principal,Principal.id==principal_id)
-                .where(Principal.erased_at.is_(None),allowed))
+                .where(Principal.erased_at.is_(None), Principal.deletion_requested_at.is_(None),allowed))
+        if identity is not None and identity.credential_kind == "config":
+            statement = statement.where(Principal.config_revoked_at.is_(None))
         if identity is not None and identity.workspace_ids is not None:
             statement = statement.where(Workspace.id.in_(identity.workspace_ids))
         if identity is not None and identity.project_ids is not None:
@@ -111,6 +113,8 @@ class ProjectResolver:
         if row is None or ROLE_LEVEL[row[2]] < ROLE_LEVEL[minimum_role]:
             raise ProjectNotFoundError("project not found")
         project, workspace, role = row
+        from contitext.lifecycle import require_available
+        require_available(workspace, project, self.reference(project, workspace), write=operation in ('context_record', 'context_handoff'))
         if lock:
             from contitext.limits import admit
             admit(session,workspace.id)
@@ -134,9 +138,12 @@ class ProjectResolver:
         from contitext.authority import creation_authority
         statement = select(Workspace).join(WorkspaceMember).join(Principal,Principal.id==principal_id).outerjoin(WorkspacePolicy,WorkspacePolicy.workspace_id == Workspace.id).where(
             WorkspacePolicy.suspended_at.is_(None),
+            Workspace.lifecycle_state == 'active',
             Workspace.slug == workspace_slug, WorkspaceMember.principal_id == principal_id,
             creation_authority(identity),
         ).with_for_update(read=True, of=(Workspace,WorkspaceMember))
+        if identity is not None and identity.credential_kind == "config":
+            statement = statement.where(Principal.config_revoked_at.is_(None))
         if identity is not None and identity.workspace_ids is not None:
             statement = statement.where(Workspace.id.in_(identity.workspace_ids))
         row = session.execute(statement).scalar_one_or_none()

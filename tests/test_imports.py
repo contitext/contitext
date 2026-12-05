@@ -326,7 +326,7 @@ def test_purge_removes_staging_and_origins_but_downgrade_boundary_survives(desti
     with factory() as session:
         for model in (ProjectImport, ProjectImportBatch, ContextEventOrigin, ContextEvent):
             assert session.scalar(select(func.count()).select_from(model))==0
-    with pytest.raises(RuntimeError, match='completed project import history'):
+    with pytest.raises(RuntimeError, match='completed project import history|lifecycle purge or erasure'):
         command.downgrade(alembic_config(), '0011_authorized_sharing')
 
 

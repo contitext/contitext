@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPECTED_TABLES = {
+    "lifecycle_operations", "account_deletions",
     "project_imports", "project_import_batches", "context_event_origins",
     "management_operations",
     "alembic_version",

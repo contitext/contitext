@@ -35,7 +35,7 @@ def sponsor_role(delegation=None):
         .join(member,and_(member.principal_id==sponsor.id,member.workspace_id==Workspace.id))
         .join(acl,and_(acl.principal_id==sponsor.id,acl.project_id==Project.id))
         .where(delegation.actor_principal_id==Principal.id,delegation.revoked_at.is_(None),
-            sponsor.erased_at.is_(None),sponsor.actor_kind=='human',generation_matches(acl,member))
+            sponsor.erased_at.is_(None),sponsor.deletion_requested_at.is_(None),sponsor.actor_kind=='human',generation_matches(acl,member))
         .correlate(Principal,Project,Workspace))
     return query.scalar_subquery()
 

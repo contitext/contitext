@@ -261,7 +261,7 @@ def test_additive_upgrade_preserves_snapshot_and_tombstone_blocks_downgrade(migr
         preview=operator.preview_erasure(ErasureTarget(actor='test-operator',principal_id=principal_id))
         operator.erase_identity(ErasureRequest(actor='test-operator',operation_id='old-erasure',principal_id=principal_id,
             expected_revision=preview.revision,local_only=True,expected_dormant_project_ids=frozenset()))
-        with pytest.raises(RuntimeError,match='audit history|erased identities'):
+        with pytest.raises(RuntimeError,match='audit history|erased identities|lifecycle purge or erasure'):
             command.downgrade(config,'0006_hosting_policy')
     finally:
         engine.dispose()

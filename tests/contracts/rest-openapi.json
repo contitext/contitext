@@ -1,0 +1,2777 @@
+{
+  "components": {
+    "schemas": {
+      "AccessState": {
+        "properties": {
+          "access_revision": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Access Revision"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/Member"
+            },
+            "title": "Members",
+            "type": "array"
+          },
+          "membership_revision": {
+            "format": "uuid",
+            "title": "Membership Revision",
+            "type": "string"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "recipient": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Recipient"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "workspace_id": {
+            "format": "uuid",
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "project_id",
+          "membership_revision",
+          "access_revision",
+          "members"
+        ],
+        "title": "AccessState",
+        "type": "object"
+      },
+      "BindBody": {
+        "additionalProperties": false,
+        "properties": {
+          "if_unbound": {
+            "default": false,
+            "title": "If Unbound",
+            "type": "boolean"
+          },
+          "project_id": {
+            "minLength": 1,
+            "title": "Project Id",
+            "type": "string"
+          },
+          "session_id": {
+            "minLength": 1,
+            "title": "Session Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "session_id"
+        ],
+        "title": "BindBody",
+        "type": "object"
+      },
+      "CreateProjectRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Display Name",
+            "type": "string"
+          },
+          "project_id": {
+            "maxLength": 257,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)?$",
+            "title": "Project Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "display_name"
+        ],
+        "title": "CreateProjectRequest",
+        "type": "object"
+      },
+      "EventMetadata": {
+        "additionalProperties": false,
+        "description": "Explicit provenance/lifecycle fields; arbitrary payload keys have no authority.",
+        "properties": {
+          "candidate": {
+            "default": false,
+            "title": "Candidate",
+            "type": "boolean"
+          },
+          "resolves": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolves"
+          },
+          "supersedes": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supersedes"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          }
+        },
+        "title": "EventMetadata",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HandoffBody": {
+        "additionalProperties": false,
+        "properties": {
+          "agent_id": {
+            "minLength": 1,
+            "title": "Agent Id",
+            "type": "string"
+          },
+          "blockers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Blockers",
+            "type": "array"
+          },
+          "completed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Completed",
+            "type": "array"
+          },
+          "current": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Current",
+            "type": "array"
+          },
+          "event_metadata": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventMetadata"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "idempotency_key": {
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "next_action": {
+            "minLength": 1,
+            "title": "Next Action",
+            "type": "string"
+          },
+          "scope_id": {
+            "minLength": 1,
+            "title": "Scope Id",
+            "type": "string"
+          },
+          "session_id": {
+            "minLength": 1,
+            "title": "Session Id",
+            "type": "string"
+          },
+          "source_id": {
+            "minLength": 1,
+            "title": "Source Id",
+            "type": "string"
+          },
+          "source_kind": {
+            "minLength": 1,
+            "title": "Source Kind",
+            "type": "string"
+          },
+          "summary": {
+            "minLength": 1,
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope_id",
+          "session_id",
+          "agent_id",
+          "source_kind",
+          "source_id",
+          "summary",
+          "next_action",
+          "idempotency_key"
+        ],
+        "title": "HandoffBody",
+        "type": "object"
+      },
+      "Member": {
+        "properties": {
+          "actor_kind": {
+            "title": "Actor Kind",
+            "type": "string"
+          },
+          "membership_generation": {
+            "format": "uuid",
+            "title": "Membership Generation",
+            "type": "string"
+          },
+          "principal_id": {
+            "format": "uuid",
+            "title": "Principal Id",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "principal_id",
+          "actor_kind",
+          "role",
+          "membership_generation"
+        ],
+        "title": "Member",
+        "type": "object"
+      },
+      "Receipt": {
+        "description": "Historical applied result, never a claim of continuing authorization.",
+        "properties": {
+          "applied_access_revision": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied Access Revision"
+          },
+          "applied_membership_revision": {
+            "format": "uuid",
+            "title": "Applied Membership Revision",
+            "type": "string"
+          },
+          "applied_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied Role"
+          },
+          "membership_generation": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Membership Generation"
+          },
+          "operation_id": {
+            "format": "uuid",
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "previous_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Role"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "subject_principal_id": {
+            "format": "uuid",
+            "title": "Subject Principal Id",
+            "type": "string"
+          },
+          "workspace_id": {
+            "format": "uuid",
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "workspace_id",
+          "project_id",
+          "subject_principal_id",
+          "previous_role",
+          "applied_role",
+          "membership_generation",
+          "applied_membership_revision",
+          "applied_access_revision"
+        ],
+        "title": "Receipt",
+        "type": "object"
+      },
+      "Recipient": {
+        "properties": {
+          "membership_generation": {
+            "format": "uuid",
+            "title": "Membership Generation",
+            "type": "string"
+          },
+          "principal_id": {
+            "format": "uuid",
+            "title": "Principal Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "principal_id",
+          "membership_generation"
+        ],
+        "title": "Recipient",
+        "type": "object"
+      },
+      "RecordBody": {
+        "additionalProperties": false,
+        "properties": {
+          "agent_id": {
+            "minLength": 1,
+            "title": "Agent Id",
+            "type": "string"
+          },
+          "event_kind": {
+            "$ref": "#/components/schemas/RecordEventKind"
+          },
+          "event_metadata": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventMetadata"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expected_binding_updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Binding Updated At"
+          },
+          "idempotency_key": {
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "payload": {
+            "additionalProperties": true,
+            "title": "Payload",
+            "type": "object"
+          },
+          "scope_id": {
+            "minLength": 1,
+            "title": "Scope Id",
+            "type": "string"
+          },
+          "session_id": {
+            "minLength": 1,
+            "title": "Session Id",
+            "type": "string"
+          },
+          "source_id": {
+            "minLength": 1,
+            "title": "Source Id",
+            "type": "string"
+          },
+          "source_kind": {
+            "minLength": 1,
+            "title": "Source Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope_id",
+          "session_id",
+          "agent_id",
+          "source_kind",
+          "source_id",
+          "event_kind",
+          "payload",
+          "idempotency_key"
+        ],
+        "title": "RecordBody",
+        "type": "object"
+      },
+      "RecordEventKind": {
+        "enum": [
+          "note",
+          "decision",
+          "question",
+          "checkpoint"
+        ],
+        "title": "RecordEventKind",
+        "type": "string"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "Contitext"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/health/live": {
+      "get": {
+        "operationId": "live_health_live_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Live"
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "operationId": "ready_health_ready_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ready"
+      }
+    },
+    "/v1/audit/projects/{workspace}/{project}": {
+      "get": {
+        "operationId": "project_audit_v1_audit_projects__workspace___project__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace",
+            "required": true,
+            "schema": {
+              "title": "Workspace",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "title": "Project",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Project Audit"
+      }
+    },
+    "/v1/audit/workspaces/{workspace}": {
+      "get": {
+        "operationId": "workspace_audit_v1_audit_workspaces__workspace__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace",
+            "required": true,
+            "schema": {
+              "title": "Workspace",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Workspace Audit"
+      }
+    },
+    "/v1/export/{workspace}/{project}": {
+      "get": {
+        "operationId": "portable_export_v1_export__workspace___project__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace",
+            "required": true,
+            "schema": {
+              "title": "Workspace",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "title": "Project",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Portable Export"
+      }
+    },
+    "/v1/imports": {
+      "post": {
+        "operationId": "import_create_v1_imports_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Import Create"
+      }
+    },
+    "/v1/imports/{import_id}": {
+      "delete": {
+        "operationId": "import_abort_v1_imports__import_id__delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Import Abort"
+      },
+      "get": {
+        "operationId": "import_status_v1_imports__import_id__get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Import Status"
+      }
+    },
+    "/v1/imports/{import_id}/activate": {
+      "post": {
+        "operationId": "import_queue_v1_imports__import_id__activate_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Import Queue"
+      }
+    },
+    "/v1/imports/{import_id}/batches/{sequence}": {
+      "put": {
+        "operationId": "import_upload_v1_imports__import_id__batches__sequence__put",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Import Upload"
+      }
+    },
+    "/v1/imports/{import_id}/finalize": {
+      "post": {
+        "operationId": "import_finalize_v1_imports__import_id__finalize_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Import Finalize"
+      }
+    },
+    "/v1/management/account/deletion": {
+      "get": {
+        "operationId": "lifecycle_account_preview_v1_management_account_deletion_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifecycle Account Preview"
+      },
+      "post": {
+        "operationId": "lifecycle_account_delete_v1_management_account_deletion_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "confirm": {
+                    "format": "uuid",
+                    "title": "Confirm",
+                    "type": "string"
+                  },
+                  "operation_id": {
+                    "format": "uuid",
+                    "title": "Operation Id",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "operation_id",
+                  "confirm"
+                ],
+                "title": "AccountRequest",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifecycle Account Delete"
+      }
+    },
+    "/v1/management/credential/revoke-self": {
+      "post": {
+        "operationId": "lifecycle_revoke_self_v1_management_credential_revoke_self_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifecycle Revoke Self"
+      }
+    },
+    "/v1/management/projects/lifecycle": {
+      "get": {
+        "operationId": "lifecycle_list_v1_management_projects_lifecycle_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifecycle List"
+      }
+    },
+    "/v1/management/projects/{workspace}/{project}/access": {
+      "get": {
+        "operationId": "management_access_v1_management_projects__workspace___project__access_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Management Access"
+      },
+      "put": {
+        "operationId": "management_change_access_v1_management_projects__workspace___project__access_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "expected_access_revision": {
+                    "format": "uuid",
+                    "title": "Expected Access Revision",
+                    "type": "string"
+                  },
+                  "expected_membership_generation": {
+                    "format": "uuid",
+                    "title": "Expected Membership Generation",
+                    "type": "string"
+                  },
+                  "expected_membership_revision": {
+                    "format": "uuid",
+                    "title": "Expected Membership Revision",
+                    "type": "string"
+                  },
+                  "operation_id": {
+                    "format": "uuid",
+                    "title": "Operation Id",
+                    "type": "string"
+                  },
+                  "principal_id": {
+                    "format": "uuid",
+                    "title": "Principal Id",
+                    "type": "string"
+                  },
+                  "role": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "reader",
+                          "writer",
+                          "owner"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Role"
+                  }
+                },
+                "required": [
+                  "operation_id",
+                  "expected_membership_revision",
+                  "principal_id",
+                  "expected_access_revision",
+                  "expected_membership_generation",
+                  "role"
+                ],
+                "title": "ProjectAccessChange",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Management Change Access"
+      }
+    },
+    "/v1/management/projects/{workspace}/{project}/archive": {
+      "post": {
+        "operationId": "lifecycle_archive_v1_management_projects__workspace___project__archive_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "confirm": {
+                    "anyOf": [
+                      {
+                        "maxLength": 257,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Confirm"
+                  },
+                  "expected_access_revision": {
+                    "anyOf": [
+                      {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Expected Access Revision"
+                  },
+                  "expected_membership_revision": {
+                    "format": "uuid",
+                    "title": "Expected Membership Revision",
+                    "type": "string"
+                  },
+                  "expected_revision": {
+                    "format": "uuid",
+                    "title": "Expected Revision",
+                    "type": "string"
+                  },
+                  "operation_id": {
+                    "format": "uuid",
+                    "title": "Operation Id",
+                    "type": "string"
+                  },
+                  "purge_confirm": {
+                    "anyOf": [
+                      {
+                        "maxLength": 257,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Purge Confirm"
+                  },
+                  "remove_members": {
+                    "default": false,
+                    "title": "Remove Members",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "operation_id",
+                  "expected_revision",
+                  "expected_membership_revision"
+                ],
+                "title": "Change",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifecycle Archive"
+      }
+    },
+    "/v1/management/projects/{workspace}/{project}/delete": {
+      "post": {
+        "operationId": "lifecycle_delete_v1_management_projects__workspace___project__delete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "confirm": {
+                    "anyOf": [
+                      {
+                        "maxLength": 257,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Confirm"
+                  },
+                  "expected_access_revision": {
+                    "anyOf": [
+                      {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Expected Access Revision"
+                  },
+                  "expected_membership_revision": {
+                    "format": "uuid",
+                    "title": "Expected Membership Revision",
+                    "type": "string"
+                  },
+                  "expected_revision": {
+                    "format": "uuid",
+                    "title": "Expected Revision",
+                    "type": "string"
+                  },
+                  "operation_id": {
+                    "format": "uuid",
+                    "title": "Operation Id",
+                    "type": "string"
+                  },
+                  "purge_confirm": {
+                    "anyOf": [
+                      {
+                        "maxLength": 257,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Purge Confirm"
+                  },
+                  "remove_members": {
+                    "default": false,
+                    "title": "Remove Members",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "operation_id",
+                  "expected_revision",
+                  "expected_membership_revision"
+                ],
+                "title": "Change",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifecycle Delete"
+      }
+    },
+    "/v1/management/projects/{workspace}/{project}/leave": {
+      "post": {
+        "operationId": "management_leave_project_v1_management_projects__workspace___project__leave_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "expected_access_revision": {
+                    "format": "uuid",
+                    "title": "Expected Access Revision",
+                    "type": "string"
+                  },
+                  "expected_membership_revision": {
+                    "format": "uuid",
+                    "title": "Expected Membership Revision",
+                    "type": "string"
+                  },
+                  "operation_id": {
+                    "format": "uuid",
+                    "title": "Operation Id",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "operation_id",
+                  "expected_membership_revision",
+                  "expected_access_revision"
+                ],
+                "title": "ProjectLeave",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Management Leave Project"
+      }
+    },
+    "/v1/management/projects/{workspace}/{project}/lifecycle": {
+      "get": {
+        "operationId": "lifecycle_preview_v1_management_projects__workspace___project__lifecycle_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifecycle Preview"
+      }
+    },
+    "/v1/management/projects/{workspace}/{project}/purge": {
+      "post": {
+        "operationId": "lifecycle_purge_v1_management_projects__workspace___project__purge_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "confirm": {
+                    "anyOf": [
+                      {
+                        "maxLength": 257,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Confirm"
+                  },
+                  "expected_access_revision": {
+                    "anyOf": [
+                      {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Expected Access Revision"
+                  },
+                  "expected_membership_revision": {
+                    "format": "uuid",
+                    "title": "Expected Membership Revision",
+                    "type": "string"
+                  },
+                  "expected_revision": {
+                    "format": "uuid",
+                    "title": "Expected Revision",
+                    "type": "string"
+                  },
+                  "operation_id": {
+                    "format": "uuid",
+                    "title": "Operation Id",
+                    "type": "string"
+                  },
+                  "purge_confirm": {
+                    "anyOf": [
+                      {
+                        "maxLength": 257,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Purge Confirm"
+                  },
+                  "remove_members": {
+                    "default": false,
+                    "title": "Remove Members",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "operation_id",
+                  "expected_revision",
+                  "expected_membership_revision"
+                ],
+                "title": "Change",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifecycle Purge"
+      }
+    },
+    "/v1/management/projects/{workspace}/{project}/restore": {
+      "post": {
+        "operationId": "lifecycle_restore_v1_management_projects__workspace___project__restore_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "confirm": {
+                    "anyOf": [
+                      {
+                        "maxLength": 257,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Confirm"
+                  },
+                  "expected_access_revision": {
+                    "anyOf": [
+                      {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Expected Access Revision"
+                  },
+                  "expected_membership_revision": {
+                    "format": "uuid",
+                    "title": "Expected Membership Revision",
+                    "type": "string"
+                  },
+                  "expected_revision": {
+                    "format": "uuid",
+                    "title": "Expected Revision",
+                    "type": "string"
+                  },
+                  "operation_id": {
+                    "format": "uuid",
+                    "title": "Operation Id",
+                    "type": "string"
+                  },
+                  "purge_confirm": {
+                    "anyOf": [
+                      {
+                        "maxLength": 257,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Purge Confirm"
+                  },
+                  "remove_members": {
+                    "default": false,
+                    "title": "Remove Members",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "operation_id",
+                  "expected_revision",
+                  "expected_membership_revision"
+                ],
+                "title": "Change",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifecycle Restore"
+      }
+    },
+    "/v1/management/projects/{workspace}/{project}/self": {
+      "get": {
+        "operationId": "management_project_self_v1_management_projects__workspace___project__self_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Management Project Self"
+      }
+    },
+    "/v1/management/projects/{workspace}/{project}/state": {
+      "get": {
+        "operationId": "lifecycle_state_v1_management_projects__workspace___project__state_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifecycle State"
+      }
+    },
+    "/v1/management/projects/{workspace}/{project}/unarchive": {
+      "post": {
+        "operationId": "lifecycle_unarchive_v1_management_projects__workspace___project__unarchive_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "confirm": {
+                    "anyOf": [
+                      {
+                        "maxLength": 257,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Confirm"
+                  },
+                  "expected_access_revision": {
+                    "anyOf": [
+                      {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Expected Access Revision"
+                  },
+                  "expected_membership_revision": {
+                    "format": "uuid",
+                    "title": "Expected Membership Revision",
+                    "type": "string"
+                  },
+                  "expected_revision": {
+                    "format": "uuid",
+                    "title": "Expected Revision",
+                    "type": "string"
+                  },
+                  "operation_id": {
+                    "format": "uuid",
+                    "title": "Operation Id",
+                    "type": "string"
+                  },
+                  "purge_confirm": {
+                    "anyOf": [
+                      {
+                        "maxLength": 257,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Purge Confirm"
+                  },
+                  "remove_members": {
+                    "default": false,
+                    "title": "Remove Members",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "operation_id",
+                  "expected_revision",
+                  "expected_membership_revision"
+                ],
+                "title": "Change",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifecycle Unarchive"
+      }
+    },
+    "/v1/management/workspaces/lifecycle": {
+      "get": {
+        "operationId": "lifecycle_workspace_list_v1_management_workspaces_lifecycle_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifecycle Workspace List"
+      }
+    },
+    "/v1/management/workspaces/{workspace}/delete": {
+      "post": {
+        "operationId": "lifecycle_workspace_delete_v1_management_workspaces__workspace__delete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "confirm": {
+                    "anyOf": [
+                      {
+                        "maxLength": 257,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Confirm"
+                  },
+                  "expected_access_revision": {
+                    "anyOf": [
+                      {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Expected Access Revision"
+                  },
+                  "expected_membership_revision": {
+                    "format": "uuid",
+                    "title": "Expected Membership Revision",
+                    "type": "string"
+                  },
+                  "expected_revision": {
+                    "format": "uuid",
+                    "title": "Expected Revision",
+                    "type": "string"
+                  },
+                  "operation_id": {
+                    "format": "uuid",
+                    "title": "Operation Id",
+                    "type": "string"
+                  },
+                  "purge_confirm": {
+                    "anyOf": [
+                      {
+                        "maxLength": 257,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Purge Confirm"
+                  },
+                  "remove_members": {
+                    "default": false,
+                    "title": "Remove Members",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "operation_id",
+                  "expected_revision",
+                  "expected_membership_revision"
+                ],
+                "title": "Change",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifecycle Workspace Delete"
+      }
+    },
+    "/v1/management/workspaces/{workspace}/leave": {
+      "post": {
+        "operationId": "management_leave_workspace_v1_management_workspaces__workspace__leave_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "expected_membership_revision": {
+                    "format": "uuid",
+                    "title": "Expected Membership Revision",
+                    "type": "string"
+                  },
+                  "operation_id": {
+                    "format": "uuid",
+                    "title": "Operation Id",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "operation_id",
+                  "expected_membership_revision"
+                ],
+                "title": "Request",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Management Leave Workspace"
+      }
+    },
+    "/v1/management/workspaces/{workspace}/lifecycle": {
+      "get": {
+        "operationId": "lifecycle_workspace_preview_v1_management_workspaces__workspace__lifecycle_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifecycle Workspace Preview"
+      }
+    },
+    "/v1/management/workspaces/{workspace}/members": {
+      "get": {
+        "operationId": "management_members_v1_management_workspaces__workspace__members_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Management Members"
+      },
+      "put": {
+        "operationId": "management_change_member_v1_management_workspaces__workspace__members_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "expected_membership_revision": {
+                    "format": "uuid",
+                    "title": "Expected Membership Revision",
+                    "type": "string"
+                  },
+                  "operation_id": {
+                    "format": "uuid",
+                    "title": "Operation Id",
+                    "type": "string"
+                  },
+                  "principal_id": {
+                    "format": "uuid",
+                    "title": "Principal Id",
+                    "type": "string"
+                  },
+                  "role": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "member",
+                          "owner"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Role"
+                  }
+                },
+                "required": [
+                  "operation_id",
+                  "expected_membership_revision",
+                  "principal_id",
+                  "role"
+                ],
+                "title": "MembershipChange",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Management Change Member"
+      }
+    },
+    "/v1/management/workspaces/{workspace}/purge": {
+      "post": {
+        "operationId": "lifecycle_workspace_purge_v1_management_workspaces__workspace__purge_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "confirm": {
+                    "anyOf": [
+                      {
+                        "maxLength": 257,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Confirm"
+                  },
+                  "expected_access_revision": {
+                    "anyOf": [
+                      {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Expected Access Revision"
+                  },
+                  "expected_membership_revision": {
+                    "format": "uuid",
+                    "title": "Expected Membership Revision",
+                    "type": "string"
+                  },
+                  "expected_revision": {
+                    "format": "uuid",
+                    "title": "Expected Revision",
+                    "type": "string"
+                  },
+                  "operation_id": {
+                    "format": "uuid",
+                    "title": "Operation Id",
+                    "type": "string"
+                  },
+                  "purge_confirm": {
+                    "anyOf": [
+                      {
+                        "maxLength": 257,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Purge Confirm"
+                  },
+                  "remove_members": {
+                    "default": false,
+                    "title": "Remove Members",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "operation_id",
+                  "expected_revision",
+                  "expected_membership_revision"
+                ],
+                "title": "Change",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifecycle Workspace Purge"
+      }
+    },
+    "/v1/management/workspaces/{workspace}/restore": {
+      "post": {
+        "operationId": "lifecycle_workspace_restore_v1_management_workspaces__workspace__restore_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "confirm": {
+                    "anyOf": [
+                      {
+                        "maxLength": 257,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Confirm"
+                  },
+                  "expected_access_revision": {
+                    "anyOf": [
+                      {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Expected Access Revision"
+                  },
+                  "expected_membership_revision": {
+                    "format": "uuid",
+                    "title": "Expected Membership Revision",
+                    "type": "string"
+                  },
+                  "expected_revision": {
+                    "format": "uuid",
+                    "title": "Expected Revision",
+                    "type": "string"
+                  },
+                  "operation_id": {
+                    "format": "uuid",
+                    "title": "Operation Id",
+                    "type": "string"
+                  },
+                  "purge_confirm": {
+                    "anyOf": [
+                      {
+                        "maxLength": 257,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Purge Confirm"
+                  },
+                  "remove_members": {
+                    "default": false,
+                    "title": "Remove Members",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "operation_id",
+                  "expected_revision",
+                  "expected_membership_revision"
+                ],
+                "title": "Change",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifecycle Workspace Restore"
+      }
+    },
+    "/v1/management/workspaces/{workspace}/self": {
+      "get": {
+        "operationId": "management_workspace_self_v1_management_workspaces__workspace__self_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Management Workspace Self"
+      }
+    },
+    "/v1/projects": {
+      "get": {
+        "operationId": "list_projects_v1_projects_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Projects"
+      },
+      "post": {
+        "operationId": "create_project_v1_projects_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProjectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Project"
+      }
+    },
+    "/v1/projects/{project_id}/context": {
+      "get": {
+        "operationId": "context_v1_projects__project_id__context_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "task_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Task Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "token_budget",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 32000,
+                  "minimum": 1024,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Token Budget"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Context"
+      }
+    },
+    "/v1/projects/{project_id}/events": {
+      "post": {
+        "operationId": "record_v1_projects__project_id__events_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Record"
+      }
+    },
+    "/v1/projects/{project_id}/handoffs": {
+      "post": {
+        "operationId": "handoff_v1_projects__project_id__handoffs_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HandoffBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Handoff"
+      }
+    },
+    "/v1/projects/{project_id}/projection": {
+      "post": {
+        "operationId": "project_v1_projects__project_id__projection_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Project"
+      }
+    },
+    "/v1/projects/{project_id}/search": {
+      "get": {
+        "operationId": "search_v1_projects__project_id__search_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Search"
+      }
+    },
+    "/v1/scopes/{scope_id}/binding": {
+      "get": {
+        "operationId": "current_v1_scopes__scope_id__binding_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scope_id",
+            "required": true,
+            "schema": {
+              "title": "Scope Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Current"
+      },
+      "put": {
+        "operationId": "bind_v1_scopes__scope_id__binding_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scope_id",
+            "required": true,
+            "schema": {
+              "title": "Scope Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BindBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Bind"
+      }
+    },
+    "/version": {
+      "get": {
+        "operationId": "running_version_version_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Running Version"
+      }
+    }
+  }
+}
