@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Let an immediate first connector tool call wait for the initial handshake,
+  within the existing five-second connection budget. Ephemeral MCP clients no
+  longer report a false outage on every healthy cold start. Local initialization
+  and tool discovery remain available offline; known outages still fail promptly.
+- Report an unfinished initial attempt as `connection_starting`. Cancellation
+  and startup timeout never queue or replay a write. Version probes wait for
+  startup to settle before reporting the remote build.
+- Document verification through the actual client, separate instruction updates,
+  and a direct-upstream workaround for one-shot clients using older connectors.
+
 ## 0.10.2 — 2026-12-04
 
 - Limit anonymous REST and remote MCP `/version` to `version`, `protocols` and

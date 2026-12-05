@@ -75,6 +75,7 @@ def classify(error):
 
 def error_result(code, *, outcome='not_sent', retryable=True, arguments=None, cause=None, compatibility=None):
     messages = {
+        'connection_starting':'Contitext is still establishing its first connection; retry this call.',
         'connection_unavailable':'Contitext is temporarily offline; retry after connectivity returns.',
         'authentication_required':'Contitext needs valid credentials or SSH configuration.',
         'configuration_required':'Check the explicitly configured Contitext connection.',
@@ -108,7 +109,8 @@ class Connector:
         self.compatibility_error=None
         self.principal_id=None
         self.generation=0
-        self.code='connection_unavailable'
+        self.code='connection_starting'
+        self.initial_attempt_done=asyncio.Event()
         self.retryable=True
         self.wake=asyncio.Event()
         self.disconnected=asyncio.Event()
@@ -128,6 +130,7 @@ class Connector:
 
     def state(self,code,retryable,delay=None):
         self.code,self.retryable=code,retryable
+        self.initial_attempt_done.set()
         self.diagnostic({'state':code,'retry_in_seconds':delay})
 
     def metadata(self):
@@ -203,6 +206,15 @@ class Connector:
             await asyncio.sleep(delay)
 
     async def call(self,name,arguments):
+        # One-shot MCP clients may call immediately after local initialization.
+        # Let the initial handshake settle, without delaying local discovery or
+        # waiting through retries after a known outage. Never replay this call.
+        if not self.initial_attempt_done.is_set():
+            try:
+                async with asyncio.timeout(self.policy.connect_timeout):
+                    await self.initial_attempt_done.wait()
+            except TimeoutError:
+                return error_result('connection_starting',arguments=arguments)
         client,generation=self.client,self.generation
         if client is None:
             if not self.retryable and self.code not in {'account_changed','connection_identity_changed'}:

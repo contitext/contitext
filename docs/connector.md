@@ -49,6 +49,11 @@ separate from interactive tool calls.
 ## Recovery and outcomes
 
 Local initialization and tool discovery do not wait for the remote service.
+In the unreleased development version, an immediate first tool call waits up to
+five seconds for the initial connection attempt to finish. This supports clients
+that launch a fresh stdio process for each call. Waiting is cancellable and does
+not replay or retain a request after cancellation or timeout. An unfinished
+initial attempt reports `connection_starting`, rather than claiming an outage.
 Connection attempts have a five-second budget. Background retries use 1, 2, 4, 8,
 then at most 15 seconds with jitter. A heartbeat detects an idle broken connection.
 Known offline calls fail immediately; an interrupted in-flight call has a
@@ -77,6 +82,27 @@ Incompatible server capabilities fail before forwarding an unsupported request.
 Only bounded connection state diagnostics go to stderr. stdout contains MCP
 messages only. Remote stderr is drained into a bounded in-memory buffer and never
 relayed as tool output. Closing the client cleans up connector-owned processes.
+
+### Diagnosing a client connection
+
+A successful local initialization or eight-tool listing proves only that the
+connector is running. Confirm a read such as `project_list` through the actual
+client invocation path. `not_sent` says the request was not forwarded; it does
+not identify a server, network or credential failure. A local stdio connection
+can still depend on a remote SSH or HTTP upstream.
+
+In released 0.10.2 and earlier connector versions, repeatedly launching a new
+connector for a single call can return `connection_unavailable` before each
+initial handshake completes. For an ephemeral CLI such as mcporter, configure
+its named server with the already authorized upstream directly, or retain the
+connector in a persistent client. Do not retry a write with an unknown outcome
+as a new operation. Keep native long-lived clients on the resilient connector.
+
+Instruction files are a separate installed component. Refresh the selected
+client's managed instructions when upgrading, including clients that import
+another application's MCP configuration. `contitext: help` must use the current
+canonical protocol without a network request; obsolete exclamation-mark syntax
+indicates stale instructions or a stale session snapshot, not a Core version check.
 
 ## Acceptance
 
