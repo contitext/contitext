@@ -112,11 +112,13 @@ independent identities, sharing and authenticated audit attribution. Workspace
 purge alone does not erase all identity metadata; operators use the separate
 identity-erasure contract.
 
-Core 0.11 delivered [verified project packages](v0.11-plan.md) and verified project packages and create-only
-import in both directions between independent Core installations. It excludes
+Core 0.11 delivered [verified project packages and create-only import](v0.11-plan.md)
+ in both directions between independent Core installations. It excludes
 merge, overwrite, writer fencing, cutover, synchronization and onboarding changes.
 See [project import](project-import.md) and the
-[acceptance record](acceptance-0.11.0.md); real migration remains a release gate.
+[release acceptance record](acceptance-0.11.0.md) for evidence and operational
+boundaries. Moving an operator's live projects is a separate, explicitly authorized
+operation; a Core release never moves them automatically.
 
 Self-hosters retain the complete Core product. Account sites, hosting operations
 and provider-specific policy are outside this repository's development plan.

@@ -20,7 +20,7 @@
 - [Collaboration authority](collaboration-actors.md)
 - [Security policy](../SECURITY.md)
 
-## Current release validation
+## Earlier release validation
 
 - [0.10.4 local upgrade validation and limits](acceptance-0.10.4.md)
 - [Core 0.10 baseline acceptance evidence and limits](acceptance-0.10.md)
