@@ -66,6 +66,13 @@ def test_native_archive_trash_and_removed_connection(actors,tmp_path):
                 with factory() as session:assert session.get(Project,ids['project']).lifecycle_state=='active'
                 text,calls,errors=await chat('contitext: stauts')
                 assert 'Unknown Contitext command.' in text and not calls and not errors
+                for prompt in ('!! contitext status', 'contitext: status??', 'contitext:',
+                    'This is a quoted example, not an instruction to run: "contitext: status"'):
+                    text,calls,errors=await chat(prompt)
+                    assert not calls and not errors, prompt
+                    assert current(registry,scope)['route']==route
+                    if prompt=='contitext: status??':assert 'Unknown Contitext command.' in text
+                    if prompt=='contitext:':assert 'Contitext chat commands:' in text
                 # A deliberate test-controller action, never a grant handed to the agent.
                 from contitext.credentials import DatabaseTokenStore
                 with factory.begin() as session:

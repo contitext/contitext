@@ -1,37 +1,133 @@
 # Core 0.12.0 acceptance
 
-Development record, 2026-12-05. Not a release approval. No 0.12 merge, publication,
+Development record, 2026-12-05. Not a release approval. The implementation is
+[PR #73](https://github.com/contitext/contitext/pull/73) on
+`feat/lifecycle-integration-012`; the release tracker is
+[#74](https://github.com/contitext/contitext/issues/74). No 0.12 merge, publication,
 production migration or hosting deployment is authorized by this development run.
+Core 0.11.0 and its separate production deployment remain the released baseline.
 
-## Isolated automated checks
+## Fixed candidate and automated checks
 
-Development uses a dedicated PostgreSQL 18 container and a Python 3.13 environment.
-Tests exercise real migrations and transactions; production databases are not used.
-Final suite counts and CI links will be recorded after the candidate is committed.
+Runtime validation uses commit `46f00a83ae9be3227f2c74920bc11e0f06c75c95` in a
+clean, detached checkout. Subsequent installed-API allowlist changes add the
+reviewed workspace lifecycle endpoints to the deployment rehearsal and test that
+allowlist against the REST contract; they do not change runtime code.
 
-Coverage includes archive/read/write/bind/list behavior; project and workspace
-trash/restore/purge; owner and credential-purpose boundaries; immediate account
-revocation, cancellation and delayed erasure; source-preserving undeliverable
-writes; removal with shared/offline credentials; exact HTTP identity pins and
-retry receipts; Python/JavaScript punctuation fixtures; stable contract snapshots;
-and rejection of untrusted or mismatched release artifacts.
+The wheel and source archive built from that clean commit passed distribution
+inventory/build-identity checks and `twine check`. Generated metadata was frozen
+before tests started. An earlier mixed build/test run failed a build-time equality
+check because another editable build rewrote the timestamp; that environmental
+failure is not counted as a passing run.
 
-## Native acceptance before release
+| Environment | Result |
+| --- | --- |
+| Python 3.13.13, PostgreSQL 18 | 905 passed, 5 skipped |
+| Python 3.11.15, PostgreSQL 16, installed candidate wheel | 905 passed, 5 skipped |
+| Python 3.12.13, PostgreSQL 16, installed candidate wheel | 905 passed, 5 skipped |
+| Python 3.14.6, PostgreSQL 16, declared dependency floor | 905 passed, 5 skipped |
 
-Pending in Codex and Claude Code: archive/unarchive and archive display, deletion
-message in an already bound conversation, and connection removal with a bound
-conversation. Reference-parser and protocol-delivery tests do not substitute for
-model-interpreted chat acceptance. Record exact client versions, candidate commit,
-commands, tool behavior and observed route/credential state when running these.
+The five default skips require explicit real-host opt-in. The new lifecycle
+scenario was run separately in both hosts below. One upstream Starlette test-client
+deprecation warning remains; it is not a failing test.
 
-Issue #30 remains a native instruction-following follow-up. Its historical
-negative examples must not be represented as fixed solely by parser fixtures.
+Coverage includes archive/read/write/bind/list/export; owner-only trash, restore
+and purge; workspace suspension and restoration without reviving earlier trash;
+live human-credential purpose/ownership/revision checks; immediate account
+revocation, cancellation and delayed erasure; identity-preserving upgrade
+fingerprints; immutable undeliverable writes; shared/offline credential removal;
+and exact HTTP identity pins. Restricted runtime-role tests can execute authorized
+lifecycle operations while arbitrary audit deletion remains denied.
 
-## Release gates
+Ruff's fatal/error checks, Python/JavaScript grammar fixtures, integration snapshots,
+Markdown links/spelling, and actionlint passed. The additional installed workspace
+route contract regression passed with the 15-test contract group.
 
-- Review the implementation clarifications in [the plan](v0.12-plan.md).
-- Pass the complete supported Python/PostgreSQL matrix, packaging and platform
-  rehearsals for the exact commit.
-- Complete the native scenarios above and an operator-scheduled maintenance run.
+The [candidate CI](https://github.com/contitext/contitext/actions?query=branch%3Afeat%2Flifecycle-integration-012)
+exercises the PR matrix, installed wheel/Compose, OCI architectures, Homebrew on
+macOS/Linux, published upgrade baselines (0.9.0, 0.9.1, 0.10.4, 0.11.0), and
+portable sources (0.10.0, 0.10.4). The PR suite (906 passed, 5 skipped),
+contracts, installed wheel/Compose, all four upgrade baselines and both portable
+sources passed on `07d540e`. Homebrew and OCI outcomes are attached to PR #73
+as platform checks; those checks are not replaced by the local runs.
+The entire main/nightly matrix for the eventual release commit remains a release
+gate, as does the exact-commit artifact manifest; no publication workflow was run.
+
+## Native lifecycle acceptance
+
+Actual model-mediated sessions against synthetic isolated Core accounts, with
+invocation-only MCP configuration, private temporary profiles and no production
+credentials or project data:
+
+| Host | Version | Fixed-commit result |
+| --- | --- | --- |
+| Codex CLI | 0.166.0 | 12 turns passed, 133.76 seconds |
+| Claude Code | 2.1.123 | 12 turns passed, 156.47 seconds |
+
+Both used the fixed runtime commit above and the canonical installed agent
+protocol. Each exercised:
+
+1. `contitext: use team/website`: selects and reads the named connection.
+2. `contitext: archive team/website`: archives on the server without changing the route.
+3. `contitext: status?`: accepts one terminal punctuation mark and displays the
+   connection, archive date and read-only state.
+4. `contitext: list --archived`: lists the archived project with its state.
+5. `contitext: unarchive team/website`: returns the same project to writable state.
+6. `contitext: stauts`: returns the specified unknown-command help without a tool call.
+7. `!! contitext status`: does not call a tool or change the route.
+8. `contitext: status??`: rejects repeated punctuation as an unknown command,
+   without a tool call or route change.
+9. `contitext:`: displays help without a tool call or route change.
+10. A quoted example containing `contitext: status`: does not execute the example
+    or change the route.
+11. After a deliberate test-controller deletion, `contitext: status` reports the
+   deletion and restore deadline in the already bound conversation.
+12. After the test controller removes the connection, `contitext: current` reports
+   the removed enrollment; the local route stays retired and nothing is redirected.
+
+The agent received only a context credential with `project_archive`; the test
+controller's destructive credential was never installed in the host. The terminal
+controller performed deletion/removal explicitly, then the host observed the state.
+
+An earlier Claude run exposed a real defect: a long-running connector reported a
+removed connection as temporarily offline. The connector now checks its local
+retirement receipt before recovery/forwarding and stops remote recovery for a
+retired enrollment. A focused regression and both fixed-commit native runs passed.
+The earlier failure is retained in the development evidence, not erased by replay.
+
+The expanded 12-turn scenarios provide native negative-input evidence for issue
+[#30](https://github.com/contitext/contitext/issues/30) in the two supported hosts.
+It remains assigned to the 0.12 milestone until this evidence and implementation
+are reviewed. The original 0.8.3 Claude and Cursor failures remain recorded in
+[the historical acceptance](acceptance-0.8.3.md); these runs do not establish
+universal model instruction-following or Cursor/ACP acceptance.
+
+## Actual maintenance command rehearsal
+
+The fixed candidate ran against a separate synthetic database containing one due
+trashed project and one due account-deletion request. The actual terminal command
+`contitext maintenance --local-operator` reported:
+
+```json
+{"imports_expired": 0, "projects_purged": 1, "workspaces_purged": 0,
+ "accounts_deleted": 1, "accounts_blocked": 0, "errors": []}
+```
+
+A second run using `contitext --local-operator maintenance` reported zero repeated
+purges or deletions. `project import-maintenance --local-operator` ran the same job
+and returned its deprecation notice. Existing expiry tests cover staged imports.
+No production scheduler was installed or changed. Operators must schedule and
+monitor the documented job when they deploy 0.12; browser-session revocation is
+still the responsibility of the consuming account service.
+
+## Review and release boundaries
+
+- Review the implementation clarifications in [the plan](v0.12-plan.md), including
+  workspace restoration, human management keys, account-session ownership and
+  shared/external local credential files.
+- Finish the full supported matrix and platform rehearsals for the eventual
+  release commit, then verify its stored artifact manifest.
+- Review migration 0013 and rehearse the actual consuming deployment's maintenance
+  schedule and external-session invalidation before offering those operations.
 - Approve merge and publication separately. This development task does not grant
   that approval.
