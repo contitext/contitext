@@ -76,13 +76,13 @@ The original operation ID reconciles a lost purge response after deletion.
 Receipts retain identifiers and outcomes for audit; backup retention and external
 cache cleanup remain operator responsibilities.
 
-Workspace purge is not complete account or principal erasure. Personal principal
-names, external issuer/subject associations, credential labels and operation/audit
-metadata can remain after the last workspace is removed. Core 0.9.0 has no supported
-identity-erasure operation. Do not mutate Core tables to work around this boundary
-or describe workspace purge as complete account deletion. A supported, idempotent
-identity-erasure interface is targeted as a separate 0.10 follow-up; operators
-requiring it must wait for a released and validated implementation.
+Workspace purge alone is not account or principal erasure: identity associations,
+credential labels and shared metadata can remain. Since 0.10, operators can use
+[identity erasure](identity-erasure.md) through `OperatorV1` after purging or
+transferring the principal's owned workspaces and resolving shared ownership.
+Use its preview, confirmation and idempotency contract; do not edit Core tables
+to imitate account deletion. Contributions in other owners' projects remain with
+pseudonymous attribution as documented by that operation.
 
 ## Database roles and migration
 

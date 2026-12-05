@@ -1,10 +1,10 @@
 # Security
 
 Contitext supports self-hosted and authenticated remote Core deployments. Report
-vulnerabilities privately through the repository's GitHub security advisory reporting feature.
+vulnerabilities privately through [GitHub security advisories](https://github.com/contitext/contitext/security/advisories/new)
+or email **support@contitext.org** with `Security` in the subject.
 Do not include tokens, database dumps, personal conversations, or project secrets
-in public issues. If private reporting is unavailable, open an issue requesting a
-private contact without disclosing exploit details.
+in public issues. Use the email route if GitHub private reporting is unavailable.
 
 Bearer credentials authorize a server-side principal. Project reader/writer/owner
 ACLs are checked for REST and MCP calls. Database credentials, Docker access, and
@@ -27,8 +27,10 @@ Store credentials and backups outside Git. Events can contain sensitive project
 content; they are not automatically redacted. Scope selection and lifecycle limits
 are documented in [API contracts](docs/api.md). Review them before enabling clients.
 
-The project is supported on a best-effort basis; security fixes will
-target the latest release. Do not assume older versions receive backports.
+The currently supported minor series is **0.11.x**. Security fixes target its
+latest patch release. Older minor series do not receive guaranteed backports.
+Support moves to the new current minor when it is released; development branches
+are not supported releases.
 
 Markdown reader exports contain authorized project content in local files. Protect
 that folder like a backup. ACL revocation prevents future database reads, but

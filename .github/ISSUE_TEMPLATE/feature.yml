@@ -1,0 +1,14 @@
+name: Feature request
+description: Describe a user need and the outcome you want.
+body:
+  - type: textarea
+    id: problem
+    attributes: {label: What work is difficult today?, description: Describe the real workflow and who it affects.}
+    validations: {required: true}
+  - type: textarea
+    id: outcome
+    attributes: {label: Desired outcome}
+    validations: {required: true}
+  - type: textarea
+    id: alternatives
+    attributes: {label: Alternatives considered}
