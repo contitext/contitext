@@ -49,8 +49,8 @@ separate from interactive tool calls.
 ## Recovery and outcomes
 
 Local initialization and tool discovery do not wait for the remote service.
-In the unreleased development version, an immediate first tool call waits up to
-five seconds for the initial connection attempt to finish. This supports clients
+Since 0.10.3, an immediate first tool call waits up to five seconds for the initial
+connection attempt to finish. This supports clients
 that launch a fresh stdio process for each call. Waiting is cancellable and does
 not replay or retain a request after cancellation or timeout. An unfinished
 initial attempt reports `connection_starting`, rather than claiming an outage.
