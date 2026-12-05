@@ -80,6 +80,8 @@ def test_non_tty_and_wrong_confirmation_refuse(monkeypatch):
     with pytest.raises(ResolutionError):confirm_exact('team/project')
     with pytest.raises(ResolutionError):confirm_exact('team/project','team/other')
     assert confirm_exact('team/project','team/project')=='team/project'
+    with pytest.raises(ResolutionError,match='--purge-confirm team/project'):
+        confirm_exact('team/project',option='--purge-confirm')
 
 
 def test_quarantine_does_not_touch_other_targets_or_rewrite_requests(tmp_path):

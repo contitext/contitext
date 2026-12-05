@@ -22,13 +22,13 @@ class LifecycleCLIError(ResolutionError):
     pass
 
 
-def confirm_exact(reference, supplied=None, *, label='Confirm'):
+def confirm_exact(reference, supplied=None, *, label='Confirm', option='--confirm'):
     if supplied is not None:
         if supplied != reference:
             raise LifecycleCLIError('confirmation must equal the exact reference')
         return reference
     if not sys.stdin.isatty() or not sys.stdout.isatty():
-        raise LifecycleCLIError(f'non-interactive operation refused; pass --confirm {reference} explicitly')
+        raise LifecycleCLIError(f'non-interactive operation refused; pass {option} {reference} explicitly')
     if input(f'{label} by typing {reference}: ') != reference:
         raise LifecycleCLIError('confirmation did not match; nothing changed')
     return reference
@@ -179,7 +179,7 @@ def run(args):
         if destructive:
             print(json.dumps(state,indent=2),file=sys.stderr)
             confirm_exact(reference,args.confirm)
-            if args.action=='purge':confirm_exact(reference,args.purge_confirm,label='Permanently purge; confirm again')
+            if args.action=='purge':confirm_exact(reference,args.purge_confirm,label='Permanently purge; confirm again',option='--purge-confirm')
         operation=args.operation_id or uuid4()
         body=Change(operation_id=operation,expected_revision=state['lifecycle_revision'],
             expected_membership_revision=state['membership_revision'],expected_access_revision=state['access_revision'],
