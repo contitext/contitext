@@ -175,7 +175,10 @@ Removal lists bound conversations, confirms the exact connection name, attempts
 to revoke its own credential, clears its default and removes the enrollment.
 No project or server content is deleted. Offline revocation produces a warning:
 the credential can remain valid until expiry; revoke it in the instance's control
-panel or ask its operator.
+panel or ask its operator. Missing or damaged local credential files also do not
+block removal; remaining files are retained and the warning explains how to
+revoke the server credential. If another connection cannot be inspected safely,
+revocation and credential-file deletion are skipped to protect that connection.
 
 Credentials shared by other registered connections are never revoked or deleted.
 An external private credential file can also be used by clients outside the

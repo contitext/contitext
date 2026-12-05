@@ -12,7 +12,9 @@ Core 0.11.0 and its separate production deployment remain the released baseline.
 Runtime validation uses commit `46f00a83ae9be3227f2c74920bc11e0f06c75c95` in a
 clean, detached checkout. Subsequent installed-API allowlist changes add the
 reviewed workspace lifecycle endpoints to the deployment rehearsal and test that
-allowlist against the REST contract; they do not change runtime code.
+allowlist against the REST contract. A subsequent connection-removal recovery fix
+is identified separately below; the fixed-commit results do not imply that later
+runtime code was present in those builds.
 
 The wheel and source archive built from that clean commit passed distribution
 inventory/build-identity checks and `twine check`. Generated metadata was frozen
@@ -101,6 +103,20 @@ It remains assigned to the 0.12 milestone until this evidence and implementation
 are reviewed. The original 0.8.3 Claude and Cursor failures remain recorded in
 [the historical acceptance](acceptance-0.8.3.md); these runs do not establish
 universal model instruction-following or Cursor/ACP acceptance.
+
+## Connection-removal credential recovery follow-up
+
+Final review found that a missing or damaged local credential file could stop
+`connection remove` before retiring the enrollment. Local removal now succeeds
+with an explicit warning about server revocation. Unknown sharing relationships
+preserve credentials rather than disrupting another connection, and a credential
+file disappearing after revocation does not falsely report removal failure.
+
+The 12 removal regressions passed, including missing, malformed, non-private and
+concurrently removed files, shared credentials, offline removal, route revisions
+and undeliverable write preservation. Post-fix full-suite, native and platform
+results are recorded in the validation comment and checks on PR #73, separately
+from the earlier fixed-runtime evidence above.
 
 ## Actual maintenance command rehearsal
 

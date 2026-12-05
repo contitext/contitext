@@ -17,7 +17,9 @@
   after purge or erasure, and while lifecycle state or receipts would be lost.
 - Add `connection remove`, retired conversation routes, private undeliverable
   pending writes and doctor diagnostics. Shared or externally managed credential
-  files require explicit ownership confirmation before removal.
+  files require explicit ownership confirmation before removal. Missing or damaged
+  credential files do not prevent local removal; uncertain shared credentials are
+  retained and the remaining server-revocation obligation is reported.
 - Add reversible chat archive/unarchive and `list --archived` through the installed
   helper. Accept exactly one trailing `?`, `.`, `。` or `？` on command names;
   arguments and first-line/user-authorship boundaries remain unchanged (#29).

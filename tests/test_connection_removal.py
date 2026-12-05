@@ -75,6 +75,49 @@ def test_offline_removal_warns_and_dry_run_changes_nothing(tmp_path,monkeypatch)
     assert any('remains valid until expiry' in warning for warning in result['warnings'])
 
 
+@pytest.mark.parametrize('damage', ['missing', 'malformed', 'not_private'])
+def test_unavailable_local_credential_does_not_block_removal(tmp_path, monkeypatch, damage):
+    args, profile, state, candidate, calls, token = fixture(tmp_path, monkeypatch)
+    if damage == 'missing':
+        token.unlink()
+    elif damage == 'malformed':
+        token.write_text('{broken')
+    else:
+        token.chmod(0o644)
+    result = remove(args)
+    assert result['removed'] and not result['credential_revoked'] and not calls
+    assert not load_registry(args.connections_file)['connections']
+    assert load_registry(args.connections_file)['default'] is None
+    assert current(args.connections_file, 'scope')['state'] == 'removed'
+    assert report(state)['count'] == 1
+    assert token.exists() is (damage != 'missing')
+    assert any('server credential may remain valid until expiry' in value for value in result['warnings'])
+
+
+def test_unreadable_other_credential_preserves_potentially_shared_secret(tmp_path, monkeypatch):
+    args, profile, state, candidate, calls, token = fixture(tmp_path, monkeypatch, shared=True)
+    _, other_entry, _ = entry_for(args.connections_file, 'work')
+    other_path = Path(other_entry['profile'])
+    other = json.loads(other_path.read_text())
+    other['transport']['credential_file'] = str(tmp_path / 'missing-key.json')
+    atomic_json(other_path, other)
+    result = remove(args)
+    assert result['removed'] and not result['credential_revoked'] and not calls
+    assert token.exists() and 'work' in load_registry(args.connections_file)['connections']
+    assert any('could not be verified' in value for value in result['warnings'])
+
+
+def test_credential_disappearing_after_revocation_does_not_report_failed_removal(tmp_path, monkeypatch):
+    args, profile, state, candidate, calls, token = fixture(tmp_path, monkeypatch)
+    def revoke(*args, **kwargs):
+        token.unlink()
+        return {'revoked': True}
+    monkeypatch.setattr('contitext.lifecycle_cli.Remote.request', revoke)
+    result = remove(args)
+    assert result['removed'] and result['credential_revoked']
+    assert current(args.connections_file, 'scope')['state'] == 'removed'
+
+
 def test_non_tty_and_wrong_confirmation_refuse(monkeypatch):
     monkeypatch.setattr('sys.stdin.isatty',lambda:False)
     with pytest.raises(ResolutionError):confirm_exact('team/project')

@@ -15,6 +15,14 @@ from contitext.session_client import http_token
 from contitext.undeliverable import directories, move
 
 
+def credential_digest(profile):
+    try:
+        return hashlib.sha256(http_token(profile).encode()).digest()
+    except (ResolutionError, OSError):
+        # Losing local authentication must not make an enrollment irremovable.
+        return None
+
+
 def remove(args):
     registry_path=args.connections_file
     name,entry,profile=entry_for(registry_path,args.name)
@@ -47,16 +55,28 @@ def remove(args):
                 if value.get('identity')==identity:current_routes.append((path,value))
         if current_routes!=routes:
             raise ResolutionError('conversation routes changed; review removal again')
-        candidate_digest=hashlib.sha256(http_token(profile).encode()).digest() if credential else None
-        for other,other_entry in registry['connections'].items():
-            if other==name:continue
-            _,_,other_profile=entry_for(registry_path,other)
-            if credential and 'credential_file' in other_profile:
-                same_file=Path(other_profile['credential_file']).resolve()==credential.resolve()
-                same_token=hashlib.sha256(http_token(other_profile).encode()).digest()==candidate_digest
-                if same_file or same_token:shared=True
+        candidate_digest=credential_digest(profile) if credential else None
+        sharing_unknown=False
+        if candidate_digest is not None:
+            for other in registry['connections']:
+                if other==name:continue
+                try:
+                    _,_,other_profile=entry_for(registry_path,other)
+                except (ResolutionError,OSError):
+                    sharing_unknown=True
+                    continue
+                if 'credential_file' in other_profile:
+                    other_digest=credential_digest(other_profile)
+                    if other_digest is None:
+                        sharing_unknown=True
+                    elif other_digest==candidate_digest:
+                        shared=True
         if shared:
             warnings.append('Credential is shared with another connection; it was not revoked or deleted. Revoke it only after updating the other connection.')
+        elif credential and candidate_digest is None:
+            warnings.append('The local credential is unavailable; it could not be revoked and any remaining credential file was retained. The server credential may remain valid until expiry; revoke it in the instance control panel or ask its operator.')
+        elif sharing_unknown:
+            warnings.append('Other connection credentials could not be verified; this credential was not revoked or deleted to avoid disrupting them. Confirm their credentials before revoking this one in the instance control panel.')
         elif credential:
             try:
                 asyncio.run(inspect_profile(profile,timeout=5))
@@ -88,16 +108,21 @@ def remove(args):
         else:
             current=read_local_json(profile_path,private=True)
             if current.get('identity')==identity:profile_path.unlink()
-        if credential and not shared:
+        if credential and candidate_digest is not None and not shared and not sharing_unknown:
             # External files may be used by clients outside this registry. The
             # user can explicitly confirm ownership; otherwise retain them.
             if getattr(args,'remove_credential_file',False):
-                info=credential.lstat()
-                if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_mode&0o077 or info.st_nlink!=1:
-                    warnings.append('Credential file was not an exclusively owned private regular file; retained.')
-                elif hashlib.sha256(http_token(profile).encode()).digest()!=candidate_digest:
-                    warnings.append('Credential file changed during removal; retained.')
-                else:credential.unlink()
+                try:
+                    info=credential.lstat()
+                    if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_mode&0o077 or info.st_nlink!=1:
+                        warnings.append('Credential file was not an exclusively owned private regular file; retained.')
+                    elif credential_digest(profile)!=candidate_digest:
+                        warnings.append('Credential file changed during removal; retained.')
+                    else:credential.unlink()
+                except FileNotFoundError:
+                    pass  # Already absent; the enrollment is still removed.
+                except OSError:
+                    warnings.append('Credential file could not be deleted; the local connection was removed. Remove the file after checking its permissions and other clients.')
             else:
                 warnings.append('External credential file retained to protect other clients. Remove it only after confirming no other client uses it; --remove-credential-file declares that ownership explicitly.')
     return {**preview,'removed':True,'credential_revoked':revoked,'undeliverable_writes':moved,'warnings':warnings,
