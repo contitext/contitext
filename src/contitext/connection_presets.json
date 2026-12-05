@@ -1,0 +1,8 @@
+{
+  "contitext-cloud": {
+    "name": "Contitext Cloud",
+    "url": "https://api.contitext.com/mcp",
+    "hostname": "api.contitext.com",
+    "instance_id": null
+  }
+}

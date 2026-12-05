@@ -56,7 +56,7 @@ release = ["build>=1.2,<2.0", "twine>=6,<7"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-contitext = ["plugin_templates/*.py", "plugin_templates/*.mjs", "_build_info.json", "agent_protocol.md"]
+contitext = ["plugin_templates/*.py", "plugin_templates/*.mjs", "_build_info.json", "agent_protocol.md", "connection_presets.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

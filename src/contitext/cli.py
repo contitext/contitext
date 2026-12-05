@@ -221,9 +221,15 @@ def main(argv: list[str] | None = None) -> None:
             parser.error(str(error))
         return
     if args.command in {'project', 'workspace', 'principal', 'access', 'credential', 'export', 'migrate', 'admin', 'instance'}:
-        from contitext.connections import selected_for_cli, remote_project
+        from contitext.connections import selected_for_cli, remote_project, all_projects, selection_metadata
         from contitext.resolution import ResolutionError
         try:
+            if args.command == 'project' and args.action == 'list' and args.all:
+                if args.local_operator:
+                    raise ResolutionError('--all lists named connections; it cannot be combined with --local-operator')
+                import asyncio
+                print(json.dumps(asyncio.run(all_projects(args)), indent=2))
+                return
             selected = selected_for_cli(args)
             if selected is not None:
                 if args.command != 'project':
@@ -231,7 +237,10 @@ def main(argv: list[str] | None = None) -> None:
                 import asyncio
                 name, entry, profile = selected
                 result = asyncio.run(remote_project(args, profile))
-                print(json.dumps({'connection': name, **profile['_contitext'], **result}, indent=2))
+                metadata = selection_metadata(name, profile, args.connection_source, result.get('project_id'))
+                if 'projects' in result:
+                    result['projects'] = [{**p, 'label': f"{name} · {p['project_id']}"} for p in result['projects']]
+                print(json.dumps({**result, **metadata}, indent=2))
                 return
         except (ResolutionError, OSError, ValueError) as error:
             parser.error(str(error))

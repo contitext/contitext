@@ -1,4 +1,4 @@
-"""Private conversation routes. CLI defaults never participate in selection.
+"""Private conversation routes. Defaults only apply before a route is selected.
 
 The one-shot selection helper uses the same Core MCP operations as an agent;
 it is not a multiplexing MCP endpoint. Independent connectors enforce the result.
@@ -66,8 +66,21 @@ def current(registry, scope):
     path=route_path(directory,scope)
     with mapping_lock(path):
         route=load_route(path,scope)
-    return {'state':'selected' if route else 'unselected',
-            'revision':route['revision'] if route else 'unbound','route':route}
+    result = {'state':'selected' if route else 'unselected',
+              'revision':route['revision'] if route else 'unbound','route':route}
+    if route is not None:
+        from contitext.connections import resolve_selection, selection_metadata
+        (name, _, profile), source = resolve_selection(registry, route=route)
+        result.update(selection_metadata(name, profile, source, route['binding']['project_id']))
+    return result
+
+
+def resolve(registry, scope, name=None):
+    """Read-only selection for list/create/use, without probing or binding."""
+    from contitext.connections import resolve_selection, selection_metadata
+    observed = current(registry, scope)
+    (name, _, profile), source = resolve_selection(registry, name, observed['route'])
+    return {**selection_metadata(name, profile, source), 'revision': observed['revision']}
 
 
 def effective_connection(profile, scope):
@@ -138,7 +151,7 @@ async def require_routing(client):
 
 
 async def select(registry, name, scope, session, project, revision, *, handoff=None, no_unsaved_work=False):
-    from contitext.connections import entry_for, load_registry
+    from contitext.connections import resolve_selection, selection_metadata
     if not isinstance(session,str) or not session.strip() or len(session)>512:
         raise RouteError('a stable session identifier is required')
     path=route_path(registry.parent/'.contitext-routes',scope,create=True)
@@ -146,14 +159,10 @@ async def select(registry, name, scope, session, project, revision, *, handoff=N
         old=load_route(path,scope)
         if revision != (old['revision'] if old else 'unbound'):
             raise RouteError('conversation route changed; reread it before selecting')
-        if name is None:
-            entries=load_registry(registry)['connections']
-            candidates=[n for n,e in entries.items() if old and e['connection_id']==old['identity']['connection_id']]
-            if not old and len(entries)==1: candidates=list(entries)
-            if len(candidates)!=1:
-                raise RouteError('select a connection explicitly; CLI defaults do not select a conversation')
-            name=candidates[0]
-        name,entry,target=entry_for(registry,name)
+        try:
+            (name,entry,target), source = resolve_selection(registry, name, old)
+        except ResolutionError as error:
+            raise RouteError(str(error)) from None
         same_target=old is not None and old['identity']==target['_contitext'] and old['binding']['project_id']==project
         if old is not None and not same_target and not no_unsaved_work and handoff is None:
             raise RouteError('save material unsaved work in a handoff, or explicitly attest there is none')
@@ -198,7 +207,8 @@ async def select(registry, name, scope, session, project, revision, *, handoff=N
                            'identity':target['_contitext'],'profile':entry['profile'],'binding':target_binding}
                     phase='publish_route'
                     atomic_json(path,route)
-                    return {'connection':name,'route':route,'context':context,
+                    return {**selection_metadata(name,target,source,target_binding['project_id']),
+                            'route':route,'context':context,
                             'previous_handoff_event_id':receipt['event_id'] if receipt else None}
         except Exception:
             # Core writes cannot be rolled back across independent servers. Keep
@@ -219,9 +229,11 @@ async def select(registry, name, scope, session, project, revision, *, handoff=N
 
 
 def add_arguments(actions):
-    parser=actions.add_parser('route',help='Inspect or explicitly select a conversation route; ignores the CLI default.')
+    parser=actions.add_parser('route',help='Inspect or select a conversation route; the default never overrides an active route.')
     sub=parser.add_subparsers(dest='route_action',required=True)
     show=sub.add_parser('current');show.add_argument('--scope-id',required=True)
+    resolution=sub.add_parser('resolve',help='Read-only connection choice for list/create/use.')
+    resolution.add_argument('--scope-id',required=True);resolution.add_argument('--connection')
     use=sub.add_parser('select');use.add_argument('--connection')
     use.add_argument('--scope-id',required=True);use.add_argument('--session-id',required=True)
     use.add_argument('--project',required=True);use.add_argument('--expect-revision',required=True)
@@ -232,5 +244,6 @@ def add_arguments(actions):
 
 def manage(args):
     if args.route_action=='current':return current(args.connections_file,args.scope_id)
+    if args.route_action=='resolve':return resolve(args.connections_file,args.scope_id,args.connection)
     return asyncio.run(select(args.connections_file,args.connection,args.scope_id,args.session_id,
         args.project,args.expect_revision,handoff=args.handoff_file,no_unsaved_work=args.no_unsaved_work))
