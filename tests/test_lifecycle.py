@@ -191,7 +191,7 @@ def test_suspension_hides_trash_metadata_and_blocks_restore(actors):
     with factory.begin() as session:
         policy=session.get(WorkspacePolicy,ids['workspace'])
         if policy is None:
-            policy=WorkspacePolicy(workspace_id=ids['workspace']);session.add(policy)
+            policy=WorkspacePolicy(workspace_id=ids['workspace'],limits={});session.add(policy)
         policy.suspended_at=datetime.now(timezone.utc)
     assert api.projects(human,trash=True)['projects']==[]
     with pytest.raises(ProjectNotFoundError):change(api,human,'team/project','restore')

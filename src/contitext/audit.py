@@ -93,7 +93,9 @@ def append(session, facts, *, visibility='security', workspace_id=None, project_
     if facts['outcome'] != 'success':
         visibility, workspace_id, project_id, event_id, subject_principal_id = 'security', None, None, None, None
         subject_credential_id = subject_credential_kind = related_credential_id = None
-        import_id = import_events = import_bytes = lifecycle_operation_id = None
+        import_id = import_events = import_bytes = None
+        # The validated request UUID correlates a failed lifecycle operation;
+        # it is not a claim about a visible target or a content field.
     def identifier(key):
         return UUID(facts[key]) if facts.get(key) else None
     row = OperationAudit(id=uuid4(), correlation_id=identifier('correlation_id'),
