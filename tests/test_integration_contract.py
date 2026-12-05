@@ -84,3 +84,9 @@ def test_single_punctuation_does_not_touch_arguments():
     assert value['command']=='search' and value['args']=='Project? --connection work\nKeep。  '
     for token in ('status??','status?.','status。？','status？？','status...?'):
         assert parse_chat_command('contitext: '+token)['action']=='error'
+
+
+def test_installed_workspace_route_rehearsal_matches_the_reviewed_surface():
+    schema=script('contract_snapshots').documents()['rest-openapi.json']
+    actual={path:set(methods) for path,methods in schema['paths'].items() if '/workspaces' in path}
+    assert actual==script('check_public_api').WORKSPACE_ROUTES
