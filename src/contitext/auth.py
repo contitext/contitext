@@ -28,7 +28,7 @@ class GrantDeniedError(RuntimeError):
 
 GRANT_OPERATIONS = frozenset({
     "project_list", "project_create", "project_bind", "project_current",
-    "context_get", "context_search", "context_record", "context_handoff", "export",
+    "context_get", "context_search", "context_record", "context_handoff", "export", "project_import",
 })
 
 

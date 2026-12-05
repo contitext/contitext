@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        baseline: ['0.9.0', '0.9.1']
+        baseline: ['0.9.0', '0.9.1', '0.10.4']
     services:
       postgres:
         image: postgres:18
@@ -248,3 +248,37 @@ jobs:
           export BASE_FORMULA="$GITHUB_WORKSPACE/baseline/contitext.rb"
           export GITHUB_WORKSPACE="$GITHUB_WORKSPACE/tap"
           bash "$GITHUB_WORKSPACE/scripts/acceptance.sh"
+  portable-source:
+    name: Published ${{ matrix.baseline }} package source
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        baseline: ['0.10.0', '0.10.4']
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: contitext
+          POSTGRES_PASSWORD: ci-portable-only
+          POSTGRES_DB: contitext_portable_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U contitext -d contitext_portable_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: postgresql+psycopg://contitext:ci-portable-only@127.0.0.1:5432/contitext_portable_test
+      CONTITEXT_UPDATE_CHECK: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install '.[test]'
+      - name: Test an independently installed published source
+        env:
+          BASELINE_VERSION: ${{ matrix.baseline }}
+        run: |
+          python -m venv "$RUNNER_TEMP/source"
+          "$RUNNER_TEMP/source/bin/python" -m pip install "contitext==$BASELINE_VERSION"
+          python -I scripts/check_package_source.py --baseline-python "$RUNNER_TEMP/source/bin/python" --baseline "$BASELINE_VERSION" --directory "$RUNNER_TEMP/source-acceptance"

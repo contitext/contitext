@@ -44,7 +44,8 @@ deployment paths, two independently authenticated agents and a visible handoff.
 See [release validation](docs/acceptance-0.10.md), [named connections](docs/connections.md),
 [collaboration authority](docs/collaboration-actors.md), [sharing](docs/sharing-cli.md),
 and [upgrade and recovery](docs/upgrading-to-0.10.md). The [roadmap](docs/roadmap.md)
-separates delivered 0.10 collaboration from planned 0.11 migration/onboarding work.
+separates delivered 0.10 collaboration from the 0.11 project-package and
+create-only import implementation under review.
 The [0.8.x automation plan](docs/automation-0.8.md) records the feature deliveries.
 See [agent coverage](docs/agent-coverage.md), [hook diagnostics](docs/hook-diagnostics.md)
 and the [completed client plan](docs/clients-0.8.2.md) for capabilities and boundaries.

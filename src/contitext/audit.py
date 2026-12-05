@@ -86,12 +86,14 @@ def authorized_target(session, project):
 def append(session, facts, *, visibility='security', workspace_id=None, project_id=None,
            event_id=None, subject_principal_id=None, subject_credential_id=None, subject_credential_kind=None,
            related_credential_id=None, previous_role=None, new_role=None,
-           authorization_revision=None, operator_reference=None):
+           authorization_revision=None, operator_reference=None,
+           import_id=None, import_events=None, import_bytes=None):
     # The fixed schema has no arbitrary JSON/details field. Denials deliberately
     # discard targets even when the caller supplied a plausible reference.
     if facts['outcome'] != 'success':
         visibility, workspace_id, project_id, event_id, subject_principal_id = 'security', None, None, None, None
         subject_credential_id = subject_credential_kind = related_credential_id = None
+        import_id = import_events = import_bytes = None
     def identifier(key):
         return UUID(facts[key]) if facts.get(key) else None
     row = OperationAudit(id=uuid4(), correlation_id=identifier('correlation_id'),
@@ -105,7 +107,8 @@ def append(session, facts, *, visibility='security', workspace_id=None, project_
         subject_credential_kind=subject_credential_kind, related_credential_id=related_credential_id,
         previous_role=previous_role, new_role=new_role,
         authorization_revision=authorization_revision, operation=facts['operation'],
-        outcome=facts['outcome'], visibility=visibility)
+        outcome=facts['outcome'], visibility=visibility,
+        import_id=import_id, import_events=import_events, import_bytes=import_bytes)
     try:
         session.add(row)
         session.flush()

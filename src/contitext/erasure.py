@@ -191,6 +191,12 @@ def erase_identity(operator, request: ErasureRequest) -> ErasureResult:
         session.execute(delete(ExternalIdentity).where(ExternalIdentity.principal_id == principal.id))
         session.execute(delete(ScopeBinding).where(ScopeBinding.principal_id == principal.id))
         session.execute(delete(ProjectACL).where(ProjectACL.principal_id == principal.id))
+        from contitext.imports import _clear, ACTIVE
+        from contitext.models import ProjectImport
+        for staged in session.scalars(select(ProjectImport).where(
+                ProjectImport.creator_principal_id == principal.id,
+                ProjectImport.state.in_(ACTIVE)).with_for_update()):
+            _clear(session, staged, 'aborted')
         # Prior operator receipts can contain credential names and workspace
         # labels. Keep operation identity/digests, redact results for this actor.
         receipts = session.scalars(select(OperatorOperation).where(

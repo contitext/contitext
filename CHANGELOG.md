@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Add `project package`, offline `project package-verify`, and resumable
+  create-only `project import` for the 0.11 development cycle. Explicit batch
+  mappings and verified named HTTP connections never change conversation routes.
+- Add migration 0012, bounded import staging, owner-only `project_import`,
+  asynchronous HTTP activation with live authorization checks, expiry maintenance,
+  and atomic publication of complete projects. No ACLs or credentials are copied.
+- Preserve equal-timestamp event order when IDs collide, rewrite internal
+  lifecycle references, retain earliest historical origins, and verify normalized
+  destination content before committing. Portable exports report imported
+  provenance without asserting local authentication.
+- Refuse schema downgrade after any completed import, including after workspace
+  purge. Add the import guide, upgrade procedure and explicit pending real-use
+  release gates. No live migration or deployment is part of this change.
+
 - Add maintainer and engineering-workflow documentation, a design reading guide,
   and a documentation index preserving historical release validation.
 

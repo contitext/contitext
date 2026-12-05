@@ -8,6 +8,7 @@
 - [Client coverage and limitations](agent-coverage.md)
 - [Self-hosting](self-hosting.md) and [remote self-hosting](remote-self-hosting.md)
 - [Version visibility and manual upgrades](upgrading.md)
+- [Project packages and create-only import (0.11 development)](project-import.md)
 
 ## Architecture and design
 
@@ -26,6 +27,12 @@
 - [Upgrade and recovery for Core 0.10](upgrading-to-0.10.md)
 - [Changelog](../CHANGELOG.md)
 - [Roadmap: delivered and planned work](roadmap.md)
+
+## 0.11 development validation
+
+- [Approved package/import plan](v0.11-plan.md)
+- [Upgrade and downgrade boundaries](upgrading-to-0.11.md)
+- [Acceptance evidence and pending real-use gates](acceptance-0.11.0.md)
 
 ## Historical release records
 
