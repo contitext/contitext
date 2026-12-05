@@ -264,6 +264,8 @@ def test_config_job_after_restart_needs_fresh_authentication(destination, tmp_pa
     identifier, _ = stage(service, owner, path)
     service.finalize(owner, identifier)
     service.queue(owner, identifier)
+    with factory.begin() as session:
+        session.get(ProjectImport, identifier).updated_at = func.clock_timestamp() - timedelta(seconds=6)
     worker = ImportWorker(factory)
     worker.run_once()
     status = service.status(owner, identifier)
@@ -442,3 +444,37 @@ def test_many_event_batches_preserve_order_and_actual_report(destination, tmp_pa
     assert result['report']['activated']['stored_bytes']==finalized['report']['destination_stored_bytes']
     assert result['stored_bytes']==0
     assert result['report']['activated']['content_sha256']==report['manifest']['events']['content_sha256']
+
+
+def test_worker_preserves_durable_queue_during_writer_fence(destination, tmp_path):
+    from contitext.import_worker import ImportWorker
+    service, owner, factory, _ = destination
+    path, _ = package(tmp_path)
+    identifier, _ = stage(service, owner, path)
+    service.finalize(owner, identifier)
+    service.queue(owner, identifier)
+    worker = ImportWorker(factory)
+    fence = tmp_path/'maintenance.fence'
+    fence.write_text('maintenance')
+    worker.service.fence = fence
+    worker.submit(owner, identifier)
+    worker.run_once()
+    assert service.status(owner, identifier)['state']=='activating'
+    fence.unlink()
+    worker.run_once()
+    assert service.status(owner, identifier)['state']=='completed'
+
+
+def test_external_lease_cannot_be_stolen_by_another_worker(destination, tmp_path):
+    from contitext.import_worker import ImportWorker
+    service, owner, factory, _ = destination
+    path, _ = package(tmp_path)
+    identifier, _ = stage(service, owner, path)
+    service.finalize(owner, identifier)
+    first, other = ImportWorker(factory), ImportWorker(factory)
+    service.queue(owner, identifier, worker_id=first.instance_id)
+    first.submit(owner, identifier)
+    other.run_once()
+    assert service.status(owner, identifier)['state']=='activating'
+    first.run_once()
+    assert service.status(owner, identifier)['state']=='completed'

@@ -92,3 +92,28 @@ def test_rest_uses_same_contract(destination, tmp_path):
         assert export.status_code == 200, export.text
         assert export.json()['events'][0]['provenance'] == 'imported'
         assert set(export.json()['events'][0]['origin']) == {'source_instance_id','source_event_id','source_principal_id','source_provenance','source_authentication'}
+
+
+def test_rejected_activation_never_publishes_a_worker_identity(destination, tmp_path):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from contitext.auth import PrincipalIdentity
+    from contitext.import_http import install_rest
+    from test_imports import stage
+    service, owner, factory, _ = destination
+    path, _ = package(tmp_path)
+    identifier, _ = stage(service, owner, path)
+    service.finalize(owner, identifier)
+    class Worker:
+        instance_id = 'test-worker'
+        identities = []
+        def submit(self, *args, **kwargs):
+            self.identities.append(args)
+    worker, app = Worker(), FastAPI()
+    other = PrincipalIdentity(uuid4(), 'Other')
+    install_rest(app, factory, lambda: other, worker)
+    with TestClient(app) as client:
+        response = client.post(f'/v1/imports/{identifier}/activate')
+    assert response.status_code == 404
+    assert worker.identities == []
+    assert service.status(owner, identifier)['state']=='verified'

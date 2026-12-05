@@ -2,16 +2,17 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 import logging
 import threading
 import time
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from contitext.auth import credential_identity
-from contitext.imports import ImportService
+from contitext.imports import ImportJobChanged, ImportService
 from contitext.models import Credential, Principal, ProjectImport
 
 log = logging.getLogger(__name__)
@@ -21,6 +22,7 @@ class ImportWorker:
     def __init__(self, factory):
         self.factory = factory
         self.service = ImportService(factory)
+        self.instance_id = uuid4().hex
         self.pending = {}
         self.lock = threading.Lock()
         self.stop = threading.Event()
@@ -31,8 +33,13 @@ class ImportWorker:
         # Database grants can be revalidated after a restart. External tokens and
         # configuration credentials require a fresh authenticated activation
         # request after a restart or a short queue lease expires.
-        expires = min(time.time() + 60, expires_at) if expires_at is not None else time.time() + 60
+        if identity.credential_kind == 'database':
+            self.wake.set()
+            return
+        now = time.time()
+        expires = min(now + 60, expires_at) if expires_at is not None else now + 60
         with self.lock:
+            self.pending = {key: value for key,value in self.pending.items() if value[1] > now}
             if len(self.pending) >= 1024 and import_id not in self.pending:
                 # The durable job remains recoverable through another POST.
                 return
@@ -53,12 +60,21 @@ class ImportWorker:
         return entry[0] if entry and entry[1] > time.time() else None
 
     def run_once(self):
+        from contitext.service import WriterFencedError
+        try:
+            self.service._writable()
+        except WriterFencedError:
+            return
         with self.factory() as session:
             items = list(session.scalars(select(ProjectImport).where(ProjectImport.state == 'activating')
                 .order_by(ProjectImport.updated_at, ProjectImport.id).limit(32)))
         for item in items:
             if self.stop.is_set():
                 return
+            reference = item.activation_identity or {}
+            if (reference.get('credential_kind') != 'database' and reference.get('worker_id') not in (None, self.instance_id)
+                    and reference.get('lease_expires_at', 0) > time.time()):
+                continue  # A live lease belongs to a different API worker.
             # A session advisory lock coordinates separate API worker processes.
             with self.factory().get_bind().connect() as connection:
                 key = f'contitext:import-worker:{item.id}'
@@ -69,22 +85,27 @@ class ImportWorker:
                 try:
                     identity = self._identity(item)
                     if identity is None:
-                        self._failed(item.id, 'reauthentication_required')
+                        # The queue commit precedes publication of an in-memory
+                        # external/config lease. Allow that handoff to finish.
+                        if (datetime.now(timezone.utc) - item.updated_at).total_seconds() >= 5:
+                            self._failed(item.id, 'reauthentication_required', reference)
                     else:
                         try:
-                            self.service.activate(identity, item.id)
+                            self.service.activate(identity, item.id, expected_identity=reference)
+                        except (WriterFencedError, ImportJobChanged):
+                            pass  # Preserve the queued job across maintenance.
                         except Exception:
                             # Do not copy arbitrary SQL, package content, tokens
                             # or exception text into logs or public receipts.
-                            self._failed(item.id, 'activation_failed; retry with current authority and limits')
+                            self._failed(item.id, 'activation_failed; retry with current authority and limits', reference)
                 finally:
                     connection.execute(text('SELECT pg_advisory_unlock(hashtextextended(:key,0))'), {'key': key})
                     connection.commit()
 
-    def _failed(self, import_id, reason):
+    def _failed(self, import_id, reason, reference):
         with self.factory.begin() as session:
             item = session.scalar(select(ProjectImport).where(ProjectImport.id == import_id).with_for_update())
-            if item is not None and item.state == 'activating':
+            if item is not None and item.state == 'activating' and item.activation_identity == reference:
                 item.state = 'verified'
                 item.activation_identity = None
                 item.last_error = reason

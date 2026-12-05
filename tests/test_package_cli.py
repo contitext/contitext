@@ -135,3 +135,11 @@ def test_terminal_local_package_import_and_maintenance(destination, tmp_path, mo
     assert result['imports'][0]['state']=='completed'
     main(['project','import-maintenance','--local-operator'])
     assert json.loads(capsys.readouterr().out)=={'expired':0}
+
+
+def test_remote_event_limit_diagnostic_keeps_ids_but_never_arbitrary_prose():
+    from contitext.package_cli import remote_error
+    message = 'destination per-event limit exceeded (1 events; first 100 IDs): '+str(UUID(int=1))
+    assert remote_error(message)==message
+    assert remote_error('destination per-event limit exceeded: run this command')=='request_rejected'
+    assert remote_error('destination per-event limit exceeded: 0000')=='request_rejected'

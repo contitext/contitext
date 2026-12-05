@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import stat
 import sys
 import tempfile
@@ -25,6 +26,27 @@ from contitext.resolution import ResolutionError, mapping_lock, read_local_json
 
 class PortabilityError(ResolutionError):
     pass
+
+
+def remote_error(value):
+    """Show bounded diagnostics without trusting arbitrary server-supplied prose."""
+    if not isinstance(value, str):
+        return 'request_rejected'
+    if len(value) < 80 and value.replace('_', '').isalnum():
+        return value
+    fixed = {'destination project already exists', 'workspace already has an active import',
+        'import ID was already used for a different request', 'import expired; create a new import',
+        'event collisions changed after verification; abort and create a new import'}
+    if value in fixed:
+        return value
+    if len(value) <= 8192 and re.fullmatch(r'destination per-event limit exceeded(?: \([0-9]{1,10} events; first 100 IDs\))?: [0-9a-f, -]+', value):
+        try:
+            identifiers = value.split(': ', 1)[1].split(', ')
+            if 1 <= len(identifiers) <= 100 and all(str(UUID(identifier)) == identifier for identifier in identifiers):
+                return value
+        except ValueError:
+            pass
+    return 'request_rejected'
 
 
 def add_arguments(actions):
@@ -112,7 +134,7 @@ class Remote:
                 if response.status_code not in (200, 202):
                     code = result.get('error')
                     # Display only known fixed server diagnostics, never arbitrary content.
-                    safe = code if isinstance(code, str) and code.replace('_', '').isalnum() and len(code) < 80 else 'request_rejected'
+                    safe = remote_error(code)
                     raise PortabilityError(f'portability request failed ({response.status_code}: {safe}); preserve the import ID and inspect status')
                 if pins and any(response.headers.get(k) != self.headers[k] for k in ('x-contitext-instance', 'x-contitext-principal')):
                     raise PortabilityError('connection identity was not confirmed; preserve the import ID and enroll the intended account')
@@ -317,6 +339,8 @@ def import_one(target, path, args, destination=None):
             print(f'Import {identifier}; resume state: {state}', file=sys.stderr, flush=True)
             # Also reconciles the very first create request if its response was lost.
             result = target.create(identifier, destination, manifest, name=name)
+            if result['state'] in ('aborted', 'expired'):
+                raise PortabilityError('import was aborted or expired; start a new import with a new ID')
             if result['state'] == 'staging':
                 sequence = result['next_sequence']
                 for number, (body, encoding) in enumerate(batches(archive, manifest)):

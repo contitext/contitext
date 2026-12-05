@@ -54,17 +54,20 @@ async def handle(request, identity, factory, worker, action, *, expires_at=None)
         else:
             identifier = UUID(request.path_params['import_id'])
             arguments = [identifier]
+            if action == 'queue':
+                keywords = {'worker_id': worker.instance_id, 'expires_at': expires_at}
             if action == 'upload':
                 encoding = {'application/x-ndjson': 'jsonl', 'application/vnd.contitext.event-fragment+json': 'fragment'}.get(request.headers.get('content-type'))
                 if encoding is None:
                     raise ValueError('unsupported import batch content type')
                 arguments += [int(request.path_params['sequence']), bytes(body), request.headers.get('x-content-sha256', '')]
                 keywords = {'encoding': encoding}
-        if action == 'queue':
-            worker.submit(identity, identifier, expires_at=expires_at)
         result = await anyio.to_thread.run_sync(partial(getattr(ImportService(factory), action), identity,
             *arguments, **keywords), abandon_on_cancel=True)
         if action == 'queue' and result['state'] == 'activating':
+            # Only an authorized, committed queue request may supply a worker
+            # identity. Rejected callers cannot overwrite another import's lease.
+            worker.submit(identity, identifier, expires_at=expires_at)
             return JSONResponse(result, 202, headers=headers)
         return JSONResponse(result, headers=headers)
     except AuthenticationError:

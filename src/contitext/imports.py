@@ -38,6 +38,10 @@ class ImportConflict(ValueError):
     """A safe, fixed diagnostic, without package content or other owners' data."""
 
 
+class ImportJobChanged(ImportConflict):
+    """A newer authenticated activation request superseded this worker lease."""
+
+
 def mapped_id(prefix, ordinal):
     if not 1 <= ordinal < 2**64:
         raise PackageError('event ordinal is out of range')
@@ -437,7 +441,7 @@ class ImportService:
             ImportService._quota(session, item.workspace_id, adjusted)
         return total
 
-    def queue(self, identity, import_id):
+    def queue(self, identity, import_id, *, worker_id=None, expires_at=None):
         with self._transaction(identity, 'project_import_activate') as session:
             item, workspace, _ = self._item(session, identity, import_id)
             if item.state == 'completed':
@@ -448,12 +452,14 @@ class ImportService:
             # afresh in memory by the authenticated request, never persisted.
             item.activation_identity = {'principal_id': str(identity.principal_id),
                 'credential_id': str(identity.credential_id) if identity.credential_id else None,
-                'credential_kind': identity.credential_kind, 'resource': identity.resource}
+                'credential_kind': identity.credential_kind, 'resource': identity.resource,
+                'worker_id': worker_id if identity.credential_kind != 'database' else None,
+                'lease_expires_at': min(_now(session).timestamp()+60, expires_at) if expires_at is not None else _now(session).timestamp()+60}
             item.state, item.last_error = 'activating', None
             item.updated_at = _now(session)
             return self._status(item, workspace)
 
-    def activate(self, identity, import_id):
+    def activate(self, identity, import_id, *, expected_identity=None):
         """Worker/local path: one transaction, with fresh authority and all-or-nothing visibility."""
         with self._transaction(identity, 'project_import_activate') as session:
             # Import workers may legitimately exceed interactive request limits.
@@ -462,6 +468,8 @@ class ImportService:
             item, workspace, member = self._item(session, identity, import_id, admit_request=False)
             if item.state == 'completed':
                 return self._status(item, workspace)
+            if expected_identity is not None and item.activation_identity != expected_identity:
+                raise ImportJobChanged('activation authorization changed; a newer request owns this job')
             if item.state not in ('verified', 'activating'):
                 raise ImportConflict('verify the import before activation')
             limits.serialize_growth(session, workspace.id)
