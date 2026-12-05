@@ -296,9 +296,9 @@ class LifecycleV1:
             if trash:
                 credential = current_credential(session, identity, 'project_delete', destructive=True)
                 # Owner-only trash metadata, including on legacy workspaces.
-                statement = select(Project, Workspace).join(Workspace).join(WorkspaceMember,
+                statement = select(Project, Workspace).join(Workspace).outerjoin(WorkspacePolicy, WorkspacePolicy.workspace_id == Workspace.id).join(WorkspaceMember,
                     (WorkspaceMember.workspace_id == Workspace.id) & (WorkspaceMember.principal_id == identity.principal_id))
-                statement = statement.where(Workspace.id.in_([UUID(x) for x in credential.workspace_ids or ()]), Workspace.lifecycle_state == 'active', Project.lifecycle_state == 'deleted')
+                statement = statement.where(Workspace.id.in_([UUID(x) for x in credential.workspace_ids or ()]), Workspace.lifecycle_state == 'active', WorkspacePolicy.suspended_at.is_(None), Project.lifecycle_state == 'deleted')
                 if credential.project_ids is not None:
                     statement = statement.where(Project.id.in_([UUID(x) for x in credential.project_ids]))
                 acl = select(ProjectACL.project_id).where(ProjectACL.project_id == Project.id, ProjectACL.principal_id == identity.principal_id,

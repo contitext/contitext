@@ -181,3 +181,17 @@ def test_runtime_role_can_purge_and_request_account_deletion_without_audit_delet
         with engine.begin() as connection:
             connection.execute(text(f'DROP OWNED BY {role}'));connection.execute(text(f'DROP ROLE {role}'))
         engine.dispose()
+
+
+def test_suspension_hides_trash_metadata_and_blocks_restore(actors):
+    from contitext.models import WorkspacePolicy
+    ids,factory,repo,_=actors;human,_=managed(actors);api=LifecycleV1(factory)
+    change(api,human,'team/project','delete')
+    assert api.projects(human,trash=True)['projects']
+    with factory.begin() as session:
+        policy=session.get(WorkspacePolicy,ids['workspace'])
+        if policy is None:
+            policy=WorkspacePolicy(workspace_id=ids['workspace']);session.add(policy)
+        policy.suspended_at=datetime.now(timezone.utc)
+    assert api.projects(human,trash=True)['projects']==[]
+    with pytest.raises(ProjectNotFoundError):change(api,human,'team/project','restore')

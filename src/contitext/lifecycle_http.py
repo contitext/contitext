@@ -105,8 +105,10 @@ async def handle(request, identity, factory, action, model):
         elif action == 'account_delete':
             call = partial(request_deletion, api, identity, payload)
         elif action == 'revoke_self':
-            if params or await request.body():
+            if params:
                 raise ValueError('self-revocation takes no arguments')
+            async for chunk in request.stream():
+                if chunk:raise ValueError('self-revocation takes no arguments')
             if api.fence and api.fence.exists():
                 raise WriterFencedError('writes are fenced by the operator')
             call = partial(revoke_self, factory, identity)
