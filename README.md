@@ -38,7 +38,7 @@ Both paths use the same Core tools and project portability format.
   `python -m pip install contitext`, or the published OCI image. Follow the
   [self-hosting guide](docs/self-hosting.md) or [first-use tutorial](docs/getting-started.md).
 
-Current stable version: **[0.11.0](https://github.com/contitext/contitext/releases/tag/v0.11.0)**.
+Current stable release: [0.11.0](https://github.com/contitext/contitext/releases/tag/v0.11.0).
 See the [CHANGELOG](CHANGELOG.md) and [upgrade guide](docs/upgrading.md).
 
 ## Common chat commands
