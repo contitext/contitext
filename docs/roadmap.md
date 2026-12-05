@@ -14,7 +14,7 @@ not shipped capabilities or authorization to change running deployments.
 | [0.10.2](upgrading.md) | Minimal anonymous version discovery, opt-in service update checks and finalized release-documentation checks | Delivered in 0.10.2 |
 | [0.10.3](upgrading.md#connector-startup-fix-in-0103) | Bounded first-call handshake for fresh connectors and accurate startup status | Delivered in 0.10.3 |
 | [0.10.4](upgrading.md#local-upgrade-command-0104) | Explicit local CLI/chat upgrades, patch-series defaults, Core guards and stdio schema validation | Delivered in 0.10.4 |
-| [0.11](v0.11-plan.md) | Project packages and create-only import between Core instances | Implemented in PR #70; review and real-use acceptance pending |
+| [0.11](v0.11-plan.md) | Project packages, create-only import and explicit multi-connection usability | Delivered in 0.11.0; [acceptance](acceptance-0.11.0.md) |
 
 0.9.x patch releases contain only fixes to 0.9.0. New capabilities and schema
 changes use minor versions, so a dependency pinned to `~=0.9.0` never receives a

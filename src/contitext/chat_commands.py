@@ -35,7 +35,7 @@ def selection_arguments(result):
     if command == 'list' and re.fullmatch(r'--all[ \t\u3000]*', args):
         return {**result, 'args': '', 'all_connections': True}
     if args.startswith('--connection'):
-        match=re.match(r'--connection[ \t\u3000]+([A-Za-z][A-Za-z0-9_-]{0,63})(?=[ \t\u3000]|\Z)',args)
+        match=re.match(r'--connection[ \t\u3000]+([A-Za-z0-9_-]{1,64})(?=[ \t\u3000]|\Z)',args)
         if match is None:
             return {**result,'action':'error','message':INVALID_SELECTION}
         result={**result,'connection':match[1],'args':args[match.end():].lstrip(SPACE)}

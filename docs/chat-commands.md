@@ -36,7 +36,7 @@ as new commands. A parser cannot establish authorship; its caller must do that.
 - Any matched prefix enters command handling. An empty command or `help` displays
   help without MCP calls. An unknown command, such as `contitext: stauts`, displays
   an error and the available commands rather than silently falling through.
-- Available commands: `help`, `version`, `list`, `create`, `use`, `current`, `get`, `status`,
+- Available commands: `help`, `version`, `upgrade`, `list`, `create`, `use`, `current`, `get`, `status`,
   `search`, `record`, `checkpoint`, `handoff`. The existing
   [MCP mapping and binding rules](../integrations/PROJECT-CONTEXT-PROTOCOL.md)
   remain authoritative. A known command still needs valid arguments and access.
@@ -109,7 +109,7 @@ The prefix change avoids documented shell entry points in
 and [OpenCode](https://opencode.ai/docs/cli/tui/#shell). It is not a claim that all
 versions and interaction surfaces of every host have been tested.
 
-## Named selection (Core 0.10)
+## Named selection (0.11)
 
 `list`, `create` and `use` accept `--connection NAME` immediately after the command.
 The flag is case-sensitive, occurs once, and is never scanned inside a quoted
@@ -123,6 +123,12 @@ The [installed protocol](../integrations/PROJECT-CONTEXT-PROTOCOL.md) uses priva
 conversation routes and independent named MCP entries. List/create never change
 that route. Explicit use invokes the installed local helper, saves any unsaved
 old-project handoff, and publishes the new route only after successful target
-binding/read. A terminal `connection use` changes only the CLI default and cannot
-redirect a conversation. See [named connections](connections.md) for host
+binding/read. Selection follows explicit connection > active route > shared
+default > sole connection > a request to choose. `connection default NAME` or
+`connection default --clear` changes that fallback without redirecting any bound
+conversation. The 0.11.x `connection use NAME` alias prints a deprecation notice.
+`contitext: list --all` explicitly lists all configured connections in separate
+groups, including per-connection failures, without selecting or changing a route.
+It cannot be combined with `--connection`. Results show `NAME · workspace/project`;
+when the default is used, the response says `Using default connection NAME`. See [named connections](connections.md) for host
 requirements, partial failures and explicit legacy state migration.

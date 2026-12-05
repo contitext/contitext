@@ -1,9 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.11.0 — 2026-12-05
 
 - Add `project package`, offline `project package-verify`, and resumable
-  create-only `project import` for the 0.11 development cycle. Explicit batch
+  create-only `project import` between compatible Core instances. Explicit batch
   mappings and verified named HTTP connections never change conversation routes.
 - Add migration 0012, bounded import staging, owner-only `project_import`,
   asynchronous HTTP activation with live authorization checks, expiry maintenance,
@@ -18,6 +18,18 @@
 
 - Add maintainer and engineering-workflow documentation, a design reading guide,
   and a documentation index preserving historical release validation.
+
+- Use one connection default for the terminal and new conversations. Explicit
+  selections and existing conversation routes take precedence; setting or clearing
+  the default never moves an active route. `connection use` is deprecated in 0.11.x.
+- Show the connection before project references, add explicit `list --all` in
+  terminal/chat, and retain successful results when another connection is offline.
+- Add the optional Contitext Cloud preset with a packaged authenticated instance
+  pin and hostname/UUID-based official label. It never sets a default or changes
+  Core authority, quotas, tools or import behavior.
+- Core upgrades require a backup, migration 0012 and refreshed runtime grants.
+  Completed imports prevent schema downgrade; use a verified pre-import backup
+  for rollback. Import and hosting integration contracts remain preview for 0.11.x.
 
 ## 0.10.4 — 2026-12-05
 

@@ -24,8 +24,8 @@ def default_registry():
 
 
 def _name(value):
-    if not isinstance(value, str) or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,63}', value):
-        raise ResolutionError('connection names require 1–64 ASCII letters, digits, underscores or hyphens, starting with a letter')
+    if not isinstance(value, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', value):
+        raise ResolutionError('connection names require 1–64 ASCII letters, digits, underscores or hyphens')
     return value
 
 
@@ -268,18 +268,22 @@ def selected_for_cli(args):
 
 async def all_projects(args):
     """Explicit fan-out only. Keep each connection's result or bounded error."""
-    groups = []
-    for name in sorted(load_registry(args.connections_file)['connections']):
+    semaphore = asyncio.Semaphore(4)
+    async def query(name):
         group = {'connection': name}
-        try:
-            _, _, profile = entry_for(args.connections_file, name)
-            group.update(selection_metadata(name, profile, 'all'))
-            group.update(await remote_project(args, profile))
-            group['status'] = 'ok'
-        except (ResolutionError, OSError, ValueError):
-            group.update(status='unavailable', error='connection_unavailable; check this connection and retry')
-        groups.append(group)
-    return {'connections': groups}
+        async with semaphore:
+            try:
+                _, _, profile = entry_for(args.connections_file, name)
+                group.update(selection_metadata(name, profile, 'all'))
+                result = await remote_project(args, profile)
+                group['projects'] = [{**project, 'label': f"{name} · {project['project_id']}"}
+                                     for project in result['projects']]
+                group['status'] = 'ok'
+            except (ResolutionError, OSError, ValueError):
+                group.update(status='unavailable', error='connection_unavailable; check this connection and retry')
+        return group
+    names = sorted(load_registry(args.connections_file)['connections'])
+    return {'connections': await asyncio.gather(*(query(name) for name in names))}
 
 
 async def remote_project(args, profile):

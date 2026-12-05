@@ -24,10 +24,10 @@ portable HTTP export contract, not direct SQL access by a newer Core. Before pac
 an older source, verify its Core version and enrolled identity.
 
 ```sh
-contitext project package team/launch --connection private --output launch.ctxpkg
+contitext project package team/launch --connection personal --output launch.ctxpkg
 contitext project package-verify launch.ctxpkg
-contitext project import launch.ctxpkg --connection hosted --to jessy/launch --dry-run
-contitext project import launch.ctxpkg --connection hosted --to jessy/launch
+contitext project import launch.ctxpkg --connection work --to jessy/launch --dry-run
+contitext project import launch.ctxpkg --connection work --to jessy/launch
 ```
 
 `--name "New display name"` overrides only the new project's display name.
@@ -47,7 +47,7 @@ it is not evidence of failure. On completion, inspect the verification report,
 share access explicitly, then select the imported project separately:
 
 ```text
-contitext: use --connection hosted jessy/launch
+contitext: use --connection work jessy/launch
 ```
 
 ## Resume or abandon
@@ -58,9 +58,9 @@ receipt contains the original target, package manifest and enrolled connection
 identity, never a bearer token. Preserve it and the original package.
 
 ```sh
-contitext project import --status IMPORT_ID --connection hosted
-contitext project import --resume IMPORT_ID --connection hosted launch.ctxpkg
-contitext project import --abort IMPORT_ID --connection hosted
+contitext project import --status IMPORT_ID --connection work
+contitext project import --resume IMPORT_ID --connection work launch.ctxpkg
+contitext project import --abort IMPORT_ID --connection work
 ```
 
 A repeated create with the same ID and request reconciles a lost first response.
@@ -82,8 +82,8 @@ lifecycle tools. An aborted or expired import needs a new import ID.
 ## Batch operation
 
 ```sh
-contitext project package --all --connection private --output packages
-contitext project import packages/*.ctxpkg --connection hosted --mapping targets.json
+contitext project package --all --connection personal --output packages
+contitext project import packages/*.ctxpkg --connection work --mapping targets.json
 ```
 
 `targets.json` is an explicit JSON object, with exactly one entry for every input

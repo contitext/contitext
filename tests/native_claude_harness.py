@@ -1,7 +1,9 @@
 """Actual Claude Code headless MCP acceptance using an existing native login."""
 import asyncio
+from itertools import product
 import json
 import os
+import shlex
 import subprocess
 import time
 from uuid import uuid4
@@ -29,7 +31,12 @@ class NativeClaude:
         os.chmod(log.name, 0o600)
         allowed = ['mcp__'+server+'__*' for server in self.config['mcpServers']]
         if self.helper:
-            allowed.append('Bash('+self.helper+' *)')
+            # Models may quote absolute paths even when shlex.join does not.
+            # Permit only equivalent spellings of the installed helper prefix.
+            tokens = shlex.split(self.helper)
+            spellings = [(value, json.dumps(value)) if value.startswith('/') else (value,)
+                         for value in tokens]
+            allowed.extend('Bash('+' '.join(parts)+' *)' for parts in product(*spellings))
         system = self.protocol or (
             'You are an MCP acceptance test client. Follow each exact tool-call request. '
             'Call only the named MCP tool once using exactly the supplied JSON arguments. '

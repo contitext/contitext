@@ -21,7 +21,7 @@ function selectionArguments(result) {
     return {...result, args: '', all_connections: true};
   }
   if (args.startsWith('--connection')) {
-    const match = /^--connection[ \t\u3000]+([A-Za-z][A-Za-z0-9_-]{0,63})(?=[ \t\u3000]|$(?![\s\S]))/.exec(args);
+    const match = /^--connection[ \t\u3000]+([A-Za-z0-9_-]{1,64})(?=[ \t\u3000]|$(?![\s\S]))/.exec(args);
     if (!match) return invalid(result);
     args = args.slice(match[0].length).replace(/^[ \t\u3000]+/, '');
     result = {...result, connection: match[1], args};

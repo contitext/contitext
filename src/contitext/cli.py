@@ -52,7 +52,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--env-file", type=Path, action="append", default=[], help="Explicit dotenv file; repeat for ordered overrides. Never loaded implicitly.")
     from contitext.connections import default_registry
     parser.add_argument('--connections-file', type=Path, default=default_registry(), help='Private named-connection registry.')
-    parser.add_argument('--local-operator', action='store_true', help='Explicitly use trusted local database operations instead of a remote CLI default.')
+    parser.add_argument('--local-operator', action='store_true', help='Explicitly use trusted local database operations instead of named connection selection.')
     commands = parser.add_subparsers(dest="command", required=True, title="commands", metavar="COMMAND")
     from contitext.version_cli import arguments as version_arguments
     version_arguments(commands)

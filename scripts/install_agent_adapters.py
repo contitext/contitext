@@ -234,7 +234,7 @@ def main(argv=None):
             raise InstallError('provide one legacy entry or named Contitext entries')
         named=set(configs)!={'contitext'}
         for server_name,config in configs.items():
-            if server_name!='contitext' and not re.fullmatch(r'contitext-[A-Za-z][A-Za-z0-9_-]{0,63}',server_name):
+            if server_name!='contitext' and not re.fullmatch(r'contitext-[A-Za-z0-9_-]{1,64}',server_name):
                 raise InstallError('named entries must use the generated contitext-NAME spelling')
             if set(config)-{'command','args'} or not isinstance(config.get('command'),str) or not config['command']:
                 raise InstallError('provide only a nonempty stdio command and string arguments; keep credentials in protected server configuration')

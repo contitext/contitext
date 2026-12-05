@@ -15,10 +15,10 @@ paths, version differences and the distinction between MCP and native hooks.
 ## Connect an agent
 
 Obtain the installer from the public repository. Use the installer from the same release as your server.
-The examples below cover 0.10.4. The protocol includes project listing and creation:
+The examples below cover 0.11.0. The protocol includes project listing and creation:
 
 ```sh
-git clone --branch v0.10.4 --depth 1 https://github.com/contitext/contitext.git
+git clone --branch v0.11.0 --depth 1 https://github.com/contitext/contitext.git
 cd contitext
 ```
 
@@ -120,7 +120,7 @@ installing an agent adapter does not enable or select a vault.
 Optional native lifecycle hooks are installed separately through [session start](session-hooks.md)
 and [candidate checkpoints](checkpoints.md). MCP installation alone does not enable capture.
 
-## Named profiles (Core 0.10)
+## Named connections
 
 After [authenticated enrollment](connections.md), generate all named entries and
 supply the same explicit registry to the installer from the released source:
@@ -136,7 +136,7 @@ Apply by omitting `--dry-run`. The registry, arguments and profile paths must ma
 the generated configuration. Each target gets one launcher per connection and
 trusted instructions containing the exact local route helper and immutable
 identities. Unrelated entries and restrictions are preserved. Installation does
-not select a route or change the CLI default. An existing legacy `contitext`
+not select a route or change the shared connection default. An existing legacy `contitext`
 entry requires explicit `--replace-server contitext`; never leave an ambiguous
 legacy entry beside the new named set. Reload the client after activation.
 

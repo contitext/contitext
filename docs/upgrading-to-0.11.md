@@ -1,6 +1,5 @@
 # Upgrading Core to 0.11
 
-This guide describes the development candidate; it does not announce a release.
 0.11 adds project packages and create-only import with schema migration **0012**.
 See [project import](project-import.md) for the user workflow.
 
@@ -8,9 +7,8 @@ See [project import](project-import.md) for the user workflow.
    every Core writer before taking a consistent, restorable database backup.
    Verify restoration in a separate instance; keep its identity isolated.
 2. Install the reviewed 0.11 artifact with the deployment's existing package
-   manager or pinned container image. During development, use the reviewed wheel
-   only in an isolated test deployment. Do not point a candidate at production
-   data without a separate migration decision.
+   manager or pinned container image. Use the exact published version and record
+   its digest before changing the serving processes.
 3. Run `contitext migrate` with the database migration owner, then reapply the
    documented runtime database-role grants so the import paths receive their
    new table permissions. Serving processes must not own the schema.
