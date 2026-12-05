@@ -1,9 +1,12 @@
 # Changelog
 
-## Unreleased — 0.10.4
+## 0.10.4 — 2026-12-05
 
-- Add explicit `contitext upgrade [VERSION]` and `contitext: upgrade [VERSION]`
-  for the current host's CLI/connector. Resolve stable, non-yanked PyPI releases,
+- Add explicit `contitext upgrade [latest|VERSION]` and the matching chat command
+  for the current host's CLI/connector. Default to patches in the current series;
+  explicit `latest` or a version can cross series after a conservative Core-use
+  check. Unknown use needs a user-supplied `--connector-only` attestation, which
+  cannot bypass known Core use. Resolve stable, non-yanked PyPI releases,
   reject downgrades and invalid targets, and verify the installed version and
   connection protocol with a fresh interpreter. Same-version requests refresh
   managed instructions without reinstalling. `--dry-run` previews the plan.
@@ -16,6 +19,10 @@
   including the trusted local upgrade helper. Preserve surrounding user text,
   routing data, credentials and native MCP configuration. Ship the canonical
   protocol in wheels so refresh does not need a source checkout.
+- Check the database schema at stdio MCP startup before database-dependent
+  authentication or identity reads. Reject mismatches with safe backup/migration
+  guidance instead of later SQL errors. No automatic migration is introduced.
+- Allow two hours for Homebrew source builds and clarify same-version dry runs.
 - Record private upgrade logs, backups and receipts. Report partial failure and
   reload requirements separately: installing code never proves an existing host
   loaded it. No automatic upgrade, new MCP tool, or database migration is added.

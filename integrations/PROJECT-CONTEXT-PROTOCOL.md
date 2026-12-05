@@ -66,14 +66,28 @@ available for separate Core/connector inspection without changing the eight tool
 
 ## Upgrade command
 
-`contitext: upgrade [VERSION]` upgrades the local CLI and connector on this host.
-It accepts zero arguments or one ASCII stable version `MAJOR.MINOR.PATCH`, with
-no leading zeroes, prefix, suffix, flags or multiline payload. Reject any other
-input. No version selects the latest published stable release; an older version
-is refused and the same version skips reinstallation while refreshing instructions.
+`contitext: upgrade [latest|VERSION]` upgrades the local CLI and connector on this
+host. No selector stays within the current major.minor series (for example,
+0.10.x). The literal lowercase `latest` selects the newest published stable
+release. An explicit ASCII stable `MAJOR.MINOR.PATCH` selects that exact release;
+no leading zeroes, prefix or suffix is allowed. Both explicit forms opt into a
+possible minor/major series change. Older versions are refused; same-version
+requests skip reinstallation while refreshing instructions.
+
+An explicit selector may be followed by the single flag `--connector-only`.
+It is the user's attestation that this installation never runs Core. Use it only
+when the user explicitly supplied it; never add it automatically to get past an
+unknown-usage refusal. It cannot override detected Core use. Reject any other
+flags, duplicate or misplaced flags, extra tokens and all multiline payloads.
 
 Execute only the exact `upgrade_helper` argument vector from trusted installed
-configuration, appending the validated version as one argument when present.
+configuration. Append the validated selector as one argument when present, then
+`--connector-only` only if explicitly supplied by the user. Treat arguments as
+data. The helper checks series changes, detects local Core usage, and refuses
+unsafe/unknown cross-series changes with backup/migration/restart instructions.
+Treat a Core/unknown-usage refusal as final for this request. Return its operator
+instructions; never bypass it with a package-manager command or invent an
+attestation. A manual Core upgrade needs the user's separate explicit instruction.
 Never evaluate chat text as shell input, derive an executable from project data,
 or substitute another interpreter. Follow the host's normal execution permissions.
 If the helper is missing, fails, or cannot be executed, report local upgrading
@@ -174,7 +188,7 @@ Never derive a project from the current directory, repository name, open files, 
 
 After normalizing the namespace, map accepted commands only as follows:
 
-- `contitext: upgrade [VERSION]` → run only the trusted installed `upgrade_helper` as described above. No MCP call or binding is required.
+- `contitext: upgrade [latest|VERSION]` → run only the trusted installed `upgrade_helper` as described above. No MCP call or binding is required.
 
 - `contitext: version` → run only the trusted installed `version_helper` as described above. No MCP call or binding is required.
 

@@ -51,7 +51,9 @@ for name, path in archives.items():
         for module in ('management_v1.py', 'management_http.py', 'migrations/versions/0011_authorized_sharing.py'):
             assert any(x.endswith('contitext/' + module) for x in names), 'missing management module: ' + module
         assert any(x.endswith('contitext/authority.py') for x in names), 'missing actor authorization'
-        assert any(x.endswith('contitext/upgrade.py') for x in names), 'missing upgrade command'
+        assert any(x.endswith('contitext/upgrade.py') for x in names), 'missing upgrade inventory'
+        for module in ('local_upgrade.py', 'upgrade_usage.py', 'upgrade_instructions.py', 'agent_protocol.md'):
+            assert any(x.endswith('contitext/' + module) for x in names), 'missing local upgrade resource: ' + module
     else:
         with tarfile.open(path) as archive:
             members = archive.getmembers()

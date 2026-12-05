@@ -20,10 +20,12 @@ from packaging.specifiers import SpecifierSet
 from contitext import __version__
 from contitext.runtime_paths import integration_python
 from contitext.upgrade_instructions import refresh
-from contitext.versioning import install_method, upgrade_guidance, version_key
+from contitext.upgrade_usage import inspect_usage
+from contitext.versioning import install_method, upgrade_guidance, version_key, RELEASES
 
 STABLE = re.compile(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)')
 SUPPORTED = {'homebrew', 'pip', 'uv-pip', 'pipx', 'uv-tool', 'managed-venv'}
+HOMEBREW_INSTALL_TIMEOUT = 7200
 
 
 class UpgradeError(ValueError):
@@ -36,9 +38,22 @@ def stable(value):
     return value
 
 
+def selector(value):
+    return value if value == 'latest' else stable(value)
+
+
+def series(version):
+    return version_key(version)[:2]
+
+
+def upgrade_guide(target):
+    return 'https://github.com/contitext/contitext/blob/v' + target + '/docs/upgrading.md'
+
+
 def arguments(commands):
     parser = commands.add_parser('upgrade', help='Upgrade this local CLI/connector; never a remote service or database.')
-    parser.add_argument('target', nargs='?', type=stable, metavar='VERSION', help='Published stable version; defaults to latest. Downgrades are refused.')
+    parser.add_argument('target', nargs='?', type=selector, metavar='latest|VERSION', help='Default: newest patch in the current major.minor series. Use latest or an exact stable version to opt into crossing series.')
+    parser.add_argument('--connector-only', action='store_true', help='With an explicit target, attest this installation is only a connector when detection is unknown. Cannot override detected Core use.')
     parser.add_argument('--json', action='store_true', help='Print only JSON on stdout.')
     parser.add_argument('--dry-run', action='store_true', help='Resolve the version and show the plan without installing or refreshing instructions.')
 
@@ -61,10 +76,16 @@ def resolve(target):
                     and file.get('packagetype') in {'sdist', 'bdist_wheel'}]
             if live:
                 eligible[version] = live
+    if not eligible:
+        raise UpgradeError('No published stable release is available.')
+    latest = max(eligible, key=version_key)
     if target is None:
-        if not eligible:
-            raise UpgradeError('No published stable release is available.')
-        target = max(eligible, key=version_key)
+        patches = [v for v in eligible if series(v) == series(__version__)]
+        if not patches:
+            raise UpgradeError('No published stable release is available in the current series; choose latest explicitly to cross series.')
+        target = max(patches, key=version_key)
+    elif target == 'latest':
+        target = latest
     if target not in eligible:
         raise UpgradeError('The requested version is not a published, non-yanked stable release.')
     python_version = '.'.join(map(str, sys.version_info[:3]))
@@ -75,7 +96,7 @@ def resolve(target):
         raise UpgradeError('Invalid Python compatibility information in release metadata.') from None
     if not compatible:
         raise UpgradeError('The requested release does not support this Python version; upgrade Python first.')
-    return target
+    return {'target': target, 'latest': latest}
 
 
 def protected(path, home, *, directory=True):
@@ -250,7 +271,8 @@ def manager_plan(method, target, home, log, *, refresh_metadata):
         offered = info['formulae'][0]['versions']['stable']
         if offered != target:
             raise UpgradeError('Homebrew currently offers ' + str(offered) + ', not ' + target + '; wait for the formula or choose its published version.')
-        return {'commands': [[brew, 'upgrade', 'contitext']], 'python': str(Path(root) / 'libexec/bin/python')}
+        return {'commands': [[brew, 'upgrade', 'contitext']], 'python': str(Path(root) / 'libexec/bin/python'),
+                'timeout': HOMEBREW_INSTALL_TIMEOUT}
     raise UpgradeError('This installation requires the manual upgrade path.')
 
 
@@ -258,12 +280,12 @@ def install(plan, target, log):
     stage = Path(plan['stage']) if 'stage' in plan else None
     if stage:
         # Reserve the final versioned location exclusively. Never move a venv: its
-        # scripts contain absolute paths. Failed stages remain for operator inspection.
+        # scripts contain absolute paths. Failure logs remain for inspection.
         stage.mkdir(mode=0o700)
     activated = False
     try:
         for argv in plan['commands']:
-            execute(argv, log)
+            execute(argv, log, timeout=plan.get('timeout', 600))
         if stage:
             python = str(stage / 'bin/python')
             execute([python, '-I', '-m', 'pip', 'check'], log)
@@ -288,7 +310,7 @@ def install(plan, target, log):
             shutil.rmtree(stage)
 
 
-def upgrade(target=None, *, dry_run=False):
+def upgrade(target=None, *, dry_run=False, connector_only=False):
     method = install_method()
     result = {'status': 'failed', 'phase': 'validate', 'previous_version': __version__,
         'target_version': target, 'installed_version': None, 'install_method': method,
@@ -296,9 +318,11 @@ def upgrade(target=None, *, dry_run=False):
             'instructions': 'Reload the host MCP connection and managed instructions, then verify connector metadata in that same host. Keep the conversation if the host supports reload.'},
         'manual': upgrade_guidance(method), 'instructions': None}
     try:
+        if connector_only and target is None:
+            raise UpgradeError('--connector-only requires latest or an explicit version.')
         if target is not None:
-            stable(target)
-            if version_key(target) < version_key(__version__):
+            selector(target)
+            if target != 'latest' and version_key(target) < version_key(__version__):
                 raise UpgradeError('Downgrades are refused; the requested version is older than this installation.')
         if method not in SUPPORTED:
             raise UpgradeError('Automatic local upgrade is unavailable for this installation; follow the manual guidance.')
@@ -313,10 +337,36 @@ def upgrade(target=None, *, dry_run=False):
                 # installed by another invocation before this lock was acquired.
                 verified(integration_python(), __version__, log)
                 result['phase'] = 'resolve'
-                target = target if target == __version__ else resolve(target)
+                selection = {'target': target, 'latest': None} if target == __version__ else resolve(target)
+                target = selection['target']
                 result['target_version'] = target
+                result['release_notes'] = RELEASES + target
+                result['upgrade_guide'] = upgrade_guide(target)
+                latest = selection['latest']
+                if latest and series(latest) > series(__version__):
+                    result['new_series_available'] = {'version': latest, 'command': 'contitext upgrade latest',
+                        'upgrade_guide': upgrade_guide(latest), 'release_notes': RELEASES + latest}
                 if version_key(target) < version_key(__version__):
                     raise UpgradeError('The latest published release is older than this installation; no downgrade was performed.')
+                if series(target) != series(__version__):
+                    result['phase'] = 'core_usage'
+                    usage = inspect_usage(home)
+                    result['cross_series'] = {'from': '.'.join(map(str, series(__version__))),
+                        'to': '.'.join(map(str, series(target))), 'usage': usage,
+                        'connector_only_attested': connector_only, 'remote_compatibility': 'not_checked'}
+                    if usage['status'] == 'core' or (usage['status'] != 'connector_only' and not connector_only):
+                        result['manual'] = {'install_method': method, 'command': None,
+                            'local_upgrade_command': None, 'documentation': upgrade_guide(target),
+                            'instructions': 'Follow the operator backup, install, migration and restart procedure.'}
+                        result['operator_steps'] = [
+                            'Back up and verify the database; stop writers and all Core/MCP processes.',
+                            'Install the selected version using its version-specific upgrade guide.',
+                            'Run contitext migrate with the operator configuration, then contitext doctor.',
+                            'Verify integrity before restarting services and reloading MCP connections.']
+                        raise UpgradeError('Cross-series automatic upgrade refused: ' +
+                            ('this installation is configured for Core.' if usage['status'] == 'core' else
+                             'connector-only use could not be established. Use --connector-only only if you have verified this installation never runs Core.') +
+                            ' Back up before installing the new Core, then run contitext migrate and restart. See ' + upgrade_guide(target))
                 result['phase'] = 'plan'
                 old_python = integration_python()
                 accepted = list(dict.fromkeys([sys.executable, str(Path(sys.prefix) / 'bin/python'), old_python]))
@@ -361,12 +411,15 @@ def upgrade(target=None, *, dry_run=False):
 
 
 def run(args):
-    result = upgrade(args.target, dry_run=args.dry_run)
+    result = upgrade(args.target, dry_run=args.dry_run, connector_only=args.connector_only)
     if args.json:
         print(json.dumps(result, indent=2))
     else:
         if result['status'] == 'planned':
-            print('Planned local upgrade: ' + str(result['target_version']) + '. No package or instructions changed.')
+            if result['target_version'] == result['previous_version']:
+                print('Already at ' + result['target_version'] + '; only managed instructions would be refreshed.')
+            else:
+                print('Planned local upgrade: ' + str(result['target_version']) + '. No package or instructions changed.')
             print('Installation method: ' + result['install_method'])
             for command in result['plan']:
                 print('  ' + shlex.join(command))
@@ -384,4 +437,11 @@ def run(args):
             if result.get('log'):
                 print('Private log: ' + result['log'])
             print('Manual guidance: ' + (result['manual']['command'] or result['manual']['documentation']))
+            for step in result.get('operator_steps', []):
+                print(step)
+        if cross := result.get('cross_series'):
+            verb = 'Crossed' if result['status'] == 'upgraded' else 'Requested crossing'
+            print(verb + ' from ' + cross['from'] + ' to ' + cross['to'] + '. Release notes: ' + result['release_notes'])
+        if result['status'] in {'planned', 'upgraded', 'up_to_date'} and 'cross_series' not in result and (newer := result.get('new_series_available')):
+            print(newer['version'] + ' is available: run contitext upgrade latest (see upgrade guide: ' + newer['upgrade_guide'] + ').')
     return 0 if result['status'] in {'planned', 'upgraded', 'up_to_date'} else 1

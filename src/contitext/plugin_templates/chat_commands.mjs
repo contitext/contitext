@@ -11,8 +11,8 @@ function selectionArguments(result) {
   let args = result.args;
   if (command === 'upgrade') {
     const target = args.replace(/^[ \t\u3000]+|[ \t\u3000]+$/g, '');
-    const valid = !target || (target.length <= 128 && /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$(?![\s\S])/.test(target));
-    return valid ? result : {...result, action: 'error', message: 'Expected contitext: upgrade [MAJOR.MINOR.PATCH].'};
+    const valid = !target || (target.length <= 160 && /^(?:latest|(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))(?:[ \t\u3000]+--connector-only)?$(?![\s\S])/.test(target));
+    return valid ? result : {...result, action: 'error', message: 'Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target].'};
   }
   if (!['list', 'create', 'use'].includes(command)) {
     return ['version', 'current', 'get', 'status'].includes(command) && args.replace(/[ \t\u3000]/g, '') ? invalid(result) : result;

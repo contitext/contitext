@@ -13,6 +13,7 @@ not shipped capabilities or authorization to change running deployments.
 | [0.10.1](upgrading.md) | Version and build visibility, optional daily update notices and manual upgrade guidance | Delivered in 0.10.1 |
 | [0.10.2](upgrading.md) | Minimal anonymous version discovery, opt-in service update checks and finalized release-documentation checks | Delivered in 0.10.2 |
 | [0.10.3](upgrading.md#connector-startup-fix-in-0103) | Bounded first-call handshake for fresh connectors and accurate startup status | Delivered in 0.10.3 |
+| [0.10.4](upgrading.md#local-upgrade-command-0104) | Explicit local CLI/chat upgrades, patch-series defaults, Core guards and stdio schema validation | Delivered in 0.10.4 |
 | [0.11](v0.11-plan.md) | Bidirectional project migration, onboarding and improvements from real use | Planned; priorities informed by real consumer use |
 
 0.9.x patch releases contain only fixes to 0.9.0. New capabilities and schema

@@ -20,7 +20,7 @@ def local(monkeypatch, tmp_path):
     monkeypatch.setattr(u, 'install_method', lambda: 'pip')
     monkeypatch.setattr(u, 'integration_python', lambda: '/local/bin/python')
     monkeypatch.setattr(u, 'verified', lambda python, target, log: {'version': target})
-    monkeypatch.setattr(u, 'resolve', lambda target: target or '0.10.5')
+    monkeypatch.setattr(u, 'resolve', lambda target: {'target': ('0.11.0' if target == 'latest' else target) or '0.10.5', 'latest': '0.11.0'})
     monkeypatch.setattr(u, 'manager_plan', lambda *a, **kw: {'commands': [['installer', 'contitext==' + a[1]]], 'python': '/local/bin/python'})
     monkeypatch.setattr(u, 'install', lambda plan, target, log: {'version': target})
     monkeypatch.setattr(u, 'execute', lambda *a, **kw: json.dumps({'updated': [], 'current': [], 'skipped': [], 'errors': []}))
@@ -112,8 +112,8 @@ def test_release_selection(monkeypatch):
         '0.10.6': [file(yanked=True)], '0.11.0rc1': [file()],
         '0.11.0-rc.1': [file()], 'v99.0.0': [file()], '0.10.7': [],
     })
-    assert u.resolve(None) == '0.10.5'
-    assert u.resolve('0.10.4') == '0.10.4'
+    assert u.resolve(None)['target'] == '0.10.5'
+    assert u.resolve('0.10.4')['target'] == '0.10.4'
     for version in ('0.10.6', '0.10.7', '99.0.0'):
         with pytest.raises(u.UpgradeError, match='not a published'):
             u.resolve(version)

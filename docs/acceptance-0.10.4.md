@@ -1,8 +1,8 @@
 # 0.10.4 local upgrade validation
 
-This candidate adds explicit local CLI/connector upgrades. It has not been
-published or rolled out to existing user installations. No Core or database
-upgrade is part of this command.
+This validation covers explicit local CLI/connector upgrades. It does not claim
+that existing user deployments have been upgraded. Remote Core and databases
+are not upgraded by this command.
 
 ## Automated evidence
 
@@ -28,12 +28,22 @@ reference-parser, version, update-cache and build tests passed locally.
   stable version, including multiline, Unicode and shell-text rejection. The
   adapter installer emits the trusted local helper for all nine agent targets.
 - Built wheel and sdist carry the exact canonical protocol. An isolated install
-  of the candidate wheel successfully ran `upgrade 0.10.4 --json` outside the
+  of the built wheel successfully ran `upgrade 0.10.4 --json` outside the
   source checkout with a temporary HOME, refreshed a managed Codex instruction
   block, preserved its native config and reported `reload_required`.
 
 The existing database `upgrade-check` implementation remains separate and its
 migration/integrity regression tests remain part of the full suite.
+
+Additional cross-series regressions verify patch-only default selection,
+explicit `latest`, major/minor crossing, Core/unknown refusal before a package
+manager can run, and the limited scope of `--connector-only`. Fixtures cover
+mixed connector/Core configurations, indirect local upstreams, service/process
+commands, other virtual environments, opaque/cyclic wrappers and unavailable
+inventories. Schema subprocess tests verify missing, older and unknown/future
+schemas fail on stderr before MCP initialization or database authentication,
+without raw SQL or credentials. Same-version previews and the two-hour Homebrew
+installation timeout are covered.
 
 ## Limits of this evidence
 
