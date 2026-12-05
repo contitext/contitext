@@ -95,7 +95,7 @@ The update check uses the public PyPI JSON API, not GitHub Release timing. Verif
 its selected version against the uploaded package and confirm each other channel
 independently; a Python-package notice does not assert that a tap/image update has
 finished. Include the accepted 0.10.1 scope from [the upgrade guide](upgrading.md)
-in the release notes: manual upgrades only, eight unchanged MCP tools, and hosted
+in the release notes: no automatic upgrades, eight unchanged MCP tools, and hosted
 compatibility discovery through `/version` and MCP metadata rather than response headers.
 
 See [recorded validation](acceptance-0.9.md). Maintainer and automated tests are
@@ -103,6 +103,13 @@ not independent user testing; describe the evidence accurately. External feedbac
 is welcome after release and informs fixes, but does not block publication or
 promotion. Never overwrite an uploaded artifact, rewrite a published tag, or
 claim a live deployment was upgraded merely because a release was published.
+
+For 0.10.4, also verify the installed wheel contains the canonical agent protocol,
+run the local upgrade and instruction-refresh tests, and document the initial
+manual upgrade needed by pre-0.10.4 clients. Package-manager validation and parser
+fixtures are not acceptance through a real host session. Confirm installed and
+loaded connector versions separately before claiming an existing connection has
+been upgraded.
 
 ## MCP Registry
 

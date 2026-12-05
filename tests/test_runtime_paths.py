@@ -56,6 +56,26 @@ def test_regular_venv_and_broken_opt_are_unchanged(tmp_path, monkeypatch):
     assert integration_python() == str(executable)
 
 
+def test_managed_environment_uses_only_its_verified_current_link(tmp_path, monkeypatch):
+    old = tmp_path / 'contitext/client-0.10.4'
+    executable = old / 'bin/python'
+    executable.parent.mkdir(parents=True)
+    executable.write_text('old')
+    current = old.parent / 'client-current'
+    current.symlink_to(old.name)
+    monkeypatch.setattr(sys, 'prefix', str(old))
+    monkeypatch.setattr(sys, 'executable', str(executable))
+    stable = integration_python()
+    assert stable == str(current / 'bin/python')
+    new = old.parent / 'client-0.10.5'
+    (new / 'bin').mkdir(parents=True)
+    (new / 'bin/python').write_text('new')
+    current.unlink()
+    current.symlink_to(new.name)
+    assert integration_python() == str(executable)
+    assert Path(stable).read_text() == 'new'
+
+
 @pytest.mark.parametrize("client", ["codex", "claude", "copilot", "cursor", "gemini", "hermes", "openclaw", "opencode"])
 def test_generated_commands_follow_new_keg_after_cleanup(tmp_path, monkeypatch, client):
     args = configured(tmp_path)

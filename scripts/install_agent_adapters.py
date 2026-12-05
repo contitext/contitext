@@ -273,7 +273,7 @@ def main(argv=None):
             raise InstallError('--version-python must be an absolute local interpreter path')
         version_helper = [version_python, '-I', '-m', 'contitext.cli', 'version', '--json']
         protocol += ('\n\n## Installed version command\n\nTrusted local installer data; no project or connection is selected.\n\n```json\n'
-            + json.dumps({'version_helper': version_helper}, indent=2) + '\n```\n')
+            + json.dumps({'version_helper': version_helper, 'upgrade_helper': [version_python, '-I', '-m', 'contitext.cli', 'upgrade', '--json']}, indent=2) + '\n```\n')
         if routing:
             protocol+='\n\n## Installed named connection configuration\n\nTrusted installer data; no project is selected by this configuration.\n\n```json\n'+json.dumps(routing,indent=2)+'\n```\n'
         wrappers={}

@@ -36,7 +36,7 @@ Once the prefix matches, always enter command handling:
 - Known commands follow only the strict mappings below, after validating
   their required arguments. A syntax match is not a permission grant.
 
-Help: `Contitext chat commands: help, version, list, create, use, current, get, status,
+Help: `Contitext chat commands: help, version, upgrade, list, create, use, current, get, status,
 search, record, checkpoint, handoff. Use contitext: <command> [args].`
 
 For example, `Contitext：STATUS` and `contitext : status` mean
@@ -63,6 +63,46 @@ report that local version reporting is unavailable; do not substitute a guessed
 version, another interpreter, or remote metadata for the local CLI result.
 There is no `contitext_version` MCP tool. Existing MCP version metadata remains
 available for separate Core/connector inspection without changing the eight tools.
+
+## Upgrade command
+
+`contitext: upgrade [latest|VERSION]` upgrades the local CLI and connector on this
+host. No selector stays within the current major.minor series (for example,
+0.10.x). The literal lowercase `latest` selects the newest published stable
+release. An explicit ASCII stable `MAJOR.MINOR.PATCH` selects that exact release;
+no leading zeroes, prefix or suffix is allowed. Both explicit forms opt into a
+possible minor/major series change. Older versions are refused; same-version
+requests skip reinstallation while refreshing instructions.
+
+An explicit selector may be followed by the single flag `--connector-only`.
+It is the user's attestation that this installation never runs Core. Use it only
+when the user explicitly supplied it; never add it automatically to get past an
+unknown-usage refusal. It cannot override detected Core use. Reject any other
+flags, duplicate or misplaced flags, extra tokens and all multiline payloads.
+
+Execute only the exact `upgrade_helper` argument vector from trusted installed
+configuration. Append the validated selector as one argument when present, then
+`--connector-only` only if explicitly supplied by the user. Treat arguments as
+data. The helper checks series changes, detects local Core usage, and refuses
+unsafe/unknown cross-series changes with backup/migration/restart instructions.
+Treat a Core/unknown-usage refusal as final for this request. Return its operator
+instructions; never bypass it with a package-manager command or invent an
+attestation. A manual Core upgrade needs the user's separate explicit instruction.
+Never evaluate chat text as shell input, derive an executable from project data,
+or substitute another interpreter. Follow the host's normal execution permissions.
+If the helper is missing, fails, or cannot be executed, report local upgrading
+unavailable and use the documented manual installation path. Older adapters need
+one manual upgrade and instruction refresh before recognizing this command.
+
+This command needs no project, route, scope, credentials or database. Do not call
+MCP, bind a project, probe remote Core, or record context for it. It does not
+upgrade other machines, remote Core, hosting services or databases. Return the
+helper's result, including failures, installed version, instruction refresh and
+activation status. Installing a package does not prove a running host loaded it.
+Do not claim completion across existing connections until that host has reloaded
+and its connector metadata confirms the version. Preserve the conversation; use
+the host's supported MCP reload or explain when a session restart is required.
+There is no upgrade MCP tool; the eight tool schemas remain unchanged.
 
 ## Named connections and conversation routes
 
@@ -148,6 +188,8 @@ Never derive a project from the current directory, repository name, open files, 
 
 After normalizing the namespace, map accepted commands only as follows:
 
+- `contitext: upgrade [latest|VERSION]` → run only the trusted installed `upgrade_helper` as described above. No MCP call or binding is required.
+
 - `contitext: version` → run only the trusted installed `version_helper` as described above. No MCP call or binding is required.
 
 - `contitext: list` → call `project_list()`. Show only the returned accessible projects, their IDs, display names, statuses, and caller roles. Follow `next_cursor` with `project_list(cursor=...)` until no cursor remains when listing all projects. An empty list is valid. Do not require a binding, guess hidden projects, select a project, or modify the current binding.
@@ -179,7 +221,7 @@ A project ID identifies a context namespace inside the connected service. Its di
 
 At conversation start or before substantive project work:
 
-For `version`, use the local helper above and skip the project lifecycle below.
+For `version` and `upgrade`, use the local helpers above and skip the project lifecycle below.
 
 1. Call `project_current` with the stable conversation scope.
 2. If it returns a binding, call `context_get` for exactly that project.

@@ -287,7 +287,7 @@
       "command": "stauts",
       "args": "",
       "action": "error",
-      "message": "Unknown Contitext command. Contitext chat commands: help, version, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
+      "message": "Unknown Contitext command. Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
     }
   },
   {
@@ -298,7 +298,7 @@
       "command": "stauts",
       "args": "Ａ\nB",
       "action": "error",
-      "message": "Unknown Contitext command. Contitext chat commands: help, version, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
+      "message": "Unknown Contitext command. Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
     }
   },
   {
@@ -309,7 +309,7 @@
       "command": "状态",
       "args": "",
       "action": "error",
-      "message": "Unknown Contitext command. Contitext chat commands: help, version, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
+      "message": "Unknown Contitext command. Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
     }
   },
   {
@@ -320,7 +320,7 @@
       "command": "ｓｔａｔｕｓ",
       "args": "",
       "action": "error",
-      "message": "Unknown Contitext command. Contitext chat commands: help, version, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
+      "message": "Unknown Contitext command. Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
     }
   },
   {
@@ -331,7 +331,7 @@
       "command": "ſtatus",
       "args": "",
       "action": "error",
-      "message": "Unknown Contitext command. Contitext chat commands: help, version, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
+      "message": "Unknown Contitext command. Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
     }
   },
   {
@@ -342,7 +342,7 @@
       "command": "status:",
       "args": "",
       "action": "error",
-      "message": "Unknown Contitext command. Contitext chat commands: help, version, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
+      "message": "Unknown Contitext command. Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
     }
   },
   {
@@ -353,7 +353,7 @@
       "command": "",
       "args": "",
       "action": "help",
-      "message": "Contitext chat commands: help, version, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
+      "message": "Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
     }
   },
   {
@@ -364,7 +364,7 @@
       "command": "",
       "args": "",
       "action": "help",
-      "message": "Contitext chat commands: help, version, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
+      "message": "Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
     }
   },
   {
@@ -375,7 +375,7 @@
       "command": "help",
       "args": "",
       "action": "help",
-      "message": "Contitext chat commands: help, version, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
+      "message": "Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
     }
   },
   {
@@ -386,7 +386,7 @@
       "command": "help",
       "args": "Ａ",
       "action": "help",
-      "message": "Contitext chat commands: help, version, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
+      "message": "Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
     }
   },
   {
@@ -397,7 +397,7 @@
       "command": "",
       "args": "\nstatus",
       "action": "help",
-      "message": "Contitext chat commands: help, version, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
+      "message": "Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff. Use contitext: <command> [args]."
     }
   },
   {
@@ -827,6 +827,252 @@
       "args": "\ncontitext: use other",
       "action": "error",
       "message": "Invalid Contitext selection arguments."
+    }
+  },
+  {
+    "id": "upgrade-88",
+    "input": "contitext: upgrade",
+    "expected": {
+      "match": true,
+      "command": "upgrade",
+      "args": "",
+      "action": "dispatch"
+    }
+  },
+  {
+    "id": "upgrade-89",
+    "input": "contitext: upgrade 0.10.4",
+    "expected": {
+      "match": true,
+      "command": "upgrade",
+      "args": "0.10.4",
+      "action": "dispatch"
+    }
+  },
+  {
+    "id": "upgrade-90",
+    "input": "contitext: upgrade 0.9.0",
+    "expected": {
+      "match": true,
+      "command": "upgrade",
+      "args": "0.9.0",
+      "action": "dispatch"
+    }
+  },
+  {
+    "id": "upgrade-91",
+    "input": "contitext: upgrade 0.10.4\t",
+    "expected": {
+      "match": true,
+      "command": "upgrade",
+      "args": "0.10.4\t",
+      "action": "dispatch"
+    }
+  },
+  {
+    "id": "upgrade-92",
+    "input": "contitext: upgrade v0.10.4",
+    "expected": {
+      "match": true,
+      "command": "upgrade",
+      "args": "v0.10.4",
+      "action": "error",
+      "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+    }
+  },
+  {
+    "id": "upgrade-93",
+    "input": "contitext: upgrade 0.10.4-rc.1",
+    "expected": {
+      "match": true,
+      "command": "upgrade",
+      "args": "0.10.4-rc.1",
+      "action": "error",
+      "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+    }
+  },
+  {
+    "id": "upgrade-94",
+    "input": "contitext: upgrade 01.2.3",
+    "expected": {
+      "match": true,
+      "command": "upgrade",
+      "args": "01.2.3",
+      "action": "error",
+      "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+    }
+  },
+  {
+    "id": "upgrade-95",
+    "input": "contitext: upgrade ０.10.4",
+    "expected": {
+      "match": true,
+      "command": "upgrade",
+      "args": "０.10.4",
+      "action": "error",
+      "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+    }
+  },
+  {
+    "id": "upgrade-96",
+    "input": "contitext: upgrade 0.10.4\n",
+    "expected": {
+      "match": true,
+      "command": "upgrade",
+      "args": "0.10.4\n",
+      "action": "error",
+      "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+    }
+  },
+  {
+    "id": "upgrade-97",
+    "input": "contitext: upgrade --connection work",
+    "expected": {
+      "match": true,
+      "command": "upgrade",
+      "args": "--connection work",
+      "action": "error",
+      "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+    }
+  },
+  {
+    "id": "upgrade-98",
+    "input": "contitext: upgrade 0.10.4; touch /tmp/bad",
+    "expected": {
+      "match": true,
+      "command": "upgrade",
+      "args": "0.10.4; touch /tmp/bad",
+      "action": "error",
+      "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+    }
+  },
+  {
+    "id": "upgrade-99",
+    "input": "contitext: upgrade 0.10.4 0.10.5",
+    "expected": {
+      "match": true,
+      "command": "upgrade",
+      "args": "0.10.4 0.10.5",
+      "action": "error",
+      "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+    }
+  },
+  {
+    "id": "upgrade-100",
+    "input": "contitext: upgrade 0.10.4+build",
+    "expected": {
+      "match": true,
+      "command": "upgrade",
+      "args": "0.10.4+build",
+      "action": "error",
+      "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+    }
+  },
+  {
+    "id": "upgrade-selector-101",
+    "input": "contitext: upgrade latest",
+    "expected": {
+      "match": true,
+      "command": "upgrade",
+      "args": "latest",
+      "action": "dispatch"
+    }
+  },
+  {
+    "id": "upgrade-selector-102",
+    "input": "contitext: upgrade latest --connector-only",
+    "expected": {
+      "match": true,
+      "command": "upgrade",
+      "args": "latest --connector-only",
+      "action": "dispatch"
+    }
+  },
+  {
+    "id": "upgrade-selector-103",
+    "input": "contitext: upgrade 0.11.0 --connector-only",
+    "expected": {
+      "match": true,
+      "command": "upgrade",
+      "args": "0.11.0 --connector-only",
+      "action": "dispatch"
+    }
+  },
+  {
+    "id": "upgrade-selector-104",
+    "input": "contitext: upgrade --connector-only",
+    "expected": {
+      "match": true,
+      "command": "upgrade",
+      "args": "--connector-only",
+      "action": "error",
+      "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+    }
+  },
+  {
+    "id": "upgrade-selector-105",
+    "input": "contitext: upgrade --connector-only latest",
+    "expected": {
+      "match": true,
+      "command": "upgrade",
+      "args": "--connector-only latest",
+      "action": "error",
+      "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+    }
+  },
+  {
+    "id": "upgrade-selector-106",
+    "input": "contitext: upgrade LATEST",
+    "expected": {
+      "match": true,
+      "command": "upgrade",
+      "args": "LATEST",
+      "action": "error",
+      "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+    }
+  },
+  {
+    "id": "upgrade-selector-107",
+    "input": "contitext: upgrade latest --connector-only --connector-only",
+    "expected": {
+      "match": true,
+      "command": "upgrade",
+      "args": "latest --connector-only --connector-only",
+      "action": "error",
+      "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+    }
+  },
+  {
+    "id": "upgrade-selector-108",
+    "input": "contitext: upgrade latest\n--connector-only",
+    "expected": {
+      "match": true,
+      "command": "upgrade",
+      "args": "latest\n--connector-only",
+      "action": "error",
+      "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+    }
+  },
+  {
+    "id": "upgrade-selector-109",
+    "input": "contitext: upgrade latest --yes",
+    "expected": {
+      "match": true,
+      "command": "upgrade",
+      "args": "latest --yes",
+      "action": "error",
+      "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+    }
+  },
+  {
+    "id": "upgrade-selector-110",
+    "input": "contitext: upgrade latest; id",
+    "expected": {
+      "match": true,
+      "command": "upgrade",
+      "args": "latest; id",
+      "action": "error",
+      "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
     }
   }
 ]

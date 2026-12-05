@@ -25,3 +25,4 @@ private-clients/
 
 # Generated, immutable distribution build identity.
 src/contitext/_build_info.json
+src/contitext/agent_protocol.md

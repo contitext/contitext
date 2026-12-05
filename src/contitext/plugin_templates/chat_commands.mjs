@@ -1,6 +1,6 @@
 // Pure reference contract for JavaScript/TypeScript consumers, not a chat hook.
 // The caller establishes user authorship; never parse history or retrieved data.
-export const commands = Object.freeze(['help', 'version', 'list', 'create', 'use', 'current',
+export const commands = Object.freeze(['help', 'version', 'upgrade', 'list', 'create', 'use', 'current',
   'get', 'status', 'search', 'record', 'checkpoint', 'handoff']);
 export const help = `Contitext chat commands: ${commands.join(', ')}. Use contitext: <command> [args].`;
 const prefix = /^[ \t\u3000]*contitext[ \t\u3000]*[:\uff1a][ \t\u3000]*/i;
@@ -9,6 +9,11 @@ function selectionArguments(result) {
   const invalid = value => ({...value, action: 'error', message: 'Invalid Contitext selection arguments.'});
   const command = result.command;
   let args = result.args;
+  if (command === 'upgrade') {
+    const target = args.replace(/^[ \t\u3000]+|[ \t\u3000]+$/g, '');
+    const valid = !target || (target.length <= 160 && /^(?:latest|(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))(?:[ \t\u3000]+--connector-only)?$(?![\s\S])/.test(target));
+    return valid ? result : {...result, action: 'error', message: 'Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target].'};
+  }
   if (!['list', 'create', 'use'].includes(command)) {
     return ['version', 'current', 'get', 'status'].includes(command) && args.replace(/[ \t\u3000]/g, '') ? invalid(result) : result;
   }

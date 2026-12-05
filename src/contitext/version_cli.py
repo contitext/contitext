@@ -82,7 +82,7 @@ def run(args):
     print('Protocols: connection v1; management v1; MCP ' + ', '.join(local['protocols']['mcp']))
     guide = value['installation']
     print('Installation: ' + guide['install_method'])
-    print('Upgrade: ' + (guide['command'] or guide['documentation']))
+    print('Upgrade: ' + (guide['local_upgrade_command'] or guide['command'] or guide['documentation']))
     print(guide['instructions'])
     print(value['update'].get('error') or 'Update check: ' + value['update']['status'].replace('_', ' ') + '.')
     if 'remote' in value:

@@ -12,7 +12,7 @@ from mcp.server.fastmcp import FastMCP
 
 from contitext.auth import AuthenticationError, PrincipalIdentity
 from contitext.config import Settings
-from contitext.db import create_database_engine, create_session_factory
+from contitext.db import create_database_engine, create_session_factory, require_current_schema, SchemaCheckError
 from contitext.repository import Repository
 from contitext.schemas import (
     BindProjectRequest,
@@ -252,16 +252,17 @@ def server_from_env() -> FastMCP:
     if not token:
         raise AuthenticationError("CONTITEXT_MCP_TOKEN is required")
     engine = create_database_engine(settings.database_url)
-    factory = create_session_factory(engine)
-    resolver = settings.credential_resolver(factory)
     try:
+        require_current_schema(engine)
+        factory = create_session_factory(engine)
+        resolver = settings.credential_resolver(factory)
         resolver.resolve(token)
+        service = ContextService(Repository(factory))
+        from contitext.instance import instance_id
+        server = create_mcp_server(service, lambda: resolver.resolve(token), instance_id=instance_id(factory))
     except BaseException:
         engine.dispose()
         raise
-    service = ContextService(Repository(factory))
-    from contitext.instance import instance_id
-    server = create_mcp_server(service, lambda: resolver.resolve(token), instance_id=instance_id(factory))
     # Keep the engine alive for the stdio server lifetime without exposing it as a tool.
     server._contitext_engine = engine
     return server
@@ -277,7 +278,12 @@ def main() -> None:
                 await server.run_stdio_async()
         finally:
             server._contitext_engine.dispose()
-    asyncio.run(stdio())
+    try:
+        asyncio.run(stdio())
+    except SchemaCheckError as error:
+        import sys
+        print(str(error), file=sys.stderr)
+        raise SystemExit(1) from None
 
 
 if __name__ == "__main__":

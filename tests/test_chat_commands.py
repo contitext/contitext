@@ -80,6 +80,7 @@ def test_shell_installer_delivers_identical_protocol_for_each_agent(tmp_path, ta
     assert 'reference parsers' in content and 'not a universal native chat interceptor' in content
     version_configuration = next(json.loads(block) for block in re.findall(r'```json\n(.*?)\n```', content, re.S)
         if 'version_helper' in json.loads(block))
+    assert version_configuration['upgrade_helper'] == [sys.executable, '-I', '-m', 'contitext.cli', 'upgrade', '--json']
     helper = version_configuration['version_helper']
     assert helper == [sys.executable, '-I', '-m', 'contitext.cli', 'version', '--json']
     reported = subprocess.run(helper, cwd=tmp_path, capture_output=True, text=True, env=env, timeout=10)

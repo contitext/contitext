@@ -56,6 +56,8 @@ def main(argv: list[str] | None = None) -> None:
     commands = parser.add_subparsers(dest="command", required=True, title="commands", metavar="COMMAND")
     from contitext.version_cli import arguments as version_arguments
     version_arguments(commands)
+    from contitext.local_upgrade import arguments as upgrade_arguments
+    upgrade_arguments(commands)
     from contitext.onboarding import add_arguments
     add_arguments(commands.add_parser("init", help="Create private configuration and an initial project seed."))
     from contitext.admin import add_management_commands
@@ -179,6 +181,12 @@ def main(argv: list[str] | None = None) -> None:
         parser.error("--timeout must be between 0.1 and 30 seconds")
     if args.command == "export" and args.watch is not None and args.watch < 10:
         parser.error("--watch must be at least 10 seconds")
+    if args.command == 'upgrade':
+        from contitext.local_upgrade import run as run_upgrade
+        # Local upgrades never load dotenv credentials, routes or database settings.
+        if args.env_file or args.local_operator:
+            parser.error('upgrade is local and does not accept service configuration')
+        raise SystemExit(run_upgrade(args))
     for env_file in args.env_file:
         from dotenv import dotenv_values
         if not env_file.is_file():

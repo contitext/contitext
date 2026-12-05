@@ -12,6 +12,11 @@ def integration_python() -> str:
     executable = Path(sys.executable)
     try:
         environment = Path(sys.prefix).resolve(strict=True)
+        if environment.parent.name == "contitext" and environment.name.startswith("client-"):
+            current = environment.parent / "client-current"
+            candidate = current / "bin/python"
+            if current.is_symlink() and current.resolve(strict=True) == environment and candidate.samefile(executable):
+                return str(candidate)
         keg = environment.parent
         cellar = keg.parent.parent
         if environment.name != "libexec" or keg.parent.name != "contitext" or cellar.name != "Cellar":
