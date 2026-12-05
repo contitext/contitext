@@ -13,7 +13,9 @@ class Limits(BaseModel):
     max_projects: int=Field(default=1000,ge=1,le=1000000)
     max_events: int=Field(default=100000,ge=1,le=1000000000)
     max_storage_bytes: int=Field(default=104857600,ge=1,le=1099511627776)
-    max_event_bytes: int=Field(default=131072,ge=1,le=1048576)
+    # Imports can carry large historical events without increasing ordinary
+    # interactive HTTP/MCP request or hydration budgets.
+    max_event_bytes: int=Field(default=131072,ge=1,le=2147483648)
     requests_per_minute: int=Field(default=600,ge=1,le=1000000)
     concurrent_requests: int=Field(default=8,ge=1,le=64)
 
@@ -85,6 +87,9 @@ def check_event_growth(session,workspace_id,event_id):
         raise ResourceLimitError('event_size_limit')
     count,used=session.execute(text("""SELECT count(*),coalesce(sum(octet_length(row_to_json(e)::text)),0)
         FROM context_events e JOIN projects p ON p.id=e.project_id WHERE p.workspace_id=:workspace"""),{'workspace':workspace_id}).one()
+    used += session.scalar(text('''SELECT coalesce(sum(octet_length(row_to_json(o)::text)),0)
+        FROM context_event_origins o JOIN context_events e ON e.event_id=o.event_id
+        JOIN projects p ON p.id=e.project_id WHERE p.workspace_id=:workspace'''), {'workspace':workspace_id})
     if count>limits.max_events:
         raise ResourceLimitError('workspace_event_limit')
     if used>limits.max_storage_bytes:

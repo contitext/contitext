@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rehearse a published 0.9.x -> installed candidate upgrade on an EMPTY test DB.
+"""Rehearse a published 0.9.x/0.10.x -> installed candidate upgrade on an EMPTY test DB.
 
 DATABASE_URL must identify a disposable database ending in _test. The script
 refuses existing tables and never drops a database or changes a live policy.
@@ -76,6 +76,9 @@ def seed(directory, version):
              'workspace': str(owner.workspace_id), 'project': str(project_uuid),
              'binding': binding.model_dump(mode='json'), 'events': events,
              'token': token, 'reader_token': reader_token}
+    with factory() as session:
+        from contitext.models import ContextEvent
+        state['authentication'] = {str(row.event_id): getattr(row, 'authentication', None) for row in session.scalars(select(ContextEvent))}
     path = directory/'state.json'
     path.write_text(json.dumps(state)); path.chmod(0o600)
     write_snapshot(inspect_upgrade(os.environ['DATABASE_URL']), directory/'before.json')
@@ -109,7 +112,7 @@ def verify(directory):
         assert ProjectResolver().resolve(session, reader, 'team/project', operation='export').role == 'reader'
         events = list(session.scalars(select(ContextEvent)))
         assert {str(event.event_id) for event in events} == set(state['events'])
-        assert all(event.authentication is None for event in events)
+        assert {str(event.event_id):event.authentication for event in events} == state['authentication']
     async def single_profile():
         from contitext.connector import Connector
         # The unchanged 0.9 transport format, with no named-profile enrollment.
@@ -141,7 +144,7 @@ def verify(directory):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--baseline-python', type=Path)
-    parser.add_argument('--baseline', choices=['0.9.0', '0.9.1'], required=True)
+    parser.add_argument('--baseline', choices=['0.9.0', '0.9.1', '0.10.0', '0.10.4'], required=True)
     parser.add_argument('--directory', type=Path, required=True)
     parser.add_argument('--seed', action='store_true')
     args = parser.parse_args()
@@ -153,7 +156,7 @@ if __name__ == '__main__':
         seed(args.directory, args.baseline)
     else:
         if not args.baseline_python or not args.baseline_python.is_absolute():
-            raise SystemExit('--baseline-python must name an isolated installed 0.9.x interpreter')
+            raise SystemExit('--baseline-python must name an isolated installed baseline interpreter')
         run(args.baseline_python, str(Path(__file__).resolve()), '--seed', '--baseline', args.baseline,
             '--directory', str(args.directory.resolve()))
         verify(args.directory)

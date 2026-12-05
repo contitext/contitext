@@ -4,7 +4,8 @@ from sqlalchemy import text
 
 READ_TABLES=('alembic_version','core_instance','workspaces','workspace_members','projects','project_acl','principals',
     'scope_bindings','context_events','credentials','external_identities','external_grants',
-    'workspace_policies','workspace_usage','actor_delegations','audit_policy','operation_audit','management_operations')
+    'workspace_policies','workspace_usage','actor_delegations','audit_policy','operation_audit','management_operations',
+    'project_imports','project_import_batches','context_event_origins')
 
 
 def grant_runtime_access(connection,role: str):
@@ -26,6 +27,10 @@ def grant_runtime_access(connection,role: str):
     # KEY SHARE. Core uses these grants only to fence ACL and workspace changes.
     for table,column in (('workspaces','id'),('workspace_members','workspace_id'),('project_acl','project_id'),('principals','id')):
         connection.execute(text(f'GRANT UPDATE ({column}) ON TABLE public.{table} TO {quoted}'))
+    for table in ('project_imports','project_import_batches','context_event_origins'):
+        connection.execute(text(f'GRANT INSERT ON TABLE public.{table} TO {quoted}'))
+    connection.execute(text(f'GRANT UPDATE ON TABLE public.project_imports TO {quoted}'))
+    connection.execute(text(f'GRANT DELETE ON TABLE public.project_import_batches TO {quoted}'))
 
 
 def require_runtime_role(engine):

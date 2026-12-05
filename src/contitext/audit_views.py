@@ -34,6 +34,9 @@ class AuditRecord(BaseModel):
     workspace_id: UUID | None
     project_id: UUID | None
     event_id: UUID | None
+    import_id: UUID | None = None
+    import_events: int | None = None
+    import_bytes: int | None = None
     subject_principal_id: UUID | None
     subject_credential_id: UUID | None
     subject_credential_kind: str | None

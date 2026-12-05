@@ -14,7 +14,7 @@ not shipped capabilities or authorization to change running deployments.
 | [0.10.2](upgrading.md) | Minimal anonymous version discovery, opt-in service update checks and finalized release-documentation checks | Delivered in 0.10.2 |
 | [0.10.3](upgrading.md#connector-startup-fix-in-0103) | Bounded first-call handshake for fresh connectors and accurate startup status | Delivered in 0.10.3 |
 | [0.10.4](upgrading.md#local-upgrade-command-0104) | Explicit local CLI/chat upgrades, patch-series defaults, Core guards and stdio schema validation | Delivered in 0.10.4 |
-| [0.11](v0.11-plan.md) | Bidirectional project migration, onboarding and improvements from real use | Planned; priorities informed by real consumer use |
+| [0.11](v0.11-plan.md) | Project packages and create-only import between Core instances | In development; review and real-use acceptance pending |
 
 0.9.x patch releases contain only fixes to 0.9.0. New capabilities and schema
 changes use minor versions, so a dependency pinned to `~=0.9.0` never receives a
@@ -104,10 +104,11 @@ membership, project ACL and credential mechanisms are the starting point, not
 features to replace or claim as newly implemented. Workspace purge alone does
 not erase all identity metadata.
 
-The [0.11 plan](v0.11-plan.md) adds verified project import/migration in both
-directions between independent installations, better onboarding and explicit,
-opt-in project/connection resolution. Portable export already exists; a tested
-cross-instance import/cutover workflow does not.
+The [0.11 plan](v0.11-plan.md) adds verified project packages and create-only
+import in both directions between independent Core installations. It excludes
+merge, overwrite, writer fencing, cutover, synchronization and onboarding changes.
+See [project import](project-import.md) and the
+[acceptance record](acceptance-0.11.0.md); real migration remains a release gate.
 
 Self-hosters retain the complete Core product. Account sites, hosting operations
 and provider-specific policy are outside this repository's development plan.

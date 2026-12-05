@@ -150,6 +150,7 @@ class HTTPGuard:
     def __init__(self, app, settings: RemoteSettings, factory=None):
         self.factory = factory
         self.app = RequestBodyLimitMiddleware(app, settings.max_body_bytes)
+        self.import_app = RequestBodyLimitMiddleware(app, 1048576)
         self.settings = settings
 
     async def __call__(self, scope, receive, send):
@@ -201,8 +202,10 @@ class HTTPGuard:
                 started = True
             await send(message)
         try:
-            async with asyncio.timeout(self.settings.request_timeout):
-                await self.app(scope, receive, guarded_send)
+            import_path = scope.get('path', '').startswith('/v1/imports/') or scope.get('path') == '/v1/imports'
+            timeout = 600 if import_path and scope.get('path', '').endswith('/finalize') else self.settings.request_timeout
+            async with asyncio.timeout(timeout):
+                await (self.import_app if import_path else self.app)(scope, receive, guarded_send)
         except TimeoutError:
             if not started:
                 await JSONResponse({'error':'request_timeout','outcome':'unknown'},504)(scope,receive,send)
@@ -289,10 +292,15 @@ def create_remote_app(factory, settings: RemoteSettings, *, introspection_client
         if 'contitext' not in token.scopes:
             return JSONResponse({'error':'insufficient_scope'},403)
         try:
+            from contitext.management_http import _pins
+            from contitext.management_v1 import ManagementConflictError
+            pins = await anyio.to_thread.run_sync(partial(_pins, factory, token.identity, request.headers))
             result=await anyio.to_thread.run_sync(partial(export_project,factory,token.identity,
                 request.path_params['workspace']+'/'+request.path_params['project'],
                 cursor=request.query_params.get('cursor'),limit=int(request.query_params.get('limit','100'))),abandon_on_cancel=True)
-            return JSONResponse(result)
+            return JSONResponse(result, headers=pins)
+        except ManagementConflictError:
+            return JSONResponse({'error':'connection_identity_changed'},409)
         except ProjectNotFoundError:
             return JSONResponse({'error':'project_not_found'},404)
         except GrantDeniedError:
@@ -350,6 +358,10 @@ def create_remote_app(factory, settings: RemoteSettings, *, introspection_client
         return JSONResponse({'ok':ok},status_code=200 if ok else 503)
     from contitext.management_http import install_remote
     install_remote(server,factory)
+    from contitext.import_worker import ImportWorker
+    from contitext.import_http import install_remote as install_imports
+    import_worker = ImportWorker(factory)
+    install_imports(server, factory, import_worker)
     app = server.streamable_http_app()
     from mcp.server.auth.middleware.bearer_auth import RequireAuthMiddleware
     for route in app.routes:
@@ -372,7 +384,7 @@ def create_remote_app(factory, settings: RemoteSettings, *, introspection_client
     async def lifespan(application):
         try:
             from contitext.updates import monitoring
-            async with monitoring(), original_lifespan(application):
+            async with monitoring(), import_worker.lifespan(), original_lifespan(application):
                 yield
         finally:
             if introspection_client is None:

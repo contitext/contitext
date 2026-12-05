@@ -204,6 +204,24 @@ def main(argv: list[str] | None = None) -> None:
         except (ResolutionError, OSError, ValueError, TimeoutError) as error:
             parser.error(str(error) if isinstance(error, (ResolutionError, ValueError)) else 'version probe unavailable')
         return
+    if args.command == 'project' and args.action in {'package','package-verify','import','import-maintenance'}:
+        from contitext.package_cli import run as run_portability
+        from contitext.resolution import ResolutionError
+        from contitext.auth import AuthenticationError, GrantDeniedError, ProjectNotFoundError
+        from contitext.config import ConfigurationError
+        from contitext.limits import ResourceLimitError
+        from contitext.service import WriterFencedError
+        from sqlalchemy.exc import SQLAlchemyError
+        try:
+            print(json.dumps(run_portability(args), indent=2))
+        except (ResolutionError, ValueError, AuthenticationError, GrantDeniedError, ProjectNotFoundError,
+                ConfigurationError, ResourceLimitError, WriterFencedError) as error:
+            parser.error(str(error))
+        except SQLAlchemyError:
+            parser.error('portability database operation failed; inspect the import status and schema before retrying')
+        except OSError:
+            parser.error('cannot access package or private resume state; check paths, ownership and free space')
+        return
     if args.command == 'sharing':
         from contitext.sharing_cli import run as run_sharing
         from contitext.resolution import ResolutionError

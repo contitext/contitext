@@ -59,12 +59,15 @@ def event_selection(project_id, kind, *, task_id=ALL_TASKS, candidate=False, lim
 
 
 def compact_event(event):
+    from contitext.origins import origin_for
+    origin = origin_for(event)
     metadata = event.event_metadata or {}
     return {'event_id': str(event.event_id), 'event_kind': event.event_kind,
             'created_at': event.created_at.isoformat(), 'principal_id': str(event.principal_id),
             'task_id': metadata.get('task_id'), 'candidate': metadata.get('candidate',False),
             'payload': event.payload,
-            'provenance': 'authenticated' if event.authentication else 'legacy_caller_supplied',
+            'provenance': 'imported' if origin else 'authenticated' if event.authentication else 'legacy_caller_supplied',
+            **({'origin': origin} if origin else {}),
             'actor_kind': event.authentication.get('actor_kind') if event.authentication else None,
             'sponsor_principal_id': event.authentication.get('sponsor_principal_id') if event.authentication else None}
 
