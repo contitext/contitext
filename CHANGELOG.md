@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Add maintainer and engineering-workflow documentation, a design reading guide,
+  and a documentation index preserving historical release validation.
+
 ## 0.10.4 — 2026-12-05
 
 - Add explicit `contitext upgrade [latest|VERSION]` and the matching chat command
