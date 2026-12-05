@@ -160,3 +160,27 @@ def test_new_install_has_one_owned_workspace_and_no_binding(migrated_database_ur
         assert "effective_project_access" in json.loads(mismatch.stdout)["comparison"]["different"]
     finally:
         engine.dispose()
+
+
+@pytest.mark.parametrize('revision',['0011_authorized_sharing','0012_project_imports'])
+def test_lifecycle_migration_preserves_preceding_release_audit(test_database_url,postgres_available,monkeypatch,tmp_path,revision):
+    monkeypatch.setenv('CONTITEXT_TEST_DATABASE_URL',test_database_url)
+    reset_schema(test_database_url);config=alembic_config();command.upgrade(config,revision)
+    engine=create_engine(test_database_url)
+    try:
+        with engine.begin() as connection:
+            connection.execute(text("""INSERT INTO operation_audit
+                (id,correlation_id,instance_id,actor_kind,credential_kind,operation,outcome,visibility,workspace_id)
+                VALUES (:id,:correlation,:instance,'trusted_operator','trusted_operator','workspace_create','success','workspace',:workspace)"""),
+                dict(id=uuid4(),correlation=uuid4(),instance=uuid4(),workspace=uuid4()))
+        before=inspect_upgrade(test_database_url)
+        assert before['ok'] and before['audit']['permission_history']['count']==1
+        path=tmp_path/'before.json';write_snapshot(before,path)
+        command.upgrade(config,'head')
+        after=inspect_upgrade(test_database_url);compare_snapshot(after,path)
+        assert after['ok'] and after['comparison']['matches']
+        with engine.begin() as connection:
+            connection.execute(text('UPDATE operation_audit SET lifecycle_operation_id=:id'),{'id':uuid4()})
+        changed=inspect_upgrade(test_database_url);compare_snapshot(changed,path)
+        assert 'audit' in changed['comparison']['different']
+    finally:engine.dispose()
