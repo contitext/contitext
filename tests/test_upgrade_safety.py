@@ -16,6 +16,7 @@ from test_local_upgrade import local, file
 
 
 def test_selection_defaults_to_patch_and_explicit_latest_crosses(monkeypatch):
+    monkeypatch.setattr(u, '__version__', '0.10.4')
     from contitext import updates
     monkeypatch.setattr(updates, 'fetch_metadata', lambda: {
         '0.10.4': [file()], '0.10.7': [file()], '0.11.0': [file()],
@@ -26,6 +27,7 @@ def test_selection_defaults_to_patch_and_explicit_latest_crosses(monkeypatch):
 
 
 def test_missing_current_series_does_not_jump(monkeypatch):
+    monkeypatch.setattr(u, '__version__', '0.10.4')
     from contitext import updates
     monkeypatch.setattr(updates, 'fetch_metadata', lambda: {'0.11.0': [file()]})
     with pytest.raises(u.UpgradeError, match='current series'):
