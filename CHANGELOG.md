@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.3 — 2026-12-05
 
 - Let an immediate first connector tool call wait for the initial handshake,
   within the existing five-second connection budget. Ephemeral MCP clients no
@@ -11,6 +11,9 @@
   startup to settle before reporting the remote build.
 - Document verification through the actual client, separate instruction updates,
   and a direct-upstream workaround for one-shot clients using older connectors.
+- No database migration, authorization or MCP tool-schema change. Upgrade and
+  reload the local connector to receive the fix; a Core-only upgrade does not
+  replace an already running client process.
 
 ## 0.10.2 — 2026-12-04
 

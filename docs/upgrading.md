@@ -1,6 +1,6 @@
 # Versions and manual upgrades
 
-Contitext 0.10.2 is the current stable release. Version 0.10.1 introduced version
+Contitext 0.10.3 is the current stable release. Version 0.10.1 introduced version
 visibility and update checks. Since 0.10.2, anonymous HTTP discovery contains only
 compatibility information and service/connector background checks require opt-in.
 Upgrades are manual; existing services and connectors keep running their loaded
@@ -11,6 +11,25 @@ logger interface still called positionally by FastAPI 0.165.1, breaking HTTP
 requests and health checks in fresh installations. Install through the package
 resolver so the compatible dependency range is applied; do not upgrade this
 dependency independently beyond the declared range.
+
+## Connector startup fix in 0.10.3
+
+Version 0.10.3 fixes immediate tool calls from clients that start a new local
+connector for each invocation. The first call waits within the existing
+five-second connection budget for the initial handshake. An unfinished attempt
+reports `connection_starting`; a known outage still fails promptly. Cancellation
+and startup timeout never queue or replay a write.
+
+Upgrade the local connector using the installation method below, then reload its
+MCP connection once. The fix does not require a Core server upgrade or database
+migration. Updating only a remote Core does not replace the local connector.
+Refresh the client's managed agent instructions separately when they are stale,
+including clients that import another application's MCP configuration.
+
+Verify `contitext: help` and a read such as `contitext: list` through the actual
+client, then inspect its version metadata. A local initialization or tool catalog
+alone does not prove upstream connectivity. See [connector diagnostics](connector.md#diagnosing-a-client-connection)
+for the workaround when a client must remain on an older connector.
 
 ## Identify the running components
 
@@ -150,7 +169,7 @@ installation evidence, never a command supplied by release metadata.
 | Source checkout or operator-managed versioned environment | Follow the installation owner's deployment procedure; the CLI does not invent a command that would overwrite an active environment |
 
 The separately versioned npm alpha pins an older Python release. Updating that
-launcher does not install 0.10.2; use a supported Python, Homebrew or OCI
+launcher does not install 0.10.3; use a supported Python, Homebrew or OCI
 installation. Install-method detection covers standard layouts; unknown or custom
 layouts receive documentation instead of a speculative command.
 
