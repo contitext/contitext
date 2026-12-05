@@ -301,5 +301,9 @@ A deleted project's exact server message is actionable: show its deletion date
 and restore deadline. Never reinterpret deletion or revocation as an unbound
 conversation, select another project, or redirect pending writes. Removed
 connections leave a retired route until an explicit `use` selects a new target.
+Read `connection route current` afresh for each routed command; do not reuse a
+previous turn's route check. A `removed` route or `connection_removed` tool error
+means the local enrollment was removed, not a network outage. Show that distinction
+and the re-enrollment guidance; waiting for connectivity cannot restore it.
 Private undeliverable writes keep their original destination and idempotency key;
 report their location and reason, never silently discard or replay them elsewhere.

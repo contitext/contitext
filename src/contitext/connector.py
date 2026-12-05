@@ -76,6 +76,7 @@ def classify(error):
 
 def error_result(code, *, outcome='not_sent', retryable=True, arguments=None, cause=None, compatibility=None):
     messages = {
+        'connection_removed':'This local connection was removed. Re-add a connection and explicitly select a project; server data was not deleted.',
         'connection_starting':'Contitext is still establishing its first connection; retry this call.',
         'connection_unavailable':'Contitext is temporarily offline; retry after connectivity returns.',
         'authentication_required':'Contitext needs valid credentials or SSH configuration.',
@@ -151,11 +152,21 @@ class Connector:
             self.state(code,retryable)
             self.disconnected.set()
 
+    def retired(self):
+        source=self.connection.get('_contitext_path')
+        if not source or '_contitext' not in self.connection:return False
+        from contitext.undeliverable import retired
+        receipt=retired(source)
+        return bool(receipt and receipt.get('identity')==self.connection['_contitext'])
+
     async def supervise(self):
         failures_count=0
         while True:
             self.wake.clear()
             try:
+                if self.retired():
+                    self.state('connection_removed',False)
+                    await asyncio.Future()
                 deadline=asyncio.get_running_loop().time()+self.policy.connect_timeout
                 async with self.connection_factory(self.connection,startup_timeout=self.policy.connect_timeout) as client:
                     async with asyncio.timeout_at(deadline):
@@ -180,6 +191,9 @@ class Connector:
                         try:
                             await asyncio.wait_for(self.disconnected.wait(),self.policy.heartbeat_interval)
                         except TimeoutError:
+                            if self.retired():
+                                self.invalidate(self.generation,'connection_removed',False)
+                                continue
                             async with asyncio.timeout(self.policy.connect_timeout):
                                 await client.send_ping()
                     self.client=None
@@ -196,7 +210,7 @@ class Connector:
             if not self.retryable:
                 # Account changes require an explicitly restarted connector. A
                 # tool call may recheck corrected credentials/configuration.
-                if self.code in {'account_changed','connection_identity_changed'}:
+                if self.code in {'account_changed','connection_identity_changed','connection_removed'}:
                     await asyncio.Future()
                 await self.wake.wait()
                 continue
@@ -207,6 +221,14 @@ class Connector:
             await asyncio.sleep(delay)
 
     async def call(self,name,arguments):
+        # A local retirement is authoritative even if the peer is unreachable
+        # or the now-deleted credential file prevents a new handshake.
+        try:
+            if self.retired():
+                self.invalidate(self.generation,'connection_removed',False)
+                return error_result('connection_removed',retryable=False,arguments=arguments)
+        except (ResolutionError,OSError,ValueError):
+            return error_result('configuration_required',retryable=False,arguments=arguments)
         # One-shot MCP clients may call immediately after local initialization.
         # Let the initial handshake settle, without delaying local discovery or
         # waiting through retries after a known outage. Never replay this call.

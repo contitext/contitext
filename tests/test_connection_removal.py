@@ -103,3 +103,16 @@ def test_new_route_during_confirmation_requires_new_preview(tmp_path, monkeypatc
     with pytest.raises(ResolutionError,match='routes changed'):remove(args)
     assert not calls and token.exists()
     assert 'personal' in load_registry(args.connections_file)['connections']
+
+
+def test_existing_connector_reports_removed_before_trying_remote_recovery(tmp_path,monkeypatch):
+    from contitext.connector import Connector
+    args,profile,state,candidate,calls,token=fixture(tmp_path,monkeypatch)
+    connector=Connector(profile)
+    remove(args)
+    for name,arguments in [('project_current',{'scope_id':'scope'}),('project_list',{})]:
+        result=asyncio.run(connector.call(name,arguments))
+        body=json.loads(result.content[0].text)
+        assert body['code']=='connection_removed' and body['retryable'] is False
+        assert body['outcome']=='not_sent'
+    assert connector.code=='connection_removed'
