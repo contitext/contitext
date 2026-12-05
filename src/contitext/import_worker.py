@@ -11,8 +11,10 @@ from uuid import UUID, uuid4
 from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 
-from contitext.auth import credential_identity
-from contitext.imports import ImportJobChanged, ImportService
+from contitext.auth import GrantDeniedError, ProjectNotFoundError, credential_identity
+from contitext.imports import ImportConflict, ImportJobChanged, ImportService
+from contitext.limits import ResourceLimitError
+from contitext.packages import PackageError
 from contitext.models import Credential, Principal, ProjectImport
 
 log = logging.getLogger(__name__)
@@ -94,10 +96,22 @@ class ImportWorker:
                             self.service.activate(identity, item.id, expected_identity=reference)
                         except (WriterFencedError, ImportJobChanged):
                             pass  # Preserve the queued job across maintenance.
-                        except Exception:
+                        except Exception as error:
                             # Do not copy arbitrary SQL, package content, tokens
                             # or exception text into logs or public receipts.
-                            self._failed(item.id, 'activation_failed; retry with current authority and limits', reference)
+                            if isinstance(error, (GrantDeniedError, ProjectNotFoundError)):
+                                reason = 'import_authority_revoked'
+                            elif isinstance(error, ResourceLimitError):
+                                reason = error.code
+                            elif isinstance(error, ImportConflict):
+                                # Domain conflicts contain only fixed text and
+                                # validated UUIDs, never event payloads or SQL.
+                                reason = str(error)
+                            elif isinstance(error, PackageError):
+                                reason = 'import_verification_failed'
+                            else:
+                                reason = 'import_storage_unavailable'
+                            self._failed(item.id, reason, reference)
                 finally:
                     connection.execute(text('SELECT pg_advisory_unlock(hashtextextended(:key,0))'), {'key': key})
                     connection.commit()

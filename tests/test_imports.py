@@ -252,7 +252,7 @@ def test_background_restart_revalidates_database_credential(destination, tmp_pat
             session.get(Credential, credential_id).resource='https://different.example/mcp'
     ImportWorker(factory).run_once()
     assert service.status(owner, second)['state'] == 'verified'
-    assert service.status(owner, second)['last_error'].startswith('activation_failed')
+    assert service.status(owner, second)['last_error']=='import_authority_revoked'
     with factory() as session:
         assert session.scalar(select(Project).where(Project.slug=='revoked')) is None
 
@@ -478,3 +478,76 @@ def test_external_lease_cannot_be_stolen_by_another_worker(destination, tmp_path
     assert service.status(owner, identifier)['state']=='activating'
     first.run_once()
     assert service.status(owner, identifier)['state']=='completed'
+
+
+def test_reserved_slug_blocks_normal_create_until_abort(destination, tmp_path):
+    from contitext.repository import Repository, ProjectCreationConflictError
+    from contitext.schemas import CreateProjectRequest
+    service, owner, factory, _ = destination
+    path, _ = package(tmp_path)
+    identifier, _ = stage(service, owner, path)
+    request = CreateProjectRequest(project_id='target/launch', display_name='Launch')
+    repository = Repository(factory)
+    with pytest.raises(ProjectCreationConflictError, match='reserved'):
+        repository.create_project(owner, request)
+    service.abort(owner, identifier)
+    with factory() as session:
+        assert session.scalar(select(func.count()).select_from(ProjectImportBatch))==0
+    assert repository.create_project(owner, request).project_id=='target/launch'
+
+
+def test_round_trip_through_fresh_instances(destination, tmp_path, migrated_database_url):
+    """Reuse only the disposable database, with a new Core identity/schema each leg."""
+    from alembic import command
+    from alembic.config import Config
+    from conftest import REPO_ROOT
+    from contitext.package_source import prepare
+    from contitext.packages import write_package
+    from contitext.portable import export_project
+    from contitext.repository import Repository
+
+    service, owner, factory, _ = destination
+    events = [event(1, event_kind='question'),
+              event(2, event_metadata={'resolves': str(UUID(int=1))}),
+              event(3, event_kind='checkpoint', payload={'summary': 'current'}),
+              event(4, event_kind='handoff', payload={'summary': 'done', 'next_action': 'continue'})]
+    path, original = package(tmp_path, events)
+    instances = set()
+    for leg in range(3):
+        identifier, _ = stage(service, owner, path)
+        assert service.finalize(owner, identifier)['mapping_mode'] == 'preserved'
+        activated = service.activate(owner, identifier)
+        assert activated['report']['activated']['content_sha256'] == original['manifest']['events']['content_sha256']
+        with factory() as session:
+            instance = str(session.get(CoreInstance, 1).instance_id)
+        assert instance not in instances
+        instances.add(instance)
+        page = export_project(factory, owner, 'target/launch')
+        assert [e['event_id'] for e in page['events']] == [e['event_id'] for e in events]
+        assert [e['payload'] for e in page['events']] == [e['payload'] for e in events]
+        assert [e['event_metadata'] for e in page['events']] == [e['event_metadata'] for e in events]
+        assert all(e['origin']['source_instance_id'] == original['manifest']['source']['instance_id'] for e in page['events'])
+        context = Repository(factory).get_context(owner, 'target/launch')
+        assert context.status.payload == {'summary': 'current'}
+        assert context.latest_handoff.payload['next_action'] == 'continue'
+        if leg == 2:
+            break
+        fetch = lambda reference, cursor: export_project(factory, owner, reference, cursor=cursor, limit=1)
+        source, high, stream = prepare(fetch, 'target/launch', instance)
+        path = tmp_path / f'leg-{leg}.ctxpkg'
+        write_package(path, source, stream, high_water=high, producer_version='0.11.0')
+        # The normal test fixture already restricts this URL to a dedicated test
+        # database. No source project or principal survives into the next Core.
+        with factory.kw['bind'].begin() as connection:
+            connection.execute(text('DROP SCHEMA public CASCADE'))
+            connection.execute(text('CREATE SCHEMA public'))
+        config = Config(str(REPO_ROOT / 'alembic.ini'))
+        config.set_main_option('script_location', str(REPO_ROOT / 'src' / 'contitext' / 'migrations'))
+        command.upgrade(config, 'head')
+        owner = PrincipalIdentity(uuid4(), 'Next owner')
+        workspace = uuid4()
+        with factory.begin() as session:
+            session.add(Principal(id=owner.principal_id, name=owner.name))
+            session.add(Workspace(id=workspace, slug='target', display_name='Fresh destination'))
+            session.flush()
+            session.add(WorkspaceMember(workspace_id=workspace, principal_id=owner.principal_id, role='owner'))

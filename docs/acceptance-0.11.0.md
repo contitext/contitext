@@ -1,10 +1,12 @@
 # Core 0.11.0 acceptance
 
-Status: development validation in progress. No release, live migration,
+Status: implementation complete for review. No release, live migration,
 deployment or source retirement has been performed by this work.
 
 Scope and invariants: [approved plan](v0.11-plan.md).
 Tracking: [release work item #69](https://github.com/contitext/contitext/issues/69).
+Implementation: [PR #70](https://github.com/contitext/contitext/pull/70),
+branch `feat/project-portability`.
 
 ## Automated evidence
 
@@ -18,8 +20,12 @@ database tests run against disposable databases.
 Local development evidence (Python 3.13.13, 2026-12-05):
 
 - PostgreSQL 18 complete regression: 802 passed, 3 native-client tests skipped.
-- PostgreSQL 16 complete regression is being rerun after the final hardening;
-  targeted contract, migration, permission and CLI regressions passed.
+- PostgreSQL 16 complete regression: 810 passed, 3 native-client tests skipped.
+- Final import tests on PostgreSQL 18: 25 passed, including a three-leg round
+  trip through freshly initialized Core instances, revoked background authority,
+  worker lease isolation, reserved slugs and abort cleanup. Each fresh instance
+  has a distinct instance/account identity; all event IDs, order, content,
+  metadata, earliest origins and context selections survived the round trip.
 - Published PyPI 0.10.4 upgrade rehearsal on PostgreSQL 18 passed: five events,
   existing bindings, credentials, reader export, legacy policy and original
   authentication all preserved; the single-profile connector still works.
@@ -29,7 +35,13 @@ Local development evidence (Python 3.13.13, 2026-12-05):
 - Wheel and sdist build and metadata validation passed. Development artifacts
   retain the existing package version until a separate release-preparation PR.
 
-Final supported-Python CI results will be linked after the review branch runs.
+The exact review head's results are available in
+[PR checks](https://github.com/contitext/contitext/pull/70/checks). Required CI
+covers Python 3.11–3.14, the dependency floor, PostgreSQL 16 and 18, installed
+wheel/Compose, published-source packaging and upgrade rehearsals, both OCI
+architectures and Homebrew candidates on macOS and Linux. Check the head SHA
+and require these jobs to pass before merging; local results above are not a
+claim that any later revision passed CI.
 These synthetic results do not substitute for the real-use gates below.
 
 ## Real-use release gates — pending
