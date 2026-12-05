@@ -278,6 +278,14 @@ def test_homebrew_keg_entrypoint_belongs_to_libexec(inventory, monkeypatch):
     assert inventory.command([str(prefix.parent / 'bin/contitext'), 'serve']) == 'core'
 
 
+@pytest.mark.parametrize('options', [
+    ['--env-file', '/private/server.env'], ['--env-file=/private/server.env'],
+    ['--connections-file=/private/registry.json', '--local-operator']])
+def test_core_global_option_forms_do_not_become_overrideable_unknown(inventory, options):
+    home, python = inventory
+    assert usage.Inventory(home).command([python, '-I', '-m', 'contitext.cli', *options, 'mcp']) == 'core'
+
+
 @pytest.mark.parametrize('revision', ['0001_foundation', None, '9999_future_schema'])
 def test_stdio_refuses_schema_before_protocol_or_credentials(migrated_database_url, revision):
     engine = create_engine(migrated_database_url)

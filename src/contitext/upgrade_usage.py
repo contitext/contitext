@@ -130,12 +130,27 @@ class Inventory:
                 args = args[2:]
             elif name != 'contitext':
                 return 'unknown'
-            # --env-file is not opened: explicit Core commands still classify as
-            # Core, other dotenv-based launchers cannot prove connector-only use.
-            if '--env-file' in args:
-                return 'core' if any(arg in CORE for arg in args) else 'unknown'
+            # Parse only the CLI's known global options; never open a dotenv.
+            # Both --env-file PATH and --env-file=PATH are common service forms.
+            dotenv = False
+            while args and args[0].startswith('--'):
+                option = args[0]
+                if option in {'--env-file', '--connections-file'}:
+                    if len(args) < 2:
+                        return 'unknown'
+                    dotenv = dotenv or option == '--env-file'
+                    args = args[2:]
+                elif option.startswith(('--env-file=', '--connections-file=')):
+                    dotenv = dotenv or option.startswith('--env-file=')
+                    args = args[1:]
+                elif option == '--local-operator':
+                    args = args[1:]
+                else:
+                    break
             if args and args[0] in CORE:
                 return 'core'
+            if dotenv:
+                return 'unknown'
             if args and args[0] == 'connect':
                 if len(args) != 3 or args[1] != '--connection' or not Path(args[2]).is_absolute():
                     return 'unknown'
