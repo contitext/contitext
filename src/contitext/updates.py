@@ -155,7 +155,7 @@ def locked():
         os.close(fd)
 
 
-def fetch_release():
+def fetch_metadata():
     import httpx
     # No cookies, credentials, proxy environment, redirects, local identity or project data.
     with httpx.Client(timeout=2, trust_env=False, follow_redirects=False,
@@ -172,6 +172,11 @@ def fetch_release():
     releases = value.get('releases') if isinstance(value, dict) else None
     if not isinstance(releases, dict):
         raise ValueError('invalid package release metadata')
+    return releases
+
+
+def fetch_release():
+    releases = fetch_metadata()
     eligible = []
     for version, files in releases.items():
         try:
@@ -287,7 +292,7 @@ def notice(*, now=None):
                 return None
             data['notified_at'] = now
             _write(path, data)
-            command = value['upgrade']['command'] or ('see ' + value['upgrade']['documentation'])
+            command = value['upgrade']['local_upgrade_command'] or value['upgrade']['command'] or ('see ' + value['upgrade']['documentation'])
             return f"Contitext {data['latest']} is available (running {__version__}); upgrade: {command}"
     except (OSError, ValueError, ImportError):
         return None

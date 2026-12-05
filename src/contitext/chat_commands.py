@@ -11,7 +11,7 @@ import re
 import sys
 
 
-COMMANDS = ('help', 'version', 'list', 'create', 'use', 'current', 'get', 'status',
+COMMANDS = ('help', 'version', 'upgrade', 'list', 'create', 'use', 'current', 'get', 'status',
             'search', 'record', 'checkpoint', 'handoff')
 HELP = 'Contitext chat commands: ' + ', '.join(COMMANDS) + '. Use contitext: <command> [args].'
 UNKNOWN = 'Unknown Contitext command. ' + HELP
@@ -24,6 +24,10 @@ INVALID_SELECTION = 'Invalid Contitext selection arguments.'
 def selection_arguments(result):
     """Parse routing only in selection commands; quoted names stay literal."""
     command,args=result['command'],result['args']
+    if command == 'upgrade':
+        target = args.strip(SPACE)
+        valid = not target or (len(target) <= 128 and re.fullmatch(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)', target))
+        return result if valid else {**result, 'action': 'error', 'message': 'Expected contitext: upgrade [MAJOR.MINOR.PATCH].'}
     if command not in {'list','create','use'}:
         if command in {'version','current','get','status'} and args.strip(SPACE):
             return {**result,'action':'error','message':INVALID_SELECTION}

@@ -13,3 +13,5 @@ global-exclude .DS_Store
 
 include build_backend.py
 include src/contitext/_build_info.json
+
+include src/contitext/agent_protocol.md

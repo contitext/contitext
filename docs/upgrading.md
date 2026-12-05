@@ -12,6 +12,95 @@ requests and health checks in fresh installations. Install through the package
 resolver so the compatible dependency range is applied; do not upgrade this
 dependency independently beyond the declared range.
 
+## Local upgrade command (0.10.4 candidate)
+
+The unreleased 0.10.4 candidate adds a user-requested local upgrade:
+
+```sh
+contitext upgrade             # latest published stable version
+contitext upgrade 0.10.4      # an exact published stable version
+contitext upgrade --dry-run   # resolve and preview; do not install
+contitext upgrade --json      # structured result, private package-manager logs
+```
+
+In an agent conversation, use `contitext: upgrade` or
+`contitext: upgrade 0.10.4`. Chat accepts only an optional version, no flags or
+multiline payload. It runs the installer-provided local `upgrade_helper` under
+the host's normal execution permissions. It needs no project or MCP connection
+and never binds or records context. A host unable to execute that helper reports
+local upgrading unavailable. There is no upgrade MCP tool.
+
+**Initial setup:** 0.10.3 and older do not contain this command. When 0.10.4 is
+published, install it once using the manual package-manager commands below and
+refresh the [agent adapters](agent-installation.md). Existing 0.10.1+ managed blocks
+with a trusted version helper can instead be refreshed by running
+`contitext upgrade 0.10.4` after the package is installed. Reload the host's
+instructions to make the chat command available. Future local upgrades use the
+single command. This command is not available in already-published 0.10.3.
+
+| Requested version | Behavior |
+| --- | --- |
+| Omitted | Select the highest published, non-yanked stable PyPI release |
+| Newer stable `MAJOR.MINOR.PATCH` | Require publication and Python compatibility, then install exactly that version |
+| Already installed | Skip network resolution and reinstallation; refresh instructions and report reload requirements |
+| Older | Refuse the downgrade before installing anything |
+| Unpublished, yanked, prerelease, prefixed or malformed | Refuse; never silently select a different release |
+
+Only this installation is upgraded, using its detected package manager. Ordinary
+isolated pip/uv environments, standard pipx and uv tool installations, Homebrew,
+and owned managed `contitext/client-VERSION` environments with a matching
+`client-current` link are supported. A package manager on PATH must own the
+current pipx/uv tool/Homebrew environment. Homebrew refreshes formula metadata
+and refuses if the formula does not offer the exact target; a dry run uses
+already-cached formula metadata. Customized/pinned tool installations,
+source checkouts, system/user-site Python, uvx caches and OCI deployments receive
+manual guidance. The command never uses sudo or changes package managers.
+Package installation uses the package manager's trusted local configuration;
+only release discovery reads the fixed public PyPI API.
+
+Managed environments are staged beside the old environment. Existing dependency
+versions and additional packages are retained; a dependency conflict fails before
+switching `client-current`. The installation owner can then review the new
+requirements and provision a compatible environment. A failed stage is removed
+so a retry can proceed. A successful stage is verified before the stable link
+switches; the old environment remains for already-loaded processes. Native
+package managers have their own transaction behavior: an install/verification
+failure is reported as potentially partial, never as a successful rollback.
+
+The installed package refreshes existing owned Contitext instruction blocks for
+this installation. It adds the trusted version/upgrade helpers, preserves user
+text outside the block and named-route data, and leaves native host configs,
+launchers, credentials, pending writes and saved bindings untouched. Instructions
+belonging to another installation are skipped. Unsafe or legacy blocks without a
+valid local version helper require adapter reinstallation. Only the nine standard
+per-user instruction paths installed by the adapter installer are scanned;
+repository copies or custom locations require their normal adapter update.
+
+**Installed is not loaded.** The result names the verified installed version and
+separately reports `reload_required`. Reload MCP and managed instructions using
+the host's supported operation; keep the conversation where reload is supported.
+For a launcher pinned to an old environment path, update that launch configuration
+with the adapter installer before reloading. Inspect the connector metadata in
+that same host and try `contitext: help` and `contitext: list`. A new diagnostic
+connection cannot prove an existing session loaded the new code. The upgrader
+never kills host sessions or restarts remote Core/hosting services. It never
+migrates databases, even when installing a later minor version.
+
+A per-user nonblocking lock serializes upgrades. Private operation directories
+under `~/.local/state/contitext/upgrade/` contain a JSON receipt, package-manager
+log and instruction backups. Logs may include package-manager diagnostics; do
+not publish them without review. Failures name their phase. If a package installs
+but instruction refresh fails, the result reports the installed version and
+`partial`; repair the listed files and rerun the same version. Keep receipts and
+old managed environments until the actual hosts are verified. No cleanup of old
+environments is automatic.
+
+`CONTITEXT_UPDATE_CHECK=0` and CI still disable automatic checks, notices and
+`update-check`. An explicit `upgrade` (including `--dry-run`) is a separate user
+request to resolve/install a package; it may access PyPI and package repositories
+regardless of those settings and does not use the 24-hour notice cache. No check
+or notice ever invokes it automatically. Same-version refresh is local.
+
 ## Connector startup fix in 0.10.3
 
 Version 0.10.3 fixes immediate tool calls from clients that start a new local
@@ -166,7 +255,8 @@ installation evidence, never a command supplied by release metadata.
 | pip environment | Use the printed absolute Python path with `-m pip install --upgrade contitext==VERSION` |
 | uv-created environment | Use the printed `uv pip install --python /absolute/python --upgrade contitext==VERSION`; pip need not be installed in that environment |
 | Published OCI image | Back up, update the image pin/digest, follow the migration sequence below, then `docker compose pull && docker compose up -d` |
-| Source checkout or operator-managed versioned environment | Follow the installation owner's deployment procedure; the CLI does not invent a command that would overwrite an active environment |
+| Source checkout or custom operator-managed environment | Follow the installation owner's deployment procedure |
+| Standard managed `client-current` environment (0.10.4+) | `contitext upgrade`; stage, verify, switch and retain the old environment |
 
 The separately versioned npm alpha pins an older Python release. Updating that
 launcher does not install 0.10.3; use a supported Python, Homebrew or OCI

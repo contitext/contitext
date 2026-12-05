@@ -23,6 +23,10 @@ policy until an operator explicitly activates collaboration rules.
 Version 0.10.3 fixes immediate first calls through fresh local connectors by
 waiting for their initial handshake; see [connector recovery](docs/connector.md).
 
+The unreleased 0.10.4 candidate adds `contitext upgrade [VERSION]` and the matching
+`contitext: upgrade [VERSION]` chat command for local CLI/connector upgrades.
+See [upgrade behavior and initial setup](docs/upgrading.md#local-upgrade-command-0104-candidate).
+
 Existing deployments should follow [the 0.10 upgrade guide](docs/upgrading-to-0.10.md).
 Version 0.10.1 introduced [version visibility and manual update notices](docs/upgrading.md).
 In 0.10.1, update checks were enabled by default, including background checks by

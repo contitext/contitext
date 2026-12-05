@@ -104,9 +104,11 @@ def upgrade_guidance(method=None, *, target=None):
     note = 'Reload the host MCP connection after upgrading; resume the same conversation.'
     if method == 'oci':
         note = 'Back up first, update the pinned image, and run the documented migration procedure before reopening writers.'
-    if method in {'managed-venv', 'source', 'unknown'}:
+    if method in {'source', 'unknown'}:
         note = 'Use the installation owner or source checkout to upgrade; do not replace an active environment in place. ' + note
-    return {'install_method': method, 'command': commands.get(method), 'instructions': note, 'documentation': UPGRADING}
+    return {'install_method': method, 'command': commands.get(method),
+        'local_upgrade_command': ('contitext upgrade' + (' ' + target if target else ''))
+            if method in {'homebrew', 'pipx', 'uv-tool', 'pip', 'uv-pip', 'managed-venv'} else None, 'instructions': note, 'documentation': UPGRADING}
 
 
 @dataclass(frozen=True)

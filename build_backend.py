@@ -14,6 +14,9 @@ STAMP = ROOT / 'src/contitext/_build_info.json'
 
 
 def stamp():
+    # Ship exactly the canonical protocol in wheels, including sdist rebuilds.
+    (ROOT / 'src/contitext/agent_protocol.md').write_bytes(
+        (ROOT / 'integrations/PROJECT-CONTEXT-PROTOCOL.md').read_bytes())
     version = tomllib.loads((ROOT / 'pyproject.toml').read_text())['project']['version']
     try:
         commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT,
