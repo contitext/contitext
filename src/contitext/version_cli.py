@@ -32,7 +32,7 @@ async def probe(args):
             while True:
                 catalog = await client.list_tools()
                 metadata = catalog.meta or {}
-                if CONNECTOR_KEY not in metadata or metadata.get('io.contitext/connection_state') != 'connection_unavailable':
+                if CONNECTOR_KEY not in metadata or metadata.get('io.contitext/connection_state') not in {'connection_starting','connection_unavailable'}:
                     break
                 await asyncio.sleep(.05)
             state = metadata.get('io.contitext/connection_state', 'connected')

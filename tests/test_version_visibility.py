@@ -240,6 +240,25 @@ def test_profile_probe_reports_core_without_binding_and_sanitizes_errors(tmp_pat
     assert 'private-secret-command' not in result.stdout + result.stderr and 'Traceback' not in result.stderr
 
 
+def test_profile_probe_waits_for_initial_connection_state(tmp_path,monkeypatch):
+    from contextlib import asynccontextmanager
+    from contitext import session_client, version_cli
+    profile=tmp_path/'profile.json'
+    profile.write_text(json.dumps({'command':sys.executable}))
+    states=iter(['connection_starting','connection_unavailable','connected'])
+    class Client:
+        async def list_tools(self):
+            state=next(states)
+            meta={v.CONNECTOR_KEY:v.public_version(),'io.contitext/connection_state':state}
+            if state=='connected':meta[v.RUNTIME_KEY]=v.public_version()
+            return types.ListToolsResult(tools=[],_meta=meta)
+    @asynccontextmanager
+    async def connect(*args,**kwargs):yield Client()
+    monkeypatch.setattr(session_client,'connect',connect)
+    result=asyncio.run(version_cli.probe(SimpleNamespace(profile=profile,timeout=1)))
+    assert result['status']=='reported' and result['core']['version']==__version__
+
+
 def test_ci_opt_out_survives_sdk_stdio_environment_filter(monkeypatch):
     from contitext.session_client import connect
     monkeypatch.setenv('CI', 'true')

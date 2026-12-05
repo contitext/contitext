@@ -71,6 +71,67 @@ class Network:
         return types.CallToolResult(content=[],structuredContent={'value':'online'})
 
 
+def test_first_call_waits_for_handshake_and_forwards_once():
+    async def run():
+        net=Network();net.online=True
+        ready=asyncio.Event()
+        @asynccontextmanager
+        async def delayed(connection,*,startup_timeout):
+            await ready.wait()
+            yield net
+        async with Connector({},policy=POLICY,connection_factory=delayed) as bridge:
+            assert bridge.metadata()['io.contitext/connection_state']=='connection_starting'
+            task=asyncio.create_task(bridge.call('context_record',{'idempotency_key':'initial'}))
+            await asyncio.sleep(.02)
+            assert not task.done() and not net.calls
+            ready.set()
+            assert not (await task).isError
+            assert len(net.calls)==1 and len(net.events)==1
+    asyncio.run(run())
+
+
+def test_cancelled_first_call_is_never_sent_after_connection_recovers():
+    async def run():
+        net=Network();net.online=True;ready=asyncio.Event()
+        @asynccontextmanager
+        async def delayed(connection,*,startup_timeout):
+            await ready.wait()
+            yield net
+        async with Connector({},policy=POLICY,connection_factory=delayed) as bridge:
+            task=asyncio.create_task(bridge.call('context_record',{'idempotency_key':'cancelled'}))
+            await asyncio.sleep(.02);task.cancel()
+            with pytest.raises(asyncio.CancelledError):await task
+            ready.set();await eventually(lambda:bridge.client is not None)
+            assert not net.calls and not net.events
+    asyncio.run(run())
+
+
+def test_startup_wait_is_bounded_and_timed_out_write_is_not_replayed():
+    async def run():
+        net=Network();net.online=True;ready=asyncio.Event()
+        @asynccontextmanager
+        async def delayed(connection,*,startup_timeout):
+            await ready.wait()
+            yield net
+        async with Connector({},policy=POLICY,connection_factory=delayed) as bridge:
+            async with asyncio.timeout(.5):
+                error=result_error(await bridge.call('context_record',{'idempotency_key':'timed-out'}))
+            assert error['code']=='connection_starting' and error['outcome']=='not_sent'
+            ready.set();await eventually(lambda:bridge.client is not None)
+            assert not net.calls and not net.events
+    asyncio.run(run())
+
+
+def test_initial_auth_failure_reports_cause_instead_of_startup_offline():
+    async def run():
+        net=Network();net.denied=True
+        async with Connector({},policy=POLICY,connection_factory=net.connect) as bridge:
+            error=result_error(await bridge.call('context_get',{}))
+            assert error['code']=='authentication_required' and not error['retryable']
+            assert not net.calls
+    asyncio.run(run())
+
+
 def test_offline_start_recovery_no_queue_or_implicit_binding():
     async def run():
         net=Network()
@@ -180,6 +241,49 @@ def test_real_stdio_offline_initialize_catalog_and_error(tmp_path):
                 assert result_error(result)['outcome']=='not_sent'
                 # A tool failure must leave the same local session usable.
                 assert len((await session.list_tools()).tools)==8
+    asyncio.run(run())
+
+
+def test_one_shot_stdio_call_waits_for_delayed_upstream(tmp_path):
+    gate=tmp_path/'ready'
+    worker=tmp_path/'upstream.py'
+    worker.write_text('''import asyncio,json,sys
+from pathlib import Path
+from mcp import types
+from mcp.server.lowlevel import Server
+from mcp.server.stdio import stdio_server
+server=Server('test-core')
+@server.list_tools()
+async def tools():
+    return types.ListToolsResult(tools=[types.Tool(name='project_list',inputSchema={'type':'object'})],
+        _meta={'io.contitext/principal_id':'11111111-1111-4111-8111-111111111111'})
+@server.call_tool()
+async def call(name,args):
+    return types.CallToolResult(content=[types.TextContent(type='text',text='{"projects": [], "next_cursor": null}')],
+        structuredContent={'projects':[],'next_cursor':None})
+async def main():
+    while not Path(sys.argv[1]).exists():await asyncio.sleep(.01)
+    async with stdio_server() as (read,write):
+        await server.run(read,write,server.create_initialization_options())
+asyncio.run(main())
+''')
+    profile=tmp_path/'profile.json'
+    profile.write_text(json.dumps({'command':sys.executable,'args':[str(worker),str(gate)]}))
+    async def run():
+        params=StdioServerParameters(command=sys.executable,args=['-m','contitext.cli','connect','--connection',str(profile)])
+        async with stdio_client(params) as (read,write):
+            async with ClientSession(read,write) as session:
+                await session.initialize()
+                catalog=await session.list_tools()
+                assert len(catalog.tools)==8 and not gate.exists()
+                assert catalog.meta['io.contitext/connection_state']=='connection_starting'
+                call=asyncio.create_task(session.call_tool('project_list',{}))
+                await asyncio.sleep(.05)
+                assert not call.done()
+                gate.touch()
+                result=await asyncio.wait_for(call,5)
+                assert not result.isError and result.structuredContent=={'projects':[],'next_cursor':None}
+                # Close after exactly one tool call, as an ephemeral CLI does.
     asyncio.run(run())
 
 
