@@ -9,8 +9,10 @@ Documentation and repository housekeeping do not publish another software releas
 - Current identity-erasure documentation links the operation delivered in 0.10.
   Historical acceptance and upgrade records remain unchanged; older plans link
   the roadmap for current status.
-- Issues #29 and #30 are assigned to 0.12.0. #30 still needs native instruction
-  acceptance; reference parser tests alone cannot close it. #6 and #69 are closed.
+- Issues #29 and #30 are assigned to 0.12.0. The implementation PR records
+  Codex and Claude Code negative-input acceptance for #30; it remains open for
+  review, and earlier host failures remain historical evidence. Reference-parser
+  tests alone cannot close it. #6 and #69 are closed.
 - Thirty remote branches were deleted only after rechecking the exact head against
   a merged PR. `codex/plan-09-core` and `feat/public-homepage` have unmerged heads
   and were preserved. Removing those requires a maintainer decision about that
