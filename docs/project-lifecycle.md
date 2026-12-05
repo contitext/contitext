@@ -55,6 +55,10 @@ contitext --local-operator credential issue PRINCIPAL_UUID \
 
 Enroll it as a named HTTP connection following [Connections](connections.md).
 Keep it in terminal/control-panel use; do not install it as an agent credential.
+The agent connector refuses a credential advertised as `human_management` before
+forwarding any context tool call. This prevents accidental use through the
+managed connector; it does not claim to restrict arbitrary programs with shell
+access to the credential file.
 `CollaborationOperatorV1` credential and external-grant requests also accept the
 explicit purpose. Account-only grants may have an empty workspace set; project
 and workspace grants still require bounded current workspace membership.

@@ -407,3 +407,20 @@ def test_generated_connector_entry_installs_in_adapter_sandbox(tmp_path,client,c
     launcher=home/'.local/bin'/('contitext-mcp-'+client)
     assert 'connect --connection' in launcher.read_text() and str(profile) in launcher.read_text()
     assert 'synthetic' not in launcher.read_text()
+
+
+def test_agent_connector_refuses_human_management_credential_before_tool_forwarding():
+    class ManagementNetwork(Network):
+        async def list_tools(self):
+            result=await super().list_tools()
+            result.meta['io.contitext/credential_purpose']='human_management'
+            return result
+    async def scenario():
+        net=ManagementNetwork();net.online=True
+        async with Connector({},policy=POLICY,connection_factory=net.connect) as bridge:
+            await eventually(lambda:bridge.code=='management_credential_not_agent')
+            result=await bridge.call('context_get',{})
+            assert result_error(result)['retryable'] is False
+            assert result_error(result)['code']=='management_credential_not_agent'
+            assert not net.calls and bridge.client is None
+    asyncio.run(scenario())

@@ -40,6 +40,10 @@ class IncompatibleServer(Exception):
     pass
 
 
+class ManagementCredential(Exception):
+    pass
+
+
 class AccountChanged(Exception):
     pass
 
@@ -56,6 +60,8 @@ def classify(error):
     for item in failures(error):
         if isinstance(item, CompatibilityError):
             return 'client_upgrade_required', False
+        if isinstance(item,ManagementCredential):
+            return 'management_credential_not_agent',False
         if isinstance(item,AccountChanged):
             return 'account_changed',False
         if isinstance(item,IncompatibleServer):
@@ -79,6 +85,7 @@ def error_result(code, *, outcome='not_sent', retryable=True, arguments=None, ca
         'connection_removed':'This local connection was removed. Re-add a connection and explicitly select a project; server data was not deleted.',
         'connection_starting':'Contitext is still establishing its first connection; retry this call.',
         'connection_unavailable':'Contitext is temporarily offline; retry after connectivity returns.',
+        'management_credential_not_agent':'This credential is for human management. Enroll a context credential for the agent connection; keep management credentials in the terminal or control panel.',
         'authentication_required':'Contitext needs valid credentials or SSH configuration.',
         'configuration_required':'Check the explicitly configured Contitext connection.',
         'connection_identity_changed':'The enrolled instance or account changed; explicitly re-enroll before starting a new connector.',
@@ -172,6 +179,8 @@ class Connector:
                     async with asyncio.timeout_at(deadline):
                         catalog=await client.list_tools()
                         check_remote(catalog.meta)
+                        if (catalog.meta or {}).get('io.contitext/credential_purpose') == 'human_management':
+                            raise ManagementCredential
                     try:
                         principal_id=str(UUID(catalog.meta['io.contitext/principal_id']))
                     except (KeyError,TypeError,ValueError,AttributeError):
