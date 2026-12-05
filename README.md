@@ -52,6 +52,9 @@ Releases use maintainer review, automated checks and documented operational
 rehearsals. User feedback is welcome through [GitHub issues](https://github.com/contitext/contitext/issues).
 Contributions follow the [PR workflow](CONTRIBUTING.md#development-workflow).
 
+Browse the [documentation index](docs/README.md) for setup, design and release
+evidence, or start with the [design overview](docs/design-overview.md).
+
 ## Installation options
 
 An [alpha npm launcher](npm/README.md) is available for macOS/Linux users with
@@ -267,6 +270,25 @@ status. Native installs use `contitext --env-file /absolute/private.env export
 This is a generated, one-way reading copy. Edits are not imported. Keep personal
 notes elsewhere. See the [reader guide](https://github.com/contitext/contitext/blob/main/docs/obsidian.md)
 for existing-install permissions, remote copies, and troubleshooting.
+
+## Maintainer and engineering approach
+
+Created and maintained by [Jessy Wang](https://jessywang.ca), who leads product
+definition, architecture and AI-assisted engineering. Contitext grew from the
+need to carry decisions and next steps between projects, sessions and agents
+without repeatedly reconstructing the context by hand.
+
+The workflow combines discussion with multiple AI systems, maintainer judgment,
+agent implementation and cross-model review of code and requirements. Read
+[how the project is developed](docs/engineering-workflow.md) and the
+[design overview](docs/design-overview.md) for responsibilities and technical
+reading paths.
+
+## Related project
+
+[Synauta](https://github.com/synauta/synauta) coordinates work between existing
+agents. Contitext preserves the project context needed to continue that work.
+The projects address complementary needs and can be used independently.
 
 ## Development
 
