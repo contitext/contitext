@@ -16,6 +16,7 @@ from contitext import __version__
 
 @pytest.fixture
 def cache(tmp_path, monkeypatch):
+    monkeypatch.setattr(u, '__version__', '0.10.4')
     monkeypatch.setenv('CONTITEXT_UPDATE_CHECK', '1')
     for key in ('CI', 'GITHUB_ACTIONS', 'GITLAB_CI', 'BUILD_BUILDID', 'JENKINS_URL', 'TF_BUILD'):
         monkeypatch.delenv(key, raising=False)
@@ -214,7 +215,7 @@ def test_release_transport_no_credentials_user_data_redirects_or_prereleases(cac
     monkeypatch.setenv('HTTPS_PROXY','http://not-used.invalid')
     assert u.fetch_release() == '0.11.0'
     assert str(requests[0].url) == u.URL and not requests[0].content
-    assert requests[0].headers['user-agent'] == 'contitext/' + __version__
+    assert requests[0].headers['user-agent'] == 'contitext/' + u.__version__
     assert requests[0].headers['accept'] == 'application/json'
     assert 'authorization' not in requests[0].headers and 'cookie' not in requests[0].headers
     response['releases']['0.11.0'][0]['yanked'] = True

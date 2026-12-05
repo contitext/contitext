@@ -140,7 +140,9 @@ def public_version():
     from mcp.shared.version import SUPPORTED_PROTOCOL_VERSIONS
     return {**BUILD, 'protocols': {
         'mcp': list(SUPPORTED_PROTOCOL_VERSIONS), 'connection': {'minimum': 1, 'maximum': 1},
-        'management': {'minimum': 1, 'maximum': 1}},
+        'management': {'minimum': 1, 'maximum': 1},
+        'project_package': {'minimum': 1, 'maximum': 1},
+        'project_import': {'minimum': 1, 'maximum': 1, 'preview': True}},
         'compatibility': {'minimum_client_version': POLICY.minimum_client,
             'recommended_client_version': POLICY.recommended_client,
             'deprecated_below': POLICY.deprecated_below,

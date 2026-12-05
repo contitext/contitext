@@ -119,6 +119,7 @@ def test_policy_does_not_drop_010_or_compare_other_host_versions():
 
 
 def test_remote_policy_legacy_and_local_upgrade_command(monkeypatch):
+    monkeypatch.setattr(v, '__version__', '0.10.4')
     v.check_remote(None)
     v.check_remote({'io.contitext/connection_protocol': 1})
     v.check_remote({v.RUNTIME_KEY: v.public_version()})
@@ -134,6 +135,7 @@ def test_remote_policy_legacy_and_local_upgrade_command(monkeypatch):
 
 
 def test_connector_refuses_incompatible_peer_without_sending_writes(monkeypatch):
+    monkeypatch.setattr(v, '__version__', '0.10.4')
     from contitext.connector import Connector
     from test_connector import Network, POLICY, eventually, result_error
     class NewServer(Network):

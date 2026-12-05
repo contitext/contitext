@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import Integer, BigInteger, CheckConstraint, DateTime, ForeignKey, Index, Text, UniqueConstraint, func, text
+from sqlalchemy import Integer, BigInteger, Boolean, LargeBinary, CheckConstraint, DateTime, ForeignKey, Index, Text, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID as PGUUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -21,6 +21,7 @@ class CoreInstance(Base):
 
     singleton: Mapped[int] = mapped_column(Integer, primary_key=True)
     instance_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, unique=True)
+    imports_completed: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text('false'))
 
 
 class Workspace(Base):
@@ -258,6 +259,9 @@ class AuditPolicy(Base):
 
 class OperationAudit(Base):
     __tablename__ = 'operation_audit'
+    import_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
+    import_events: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    import_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     __table_args__ = (
         CheckConstraint("actor_kind IN ('legacy','human','agent','service_account','trusted_operator','unauthenticated')", name='ck_audit_actor_kind'),
         CheckConstraint("credential_kind IN ('config','database','external','trusted_operator','none')", name='ck_audit_credential_kind'),
@@ -318,3 +322,70 @@ class ManagementOperation(Base):
     request_hash: Mapped[str] = mapped_column(Text,nullable=False)
     result: Mapped[dict[str, Any]] = mapped_column(JSONB,nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),nullable=False,server_default=func.clock_timestamp())
+
+
+class ProjectImport(Base):
+    __tablename__ = 'project_imports'
+    __table_args__ = (
+        CheckConstraint("state IN ('staging','verified','activating','completed','aborted','expired')", name='ck_import_state'),
+        CheckConstraint("mapping_mode IS NULL OR mapping_mode IN ('preserved','ordinal-v1')", name='ck_import_mapping'),
+        CheckConstraint("mapping_prefix ~ '^[0-9a-f]{16}$'", name='ck_import_prefix'),
+        CheckConstraint('received_bytes>=0 AND received_events>=0 AND wire_bytes>=0 AND stored_bytes>=0 AND next_sequence>=0', name='ck_import_progress'),
+        Index('uq_import_active_workspace', 'workspace_id', unique=True,
+              postgresql_where=text("state IN ('staging','verified','activating')")),
+        Index('uq_import_reserved_slug', 'workspace_id', 'slug', unique=True,
+              postgresql_where=text("state IN ('staging','verified','activating')")),
+    )
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
+    workspace_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey('workspaces.id', ondelete='CASCADE'), nullable=False)
+    creator_principal_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey('principals.id', ondelete='RESTRICT'), nullable=False)
+    slug: Mapped[str] = mapped_column(Text, nullable=False)
+    display_name: Mapped[str] = mapped_column(Text, nullable=False)
+    state: Mapped[str] = mapped_column(Text, nullable=False, server_default='staging')
+    manifest: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    request_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    mapping_prefix: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    mapping_mode: Mapped[str | None] = mapped_column(Text, nullable=True)
+    report: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
+    activation_identity: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    partial_event: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
+    received_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default='0')
+    received_events: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default='0')
+    wire_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default='0')
+    stored_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default='0')
+    next_sequence: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default='0')
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp())
+    last_progress_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp())
+
+
+class ProjectImportBatch(Base):
+    __tablename__ = 'project_import_batches'
+    __table_args__ = (
+        CheckConstraint("encoding IN ('jsonl','fragment')", name='ck_import_batch_encoding'),
+        CheckConstraint('sequence>=0 AND length BETWEEN 1 AND 1048576 AND octet_length(content)=length', name='ck_import_batch_length'),
+        CheckConstraint("sha256 ~ '^[0-9a-f]{64}$'", name='ck_import_batch_hash'),
+    )
+    import_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey('project_imports.id', ondelete='CASCADE'), primary_key=True)
+    sequence: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    sha256: Mapped[str] = mapped_column(Text, nullable=False)
+    length: Mapped[int] = mapped_column(Integer, nullable=False)
+    encoding: Mapped[str] = mapped_column(Text, nullable=False)
+    content: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    fragment: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
+
+
+class ContextEventOrigin(Base):
+    __tablename__ = 'context_event_origins'
+    __table_args__ = (CheckConstraint("source_provenance IN ('authenticated','legacy_caller_supplied','imported')", name='ck_origin_provenance'),)
+    event_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey('context_events.event_id', ondelete='CASCADE'), primary_key=True)
+    import_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey('project_imports.id', ondelete='CASCADE'), nullable=False)
+    # Immediate source ID is needed for normalized verification after re-import.
+    # The exported origin below always keeps the earliest historical attribution.
+    package_event_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    source_instance_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    source_event_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    source_principal_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    source_provenance: Mapped[str] = mapped_column(Text, nullable=False)
+    source_authentication: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)

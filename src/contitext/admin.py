@@ -213,11 +213,15 @@ def add_management_commands(commands) -> None:
         ),
     )
     actions = project.add_subparsers(dest="action", required=True, title="project commands", metavar="ACTION")
+    from contitext.package_cli import add_arguments as add_portability
+    add_portability(actions)
     listing = actions.add_parser(
         "list", help="List projects.",
-        description="List local projects, or accessible projects with --connection NAME or an explicit remote CLI default.",
+        description="List accessible projects using an explicit, default or sole connection; --all groups every configured connection. With no connections, use the existing local database interface.",
     )
-    listing.add_argument("--connection", help="Use this named remote connection with caller permissions.")
+    choice = listing.add_mutually_exclusive_group()
+    choice.add_argument("--connection", help="Use this named remote connection with caller permissions.")
+    choice.add_argument("--all", action="store_true", help="Query every configured connection, grouped by connection; never change a conversation route.")
     show = actions.add_parser("show", help="Show project metadata and access grants.")
     show.add_argument("project_id")
     show.add_argument("--connection")

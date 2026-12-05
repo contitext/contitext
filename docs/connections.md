@@ -1,76 +1,113 @@
-# Named connections
+# Connections
 
-A named connection is a private local profile for one authenticated Core instance
-and one principal. Each generated MCP entry runs its own persistent connector.
-Conversation routing uses a private local helper and explicit selections. Native
-host acceptance remains separate from installed-package and SDK tests; see the
-supported-host requirements below. Keep existing pending state on its original
-profile until explicitly verifying and migrating it.
+A **connection** is a user-named local entry for one **account** (authenticated
+principal) on one **instance** (Core deployment, identified by its UUID).
+A **host** is the agent application, such as Codex or Claude Code. Several
+connections may use the same instance with different accounts. Self-hosted,
+organizational, third-party and official services have the same Core capabilities.
+There are no built-in "private" or "hosted" connection types.
 
-## Enroll an authenticated endpoint
+Each generated MCP entry runs its own persistent connector. Conversation routing
+uses a private local helper. Keep existing pending work on its original profile
+until explicitly verifying and migrating it.
 
-Start with an existing absolute connection JSON path: either `command`/`args`
-(for stdio/SSH) or `url`/`credential_file` (for authenticated HTTP). Configure TLS
-or SSH host trust first. Credential files stay private; no token is copied into
-the connection registry or generated client JSON.
+## Connect to Contitext Cloud
+
+Contitext Cloud at [contitext.com](https://contitext.com) is the official service.
+If you already have access, save the credential supplied for your account in a
+private, mode-0600 JSON file with a `token` field. Do not put its value in shell
+history or the connection registry. Enroll the convenience preset:
+
+```sh
+contitext connection add contitext-cloud --preset contitext-cloud \
+  --credential-file /absolute/private/cloud-credential.json
+contitext connection list
+```
+
+Choose any connection name you prefer. The preset supplies
+`https://api.contitext.com/mcp` and verifies the authenticated instance UUID against
+`468031e9-5002-41fc-872e-9ceeee573695`, shipped in the release package. A mismatch
+refuses enrollment without writing a connection. Listing and status display
+`official` only when both the enrolled UUID and hostname match the packaged
+identity. A familiar connection name alone does not establish identity.
+
+The preset contacts the network only when explicitly enrolled. It never chooses
+a default or grants additional features, limits or migration privileges. If the
+service is re-established with a new UUID, a new package release and its release
+notes must announce the replacement identity. Normal software upgrades and moving
+the same database to another machine preserve the UUID.
+
+## Connect to another instance
+
+Start with an absolute connection JSON path: either `command`/`args` for
+stdio/SSH or `url`/`credential_file` for authenticated HTTP. Configure TLS or SSH
+trust first. Credential files stay private; tokens are not copied into the registry.
 
 ```sh
 contitext connection inspect --profile /absolute/private/endpoint.json
-contitext connection add private --profile /absolute/private/endpoint.json \
+contitext connection add personal --profile /absolute/private/endpoint.json \
   --expect-instance INSTANCE_UUID --expect-principal PRINCIPAL_UUID
 contitext connection list
 contitext connection client-config
 ```
 
-Use the exact UUIDs returned by the authenticated inspection and verify the
-intended account and deployment. Enrollment reconnects and compares both before
-writing anything. An endpoint name or a UUID received through an untrusted
-transport is not proof of identity. An older server without instance metadata is
-reported as `verified: false` and cannot be enrolled as a verified profile.
+Use the exact UUIDs returned by authenticated inspection and verify the intended
+account and instance. Enrollment reconnects and compares both before writing.
+An older server without instance metadata cannot be enrolled as a verified profile.
 
 The default registry is `~/.config/contitext/connections.json`. Override it with
 `--connections-file /absolute/private/connections.json` before the subcommand.
-The registry and UUID-named profile files are caller-owned mode 0600 regular
-files. Symlinks at those paths are rejected. Names are case-sensitive ASCII,
-1–64 letters/digits/underscores/hyphens, starting with a letter. A local immutable
-connection UUID survives `connection rename private work`; the profile path,
-instance UUID and principal UUID remain unchanged. Listing reports enrollment,
-not a live health check, and does not bind a project.
+Registry and profile files are caller-owned mode 0600 regular files; symlinks are
+rejected. Names are case-sensitive, 1–64 ASCII letters, digits, underscores or
+hyphens. A local connection UUID survives `connection rename personal work`;
+the profile path, instance and account UUIDs remain unchanged.
 
-Generated entries are named `contitext-NAME`; each invokes `contitext connect`
-with the stable profile path. Install/reload them through the client's normal
-MCP configuration. Native host routing acceptance is still required before
-claiming multi-instance conversation support. An authenticated account/instance
-mismatch blocks calls across reconnects and restarts. Enrollment of a different
-target requires a separate explicit profile; restarting does not accept it.
+`connection list` shows name, instance UUID, account, default and official status.
+It reports enrolled identities, not a live health check, and selects no project.
+Generated entries are named `contitext-NAME`. Each invokes `contitext connect`
+with its stable profile path. Install/reload them through the host's normal MCP
+configuration. An authenticated account/instance mismatch blocks calls across
+reconnects and restarts; restarting never accepts a different identity.
 
-## Interactive CLI selection
+## One shared default
 
 ```sh
-contitext connection use hosted
-contitext project list --connection private
-contitext project create team/launch --name "Launch"
+contitext connection default contitext-cloud
+contitext project list
+contitext project list --connection personal
+contitext project list --all
+contitext connection default --clear
 ```
 
-`connection use` changes only the interactive CLI default. The explicit
-`--connection` on a project operation overrides it for that command. Project
-listing follows every returned page. Creation uses only the authenticated caller
-as owner, and neither operation binds a conversation. Output identifies the local
-connection, instance and principal UUIDs. A failed creation can have an unknown
-outcome; inspect the original project before retrying.
+Terminal and chat selection share one registry default. For `list`, `create` and
+`use`, resolution is: **explicit connection > active conversation route (chat
+only) > default > sole configured connection > ask the user to choose**. An
+existing route always takes precedence over the default. Changing or clearing the
+default never binds a project, changes an existing route or redirects pending work.
+`connection use NAME` remains a deprecated alias in 0.11.x and prints a notice.
 
-Only remote project list/create are included in this interface. Unsupported
-remote actions fail; they never retry against a local database. Once a CLI
-remote default is selected, trusted database administration requires explicit
-`--local-operator` before the command, for example:
+When the default is used, output includes `Using default connection NAME`.
+Project lists and create/use/status/current results put the connection name
+before the reference, for example `contitext-cloud · jessy/launch`, and include the
+instance/account identity. Projects are resolved only inside the chosen connection.
+
+`project list --all` and `contitext: list --all` query every configured connection
+only on this explicit request. Results are grouped by connection, including a
+separate error for an unavailable connection; successes are retained. The command
+never changes a route and cannot be combined with `--connection`.
+
+Remote project list follows pagination. Remote create uses the caller as owner;
+no owner UUID is inferred. A failed create can have an unknown outcome: inspect
+the original project before retrying. Unsupported remote administrative actions
+fail instead of falling back to a local database. Use `--local-operator` for
+trusted database administration when named connections are configured:
 
 ```sh
 contitext --local-operator --env-file /absolute/operator.env project list
 ```
 
-With no named default or explicit remote selection, existing local CLI commands
-retain their behavior. Server startup and existing explicit hook/connector
-profiles do not consult this CLI default.
+With no named connections, existing local CLI behavior is retained. Server
+startup and explicit hook/connector profiles never consult the shared default.
 
 ## Identity metadata and profile contract
 
@@ -128,19 +165,20 @@ still apply; see [identity erasure](identity-erasure.md).
 
 ## Conversation selection
 
-A CLI default never selects a conversation. Installed named adapters include the
-exact helper executable/registry and immutable identities. The agent reads its
+A shared default can choose a connection for a new explicit selection, but never
+chooses a project or changes an existing route. Installed named adapters include
+the exact helper executable/registry and immutable identities. The agent reads its
 private route, then verifies the selected server's `project_current`. Only
 `list`, `create`, and `use` accept a leading chat `--connection NAME`:
 
 ```text
-contitext: list --connection private
-contitext: create --connection private team/launch --name "Launch"
-contitext: use --connection private team/launch
+contitext: list --connection personal
+contitext: create --connection personal team/launch --name "Launch"
+contitext: use --connection personal team/launch
 ```
 
-List/create do not bind or switch. Without a flag, use the active route or the
-sole configured entry; multiple entries with no route require explicit choice.
+List/create do not bind or switch. Without a flag, use the active route, shared
+default or sole configured entry, in that order; otherwise require a choice.
 All other project commands use the selected route. Text resembling flags inside
 search/record/checkpoint/handoff payloads remains literal.
 
@@ -148,7 +186,8 @@ The equivalent helper operations are:
 
 ```sh
 contitext connection route current --scope-id codex:stable-conversation
-contitext connection route select --connection private \
+contitext connection route resolve --scope-id codex:stable-conversation
+contitext connection route select --connection personal \
   --scope-id codex:stable-conversation --session-id stable-session \
   --project team/launch --expect-revision unbound
 ```
@@ -197,7 +236,7 @@ The helper is a one-shot client of Core, not a multiplexing MCP server.
 
 Verified hooks follow only the conversation's saved route, even when their
 initial profile points at another configured connection. They never recover a
-missing route from a directory, CLI default or matching scope on another server.
+missing route from a directory, shared default or matching scope on another server.
 New candidates use the selected immutable identity and binding; old pending
 requests keep their original destination/revision and are not retagged on a
 switch. An alias change or same-principal credential rotation keeps the state key.
@@ -210,7 +249,7 @@ Enroll the endpoint, explicitly select the existing conversation/project, and
 confirm the returned binding revision without rebinding it unnecessarily:
 
 ```sh
-contitext connection migrate-state private \
+contitext connection migrate-state personal \
   --legacy-profile /absolute/private/old-profile.json \
   --state-dir /absolute/private/outbox \
   --scope-id codex:stable-conversation \

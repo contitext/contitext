@@ -52,7 +52,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--env-file", type=Path, action="append", default=[], help="Explicit dotenv file; repeat for ordered overrides. Never loaded implicitly.")
     from contitext.connections import default_registry
     parser.add_argument('--connections-file', type=Path, default=default_registry(), help='Private named-connection registry.')
-    parser.add_argument('--local-operator', action='store_true', help='Explicitly use trusted local database operations instead of a remote CLI default.')
+    parser.add_argument('--local-operator', action='store_true', help='Explicitly use trusted local database operations instead of named connection selection.')
     commands = parser.add_subparsers(dest="command", required=True, title="commands", metavar="COMMAND")
     from contitext.version_cli import arguments as version_arguments
     version_arguments(commands)
@@ -204,6 +204,24 @@ def main(argv: list[str] | None = None) -> None:
         except (ResolutionError, OSError, ValueError, TimeoutError) as error:
             parser.error(str(error) if isinstance(error, (ResolutionError, ValueError)) else 'version probe unavailable')
         return
+    if args.command == 'project' and args.action in {'package','package-verify','import','import-maintenance'}:
+        from contitext.package_cli import run as run_portability
+        from contitext.resolution import ResolutionError
+        from contitext.auth import AuthenticationError, GrantDeniedError, ProjectNotFoundError
+        from contitext.config import ConfigurationError
+        from contitext.limits import ResourceLimitError
+        from contitext.service import WriterFencedError
+        from sqlalchemy.exc import SQLAlchemyError
+        try:
+            print(json.dumps(run_portability(args), indent=2))
+        except (ResolutionError, ValueError, AuthenticationError, GrantDeniedError, ProjectNotFoundError,
+                ConfigurationError, ResourceLimitError, WriterFencedError) as error:
+            parser.error(str(error))
+        except SQLAlchemyError:
+            parser.error('portability database operation failed; inspect the import status and schema before retrying')
+        except OSError:
+            parser.error('cannot access package or private resume state; check paths, ownership and free space')
+        return
     if args.command == 'sharing':
         from contitext.sharing_cli import run as run_sharing
         from contitext.resolution import ResolutionError
@@ -221,9 +239,15 @@ def main(argv: list[str] | None = None) -> None:
             parser.error(str(error))
         return
     if args.command in {'project', 'workspace', 'principal', 'access', 'credential', 'export', 'migrate', 'admin', 'instance'}:
-        from contitext.connections import selected_for_cli, remote_project
+        from contitext.connections import selected_for_cli, remote_project, all_projects, selection_metadata
         from contitext.resolution import ResolutionError
         try:
+            if args.command == 'project' and args.action == 'list' and args.all:
+                if args.local_operator:
+                    raise ResolutionError('--all lists named connections; it cannot be combined with --local-operator')
+                import asyncio
+                print(json.dumps(asyncio.run(all_projects(args)), indent=2))
+                return
             selected = selected_for_cli(args)
             if selected is not None:
                 if args.command != 'project':
@@ -231,7 +255,10 @@ def main(argv: list[str] | None = None) -> None:
                 import asyncio
                 name, entry, profile = selected
                 result = asyncio.run(remote_project(args, profile))
-                print(json.dumps({'connection': name, **profile['_contitext'], **result}, indent=2))
+                metadata = selection_metadata(name, profile, args.connection_source, result.get('project_id'))
+                if 'projects' in result:
+                    result['projects'] = [{**p, 'label': f"{name} · {p['project_id']}"} for p in result['projects']]
+                print(json.dumps({**result, **metadata}, indent=2))
                 return
         except (ResolutionError, OSError, ValueError) as error:
             parser.error(str(error))

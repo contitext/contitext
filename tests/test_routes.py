@@ -48,8 +48,10 @@ def test_explicit_selection_default_rename_guards_and_old_handoff(pair,tmp_path)
     async def scenario():
         assert current(registry,'chat')['route'] is None
         select_default(registry,'hosted')
-        with pytest.raises(RouteError,match='explicitly'):
-            await select(registry,None,'chat','session','team/website','unbound')
+        chosen=await select(registry,None,'default-chat','session','team/website','unbound')
+        assert chosen['connection']=='hosted' and chosen['selection_source']=='default'
+        assert chosen['notice']=='Using default connection hosted'
+        assert current(registry,'chat')['route'] is None
         first=await select(registry,'private','chat','session','team/website','unbound')
         route=first['route']
         assert first['context']['overview']['project_id']=='team/website'

@@ -2,7 +2,7 @@
 
 This guide takes you from a fresh installation to a project handoff that another
 agent session can read, then shows the same data in Obsidian. It uses
-Contitext 0.10.4, Docker Compose, and two independently authenticated clients. No paid API or LLM key is needed
+Contitext 0.11.0, Docker Compose, and two independently authenticated clients. No paid API or LLM key is needed
 by Contitext; your agent has its own requirements.
 
 You need Git, Docker with Compose, Python 3.11–3.14, and an installed supported
@@ -15,10 +15,24 @@ Homebrew users can follow the [Homebrew installation guide](homebrew.md), then u
 the native/Python workflow below. Docker and native installations share the same
 project and handoff steps.
 
+## Choose where Core runs
+
+**Contitext Cloud.** If you already have access to the official service, install
+the CLI with Homebrew or Python, then use the [official connection preset](connections.md#connect-to-contitext-cloud)
+and [named adapter installation](agent-installation.md#named-connections).
+Choose a default explicitly with `contitext connection default contitext-cloud`.
+Reload your host's MCP configuration and run `contitext: list`. Use the returned
+workspace-qualified references when creating or selecting projects; the service
+does not infer a project for you.
+
+**Self-hosting.** Run the same Core implementation with your own PostgreSQL
+instance using the steps below. Both paths provide the same eight tools and
+project-package/import contract, subject to the instance's authorization and limits.
+
 ## 1. Start your service
 
 ```sh
-git clone --branch v0.10.4 --depth 1 https://github.com/contitext/contitext.git
+git clone --branch v0.11.0 --depth 1 https://github.com/contitext/contitext.git
 cd contitext
 python3 scripts/bootstrap.py --project welcome --name "Welcome"
 docker compose up --build -d --wait

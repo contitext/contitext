@@ -10,6 +10,7 @@ from datetime import datetime
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from contitext import __version__
@@ -224,6 +225,26 @@ def create_app(
 
     from contitext.management_http import install_rest
     install_rest(app, audit_factory, principal)
+    if audit_factory is not None:
+        from contitext.import_worker import ImportWorker
+        from contitext.import_http import install_rest as install_imports
+        worker = ImportWorker(audit_factory)
+        install_imports(app, audit_factory, principal, worker)
+        prior_lifespan = app.router.lifespan_context
+        @asynccontextmanager
+        async def import_lifespan(application):
+            async with worker.lifespan(), prior_lifespan(application):
+                yield
+        app.router.lifespan_context = import_lifespan
+
+        @app.get('/v1/export/{workspace}/{project}')
+        def portable_export(workspace: str, project: str, request: Request, cursor: str | None = None,
+                            limit: int = 100, identity=Depends(principal)):
+            from contitext.management_http import _pins
+            from contitext.portable import export_project
+            pins = _pins(audit_factory, identity, request.headers)
+            return JSONResponse(export_project(audit_factory, identity, f'{workspace}/{project}',
+                                cursor=cursor, limit=limit), headers=pins)
 
     @app.get("/v1/audit/projects/{workspace}/{project}")
     def project_audit(workspace: str, project: str, limit: int = Query(default=100, ge=1, le=100),

@@ -115,11 +115,16 @@ in chat memory. Legacy single `contitext` installations keep the mappings below.
 
 Only `list`, `create` and `use` accept an optional case-sensitive
 `--connection <name>` immediately after the command, for example
-`contitext: use --connection private team/project`. Reject missing values,
+`contitext: use --connection personal team/project`. Reject missing values,
 duplicate/trailing routing flags and unknown flags. Preserve the project/name
 arguments exactly. Do not scan `search`, `record`, `checkpoint` or `handoff`
 payloads for flags; any such text is literal content. `current`, `get` and
 `status` take no arguments. Connection names are not project IDs.
+`contitext: list --all` explicitly queries every configured connection, grouped by
+connection. It cannot be combined with `--connection`, other flags or a payload.
+Report failures in their own groups and continue listing the other connections.
+Follow pagination independently for each successful connection. Never select or
+change a route for `list --all`.
 
 Before project work, run the installed helper with
 `connection route current --scope-id <stable-scope>` to read private route state.
@@ -127,14 +132,28 @@ This cached route is not proof of current server authorization: call
 `project_current` on the matching named MCP entry and compare the binding.
 Identify the entry by its immutable connection/instance/principal tuple in the
 installed configuration, even after an alias changes. Never probe every server
-for a matching scope or consult `connection use` (the mutable CLI default).
+for a matching scope. For `list`, `create` and `use`, run the installed helper's
+`connection route resolve --scope-id <stable-scope>` with the explicit
+`--connection <name>` when supplied. This resolves exactly one connection without
+network access or changing state. Its order is explicit connection > active
+conversation route > shared default > sole configured connection > an error
+asking the user to choose. The terminal `connection default NAME` and
+`connection default --clear` set or clear that shared fallback; the deprecated
+`connection use NAME` alias has the same effect. Neither changes existing routes.
+For every `list`, `create` and `use`, read the resolver's `selection_source`.
+When it is `default`, start the final response with the exact notice
+`Using default connection NAME`, replacing NAME with the returned name. Preserve
+this notice after subsequent MCP calls; naming the connection alone does not
+explain that the default was used. A default chooses only a connection, never a project.
 
-- `list` and `create` use the explicit named connection, otherwise the active
-  route, otherwise the sole configured connection. If several exist with no
-  route, require explicit selection. Use only that entry's `project_list` or
+- `list` and `create` must run `connection route resolve` before calling their
+  named MCP entry, and retain its default notice in the final response. They use
+  the explicit named connection, otherwise the active
+  route, otherwise the shared default, otherwise the sole configured connection.
+  If no unambiguous choice exists, require explicit selection. Use only that entry's `project_list` or
   `project_create`; these commands never publish or replace a route.
 - `use` selects the explicit connection, otherwise the existing route, otherwise
-  the sole configured connection. Read the route revision first. The local
+  the shared default, otherwise the sole configured connection. Read the route revision first. The local
   helper's `connection route select --connection <name> --scope-id <scope>
   --session-id <session> --project <exact-project-ref> --expect-revision <revision>`
   performs the required authenticated old/new binding checks and target context
@@ -163,8 +182,12 @@ for a matching scope or consult `connection use` (the mutable CLI default).
   carry their existing `scope_id`; the connector checks the full destination
   and binding revision and supplies the revision fence. Show the connection,
   instance/principal UUIDs and returned project reference on selection/status.
+  Show the connection name before the project reference, for example
+  `personal · team/project`, in list results, create/use confirmations and
+  status/current. Use the helper's `official` label only when it is true; the
+  connection's name alone is never proof of an official instance.
 
-Missing/corrupt routing state requires explicit `use`; a cached CLI default,
+Missing/corrupt routing state requires explicit `use`; a shared default,
 working directory or similarly named remote project cannot reconstruct it.
 Lifecycle workers follow only the saved route, and pending writes retain their
 original destination/binding/key. The explicit `connection migrate-state`
@@ -186,7 +209,9 @@ Never derive a project from the current directory, repository name, open files, 
 
 ## Strict command mapping
 
-After normalizing the namespace, map accepted commands only as follows:
+After normalizing the namespace, map accepted commands only as follows.
+In named installations, apply the named-connection resolver and response rules
+above first; these tool mappings never authorize choosing a named entry directly:
 
 - `contitext: upgrade [latest|VERSION]` → run only the trusted installed `upgrade_helper` as described above. No MCP call or binding is required.
 

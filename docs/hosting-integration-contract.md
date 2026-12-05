@@ -107,3 +107,55 @@ Finalize the affected contract with the corresponding Core PR, record its commit
 and eventual release version, then update consumer pins and integration tests.
 Keep examples synthetic and provider-neutral. No implementation or deployment
 is authorized merely by adding or reviewing this document.
+
+## Project import — preview for 0.11.x
+
+The create-only import interface is provider-neutral and separate from the eight
+MCP tools. It requires a Core 0.11 destination and the caller's own authenticated
+credential; an operator credential is never substituted. Workspace owners may
+import. Delegated agent/service-account actors may not. In collaboration mode,
+the credential must explicitly include `project_import`, cover the workspace
+and not be pinned to existing projects. Legacy workspaces also require ownership.
+
+All endpoints assert optional `X-Contitext-Instance` and `X-Contitext-Principal`
+pins, return those actual pins on successful responses, and use the same
+implementation in REST and remote MCP deployments. Import visibility is limited
+to the creator. Authenticated write rate and concurrency policies apply.
+
+| Method and path | Request and result |
+| --- | --- |
+| `POST /v1/imports` | JSON `import_id` (client-generated UUID), `destination` (`workspace/project`), `manifest`, optional `display_name` and `dry_run`. Identical ID/request retries return the existing receipt; conflicting requests are rejected. Dry run writes only its audit receipt. |
+| `PUT /v1/imports/{id}/batches/{sequence}` | Consecutive sequences starting at zero; body at most 1 MiB; `X-Content-SHA256` is the lowercase SHA-256 of the exact request body. Complete lines use `application/x-ndjson`. A fragmented event uses `application/vnd.contitext.event-fragment+json` with `event_id`, character `offset`, `text`, `complete`; the final text includes the JSONL newline. |
+| `POST /v1/imports/{id}/finalize` | No body. Verify every staged event, raw and normalized digest, bounds, references and destination policy; return the verification receipt. |
+| `POST /v1/imports/{id}/activate` | No body. Return HTTP 202 and durable `activating` state promptly, or HTTP 200 for an already completed import. Poll status; a lost response is reconciled by the same ID. |
+| `GET /v1/imports/{id}` | State, next consecutive sequence, received sequence interval, raw/wire/storage counters, partial-fragment position, expiry, safe error code and report. No event payloads. |
+| `DELETE /v1/imports/{id}` | Discard an incomplete import. Completed projects cannot be aborted through this endpoint. |
+
+States are `staging`, `verified`, `activating`, `completed`, `aborted`, `expired`.
+Only one active import per workspace is allowed. No partially imported project
+row is visible. Activation rechecks ownership, current grant validity, suspension,
+slug availability, global event-ID collisions, quotas and normalized content in
+one transaction. A worker error leaves the verified import available for an
+explicit retry; the destination project remains absent.
+
+A worker can revalidate an enrolled database credential after a process restart.
+External/config credentials require a fresh authenticated activation request after
+a restart or a short queue lease expires. Bearer tokens are never persisted with
+jobs. Consumers must handle `reauthentication_required`, authorization errors,
+unknown outcomes and `activating` without claiming completion or generating a new
+import ID. Finalize has a separate bounded 600-second request budget; activation
+is not performed within an HTTP request. Ordinary MCP size/time limits remain
+unchanged.
+
+Imported event output adds provenance `imported` and an `origin` containing only
+source UUIDs and fixed authentication fields. Earliest origin is retained on
+subsequent moves. It is historical attribution, not authenticated local action.
+No event content is stored in import audit receipts. Workspace purge removes
+staging/import/origin rows through the documented lifecycle, and erasure discards
+pending imports. Schedule the explicit maintenance command for seven-day staging
+expiry as described in [project import](project-import.md).
+
+The format, limits, collision mapping, semantic digest and recovery procedure are
+specified in [the approved 0.11 plan](v0.11-plan.md). These additions do not change
+existing tool input schemas, connection protocol v1, project binding behavior or
+the hosting operator contract's existing scope.

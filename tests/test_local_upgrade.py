@@ -106,6 +106,7 @@ def file(*, yanked=False, python='>=3.11', kind='bdist_wheel'):
 
 
 def test_release_selection(monkeypatch):
+    monkeypatch.setattr(u, '__version__', '0.10.4')
     from contitext import updates
     monkeypatch.setattr(updates, 'fetch_metadata', lambda: {
         '0.10.4': [file()], '0.10.5': [file(yanked=True), file()],
@@ -123,6 +124,7 @@ def test_release_selection(monkeypatch):
 
 
 def test_no_implicit_fallback_from_incompatible_latest(monkeypatch):
+    monkeypatch.setattr(u, '__version__', '0.10.4')
     from contitext import updates
     monkeypatch.setattr(updates, 'fetch_metadata', lambda: {'0.10.4': [file()], '0.10.5': [file(python='>=99')]})
     with pytest.raises(u.UpgradeError):

@@ -144,13 +144,25 @@ class EventAuthentication(BaseModel):
     recorded_at: datetime
 
 
+class EventOrigin(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    source_instance_id: UUID
+    source_event_id: UUID
+    source_principal_id: UUID
+    source_provenance: Literal['authenticated', 'legacy_caller_supplied', 'imported']
+    source_authentication: EventAuthentication | None
+
+
 class ContextEventResult(BaseModel):
     authentication: EventAuthentication | None = None
-    provenance: Literal['legacy_caller_supplied', 'authenticated'] = 'legacy_caller_supplied'
+    origin: EventOrigin | None = None
+    provenance: Literal['legacy_caller_supplied', 'authenticated', 'imported'] = 'legacy_caller_supplied'
 
     @model_validator(mode='after')
     def provenance_from_stored_evidence(self):
-        self.provenance = 'authenticated' if self.authentication is not None else 'legacy_caller_supplied'
+        if self.origin is not None and self.authentication is not None:
+            raise ValueError('imported attribution cannot assert local authentication')
+        self.provenance = 'imported' if self.origin is not None else 'authenticated' if self.authentication is not None else 'legacy_caller_supplied'
         return self
 
     event_id: UUID

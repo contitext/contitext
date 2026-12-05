@@ -1,6 +1,6 @@
 """Private named profiles with enrolled instance/account identities.
 
-Registry defaults belong to interactive CLI selection, never a conversation.
+The shared default is a fallback for selection, never an existing route override.
 """
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import tempfile
+import sys
 from uuid import UUID, uuid4
 
 from contitext.resolution import ResolutionError, read_local_json, validate_transport, mapping_lock
@@ -23,8 +24,8 @@ def default_registry():
 
 
 def _name(value):
-    if not isinstance(value, str) or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,63}', value):
-        raise ResolutionError('connection names require 1–64 ASCII letters, digits, underscores or hyphens, starting with a letter')
+    if not isinstance(value, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', value):
+        raise ResolutionError('connection names require 1–64 ASCII letters, digits, underscores or hyphens')
     return value
 
 
@@ -138,9 +139,12 @@ async def inspect_profile(profile, timeout=5):
 
 async def enroll(path, name, source, expected_instance, expected_principal, *, timeout=5):
     from contitext.resolution import load_connection
+    return await enroll_transport(path, name, load_connection(source), expected_instance, expected_principal, timeout=timeout)
+
+
+async def enroll_transport(path, name, transport, expected_instance, expected_principal, *, timeout=5):
     _name(name)
     expected_instance, expected_principal = _uuid(expected_instance), _uuid(expected_principal)
-    transport = load_connection(source)
     actual = await inspect_profile(transport, timeout)
     if not actual['verified'] or (actual['instance_id'], actual['principal_id']) != (expected_instance, expected_principal):
         raise ResolutionError('instance/account confirmation does not match; profile was not registered')
@@ -169,12 +173,14 @@ async def enroll(path, name, source, expected_instance, expected_principal, *, t
 
 
 def list_connections(path):
+    from contitext.connection_presets import is_official
     registry = load_registry(path)
     results = []
     for name in sorted(registry['connections']):
         _, entry, profile = entry_for(path, name)
         identity = profile['_contitext']
         results.append({'name': name, **identity, 'profile': entry['profile'], 'state': 'enrolled',
+                        'account': identity['principal_id'], 'official': is_official(profile),
                         'default': identity['connection_id'] == registry['default']})
     return {'connections': results}
 
@@ -182,11 +188,45 @@ def list_connections(path):
 def select_default(path, name):
     _parent(path)
     with mapping_lock(path):
-        _, entry, _ = entry_for(path, name)
         registry = load_registry(path)
-        registry['default'] = entry['connection_id']
+        identifier = entry_for(path, name)[1]['connection_id'] if name is not None else None
+        registry['default'] = identifier
         _write(path, registry)
-    return {'default': name, 'connection_id': entry['connection_id'], 'scope': 'cli-only'}
+    return {'default': name, 'connection_id': identifier, 'scope': 'terminal-and-new-conversations'}
+
+
+def resolve_selection(path, explicit=None, route=None):
+    """Resolve one connection; never search another instance for a project."""
+    registry = load_registry(path)
+    entries = registry['connections']
+    if explicit is not None:
+        name, source = explicit, 'explicit'
+    elif route is not None:
+        names = [n for n,e in entries.items() if e['connection_id'] == route['identity']['connection_id']]
+        if len(names) != 1 or any(entries[names[0]][k] != route['identity'][k] for k in IDENTITY_FIELDS):
+            raise ResolutionError('active route identity is not registered; restore it or use an explicit connection')
+        name, source = names[0], 'route'
+    elif registry['default'] is not None:
+        name = next(n for n,e in entries.items() if e['connection_id'] == registry['default'])
+        source = 'default'
+    elif len(entries) == 1:
+        name, source = next(iter(entries)), 'sole'
+    else:
+        raise ResolutionError('choose a registered connection with --connection NAME or connection default NAME')
+    return entry_for(path, name), source
+
+
+def selection_metadata(name, profile, source=None, project=None):
+    from contitext.connection_presets import is_official
+    result = {'connection': name, **profile['_contitext'],
+              'account': profile['_contitext']['principal_id'], 'official': is_official(profile)}
+    if source is not None:
+        result['selection_source'] = source
+        if source == 'default':
+            result['notice'] = f'Using default connection {name}'
+    if project is not None:
+        result['label'] = f'{name} · {project}'
+    return result
 
 
 def rename(path, old, new):
@@ -220,9 +260,30 @@ def selected_for_cli(args):
             raise ResolutionError('--local-operator cannot select a remote connection')
         return None
     registry = load_registry(args.connections_file)
-    if explicit is None and registry['default'] is None:
+    if explicit is None and not registry['connections']:
         return None
-    return entry_for(args.connections_file, explicit)
+    selected, args.connection_source = resolve_selection(args.connections_file, explicit)
+    return selected
+
+
+async def all_projects(args):
+    """Explicit fan-out only. Keep each connection's result or bounded error."""
+    semaphore = asyncio.Semaphore(4)
+    async def query(name):
+        group = {'connection': name}
+        async with semaphore:
+            try:
+                _, _, profile = entry_for(args.connections_file, name)
+                group.update(selection_metadata(name, profile, 'all'))
+                result = await remote_project(args, profile)
+                group['projects'] = [{**project, 'label': f"{name} · {project['project_id']}"}
+                                     for project in result['projects']]
+                group['status'] = 'ok'
+            except (ResolutionError, OSError, ValueError):
+                group.update(status='unavailable', error='connection_unavailable; check this connection and retry')
+        return group
+    names = sorted(load_registry(args.connections_file)['connections'])
+    return {'connections': await asyncio.gather(*(query(name) for name in names))}
 
 
 async def remote_project(args, profile):
@@ -266,10 +327,17 @@ def add_arguments(commands):
     inspect.add_argument('--profile', type=Path, required=True)
     inspect.add_argument('--timeout', type=float, default=5)
     add = actions.add_parser('add', help='Enroll a profile after exact instance/account confirmation.')
-    add.add_argument('name'); add.add_argument('--profile', type=Path, required=True)
-    add.add_argument('--expect-instance', required=True); add.add_argument('--expect-principal', required=True)
+    add.add_argument('name', help='User-chosen local connection name; contitext-cloud is suggested for the official service.')
+    source = add.add_mutually_exclusive_group(required=True)
+    source.add_argument('--profile', type=Path)
+    source.add_argument('--preset', choices=['contitext-cloud'])
+    add.add_argument('--credential-file', type=Path, help='Private JSON credential file for preset enrollment.')
+    add.add_argument('--expect-instance'); add.add_argument('--expect-principal')
     add.add_argument('--timeout', type=float, default=5)
-    actions.add_parser('use', help='Change only the interactive remote CLI default.').add_argument('name')
+    default = actions.add_parser('default', help='Set or clear the fallback for terminal selection and new conversations.')
+    default.add_argument('name', nargs='?')
+    default.add_argument('--clear', action='store_true')
+    actions.add_parser('use', help='Deprecated 0.11.x alias for connection default NAME.').add_argument('name')
     renaming = actions.add_parser('rename', help='Rename an alias while preserving its immutable identity.')
     renaming.add_argument('name'); renaming.add_argument('new_name')
     actions.add_parser('client-config', help='Generate independently named persistent MCP entries.').add_argument('--name')
@@ -286,10 +354,20 @@ def manage(args):
     if action in {'add', 'inspect'} and not .1 <= args.timeout <= 30:
         raise ResolutionError('connection timeout must be between 0.1 and 30 seconds')
     if action == 'list': return list_connections(path)
-    if action == 'use': return select_default(path, args.name)
+    if action in {'default', 'use'}:
+        if action == 'use':
+            print('Deprecated in 0.11.x: use contitext connection default NAME.', file=sys.stderr)
+        elif bool(args.name) == args.clear:
+            raise ResolutionError('provide a connection name or --clear')
+        return select_default(path, args.name)
     if action == 'rename': return rename(path, args.name, args.new_name)
     if action == 'client-config': return client_config(path, args.name)
     if action == 'inspect':
         from contitext.resolution import load_connection
         return asyncio.run(inspect_profile(load_connection(args.profile), args.timeout))
+    if args.preset:
+        from contitext.connection_presets import enroll_preset
+        return asyncio.run(enroll_preset(path, args))
+    if args.credential_file or not args.expect_instance or not args.expect_principal:
+        raise ResolutionError('--profile enrollment requires --expect-instance and --expect-principal; --credential-file requires --preset')
     return asyncio.run(enroll(path, args.name, args.profile, args.expect_instance, args.expect_principal, timeout=args.timeout))

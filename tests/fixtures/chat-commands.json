@@ -1074,5 +1074,72 @@
       "action": "error",
       "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
     }
+  },
+  {
+    "id": "list-all",
+    "input": "contitext: list --all",
+    "expected": {
+      "match": true,
+      "command": "list",
+      "args": "",
+      "action": "dispatch",
+      "all_connections": true
+    }
+  },
+  {
+    "id": "numeric-connection",
+    "input": "contitext: list --connection 2-work",
+    "expected": {
+      "match": true,
+      "command": "list",
+      "args": "",
+      "action": "dispatch",
+      "connection": "2-work"
+    }
+  },
+  {
+    "id": "list-all-explicit",
+    "input": "contitext: list --connection work --all",
+    "expected": {
+      "match": true,
+      "command": "list",
+      "args": "--all",
+      "action": "error",
+      "message": "Invalid Contitext selection arguments.",
+      "connection": "work"
+    }
+  },
+  {
+    "id": "list-all-trailing",
+    "input": "contitext: list --all --connection work",
+    "expected": {
+      "match": true,
+      "command": "list",
+      "args": "--all --connection work",
+      "action": "error",
+      "message": "Invalid Contitext selection arguments."
+    }
+  },
+  {
+    "id": "status-all",
+    "input": "contitext: status --all",
+    "expected": {
+      "match": true,
+      "command": "status",
+      "args": "--all",
+      "action": "error",
+      "message": "Invalid Contitext selection arguments."
+    }
+  },
+  {
+    "id": "list-all-multiline",
+    "input": "contitext: list --all\nstatus",
+    "expected": {
+      "match": true,
+      "command": "list",
+      "args": "--all\nstatus",
+      "action": "error",
+      "message": "Invalid Contitext selection arguments."
+    }
   }
 ]

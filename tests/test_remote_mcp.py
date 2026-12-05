@@ -267,6 +267,7 @@ def test_http_handshake_refusal_reaches_client_with_local_upgrade_command(remote
     _, token, _ = key(operator, 'future', url)
     credential = tmp_path / 'credential.json'
     credential.write_text(json.dumps({'token': token})); credential.chmod(0o600)
+    monkeypatch.setattr(v, '__version__', '0.10.4')
     monkeypatch.setattr(v, 'POLICY', replace(v.POLICY, minimum_client='0.11.0'))
     monkeypatch.setattr(v, 'install_method', lambda: 'homebrew')
     async def run():

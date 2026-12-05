@@ -132,8 +132,14 @@ class Repository:
             if identity is None:
                 raise AuthenticationError("authenticated principal is not provisioned")
             workspace, slug = self.resolver.workspace_for_creation(session, principal, request.project_id)
-            from contitext.limits import check_project_growth
+            from contitext.limits import check_project_growth, serialize_growth
+            from contitext.models import ProjectImport
+            serialize_growth(session, workspace.id)
             check_project_growth(session,workspace.id)
+            reserved = session.scalar(select(ProjectImport.id).where(ProjectImport.workspace_id == workspace.id,
+                ProjectImport.slug == slug, ProjectImport.state.in_(('staging','verified','activating'))))
+            if reserved is not None:
+                raise ProjectCreationConflictError('project ID is reserved by an import')
             created = session.execute(insert(Project).values(
                 id=uuid4(), workspace_id=workspace.id, slug=slug, display_name=request.display_name, status="active",
             ).on_conflict_do_nothing(index_elements=[Project.workspace_id, Project.slug]).returning(Project)).scalar_one_or_none()
@@ -293,7 +299,8 @@ class Repository:
 
     @staticmethod
     def _event_result(event: ContextEvent, reference: str) -> ContextEventResult:
-        return ContextEventResult.model_validate({**{column.name: getattr(event, column.name) for column in ContextEvent.__table__.columns}, "project_id": reference})
+        from contitext.origins import origin_for
+        return ContextEventResult.model_validate({**{column.name: getattr(event, column.name) for column in ContextEvent.__table__.columns}, "project_id": reference, "origin": origin_for(event)})
 
     @audited('context_get')
     def get_context(

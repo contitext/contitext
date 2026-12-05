@@ -18,7 +18,7 @@ FORMAT = "contitext-upgrade-snapshot-v1"
 TABLES = ("projects", "principals", "project_acl", "scope_bindings", "context_events",
           "projection_offsets", "credentials", "credential_audit")
 CHECKS = (*TABLES, "effective_project_access", "project_creation_access")
-SUPPORTED = {"0001_foundation", "0002_credentials", "0003_workspaces", "0004_context_metadata", "0005_hosting_identity", "0006_hosting_policy", "0007_identity_erasure", "0008_instance_identity", "0009_collaboration_actors", "0010_authenticated_audit", HEAD_REVISION}
+SUPPORTED = {"0001_foundation", "0002_credentials", "0003_workspaces", "0004_context_metadata", "0005_hosting_identity", "0006_hosting_policy", "0007_identity_erasure", "0008_instance_identity", "0009_collaboration_actors", "0010_authenticated_audit", "0011_authorized_sharing", HEAD_REVISION}
 
 
 def _fingerprint(rows):
@@ -43,7 +43,7 @@ def inspect_upgrade(database_url: str) -> dict:
                 report["errors"].append("unsupported or uninitialized schema; use a fresh database for initialization or the matching release's upgrade procedure")
                 return report
             report["instance_id"] = str(session.scalar(text("SELECT instance_id FROM core_instance WHERE singleton=1"))) if "core_instance" in tables else None
-            namespaced = revision in {"0003_workspaces", "0004_context_metadata", "0005_hosting_identity", "0006_hosting_policy", "0007_identity_erasure", "0008_instance_identity", "0009_collaboration_actors", "0010_authenticated_audit", HEAD_REVISION}
+            namespaced = revision in {"0003_workspaces", "0004_context_metadata", "0005_hosting_identity", "0006_hosting_policy", "0007_identity_erasure", "0008_instance_identity", "0009_collaboration_actors", "0010_authenticated_audit", "0011_authorized_sharing", HEAD_REVISION}
             workspaces = dict(session.execute(text("SELECT id::text, slug FROM workspaces")).all()) if namespaced else {}
             workspace_policies = dict(session.execute(text("SELECT id::text, authorization_policy FROM workspaces")).all()) if "actor_delegations" in tables else {}
             project_rows = list(session.scalars(text("SELECT row_to_json(p) FROM projects p")))
@@ -135,12 +135,16 @@ def inspect_upgrade(database_url: str) -> dict:
                 EXISTS (SELECT 1 FROM actor_delegations)""")))
             audit_policy = dict(session.execute(text("SELECT security_retention_days,security_max_records FROM audit_policy WHERE singleton=1")).mappings().one()) if 'audit_policy' in tables else {'security_retention_days':30,'security_max_records':10000}
             permission_audit = session.scalars(text("SELECT row_to_json(a) FROM operation_audit a WHERE visibility<>'security'")) if 'operation_audit' in tables else ()
-            report['audit'] = {'policy': audit_policy, 'permission_history': _fingerprint(permission_audit)}
+            report['audit'] = {'policy': audit_policy, 'permission_history': _fingerprint(({k:v for k,v in row.items() if k not in ('import_id','import_events','import_bytes') or v is not None} for row in permission_audit))}
             if 'management_operations' in tables:
                 revisions = session.scalars(text("""SELECT json_build_object('kind','workspace','id',id,'revision',membership_revision) FROM workspaces
                     UNION ALL SELECT json_build_object('kind','project','id',id,'revision',access_revision) FROM projects"""))
                 report['management'] = {'revisions':_fingerprint(revisions),
                     'receipts':_fingerprint(session.scalars(text('SELECT row_to_json(m) FROM management_operations m')))}
+            if 'project_imports' in tables:
+                report['imports'] = {table: _fingerprint(session.scalars(text(f'SELECT row_to_json(t) FROM {table} t')))
+                    for table in ('project_imports', 'project_import_batches', 'context_event_origins')}
+                report['imports_completed'] = session.scalar(text('SELECT imports_completed FROM core_instance WHERE singleton=1'))
             report['notes'].append('security-request logs and maintenance timestamps are excluded from permanent-history comparison because their configured retention/capacity prunes them; backups still include these tables')
             report["compatibility_workspace"] = configured_workspace()
             if not namespaced or any(p["reference"].startswith("legacy/") for p in report["projects"]):
@@ -179,6 +183,11 @@ def compare_snapshot(report: dict, path: Path) -> None:
             valid = valid and type(policy['security_max_records']) is int and 1 <= policy['security_max_records'] <= 1000000
             item = evidence['permission_history']
             valid = valid and type(item['count']) is int and item['count'] >= 0 and bool(re.fullmatch(r'[0-9a-f]{64}', item['sha256']))
+        if 'imports' in baseline:
+            valid = valid and set(baseline['imports']) == {'project_imports','project_import_batches','context_event_origins'}
+            valid = valid and type(baseline['imports_completed']) is bool
+            for item in baseline['imports'].values():
+                valid = valid and type(item['count']) is int and item['count'] >= 0 and bool(re.fullmatch(r'[0-9a-f]{64}', item['sha256']))
         if not valid:
             raise ValueError
     except (KeyError, TypeError, ValueError, AttributeError):
@@ -201,6 +210,11 @@ def compare_snapshot(report: dict, path: Path) -> None:
         if baseline['management'] != report.get('management'): differences.append('management')
     elif report.get('management', {}).get('receipts', {}).get('count', 0):
         differences.append('management_evidence_requires_new_baseline')
+    if 'imports' in baseline:
+        if baseline['imports'] != report.get('imports') or baseline['imports_completed'] != report.get('imports_completed'):
+            differences.append('imports')
+    elif report.get('imports_completed') or any(item['count'] for item in report.get('imports', {}).values()):
+        differences.append('imports_require_new_baseline')
     report["comparison"] = {"matches": not differences, "different": differences}
     if differences:
         report["ok"] = False
