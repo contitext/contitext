@@ -140,10 +140,15 @@ conversation route > shared default > sole configured connection > an error
 asking the user to choose. The terminal `connection default NAME` and
 `connection default --clear` set or clear that shared fallback; the deprecated
 `connection use NAME` alias has the same effect. Neither changes existing routes.
-When `selection_source` is `default`, include `Using default connection NAME` in
-the response. A default chooses only a connection, never a project.
+For every `list`, `create` and `use`, read the resolver's `selection_source`.
+When it is `default`, start the final response with the exact notice
+`Using default connection NAME`, replacing NAME with the returned name. Preserve
+this notice after subsequent MCP calls; naming the connection alone does not
+explain that the default was used. A default chooses only a connection, never a project.
 
-- `list` and `create` use the explicit named connection, otherwise the active
+- `list` and `create` must run `connection route resolve` before calling their
+  named MCP entry, and retain its default notice in the final response. They use
+  the explicit named connection, otherwise the active
   route, otherwise the shared default, otherwise the sole configured connection.
   If no unambiguous choice exists, require explicit selection. Use only that entry's `project_list` or
   `project_create`; these commands never publish or replace a route.
@@ -204,7 +209,9 @@ Never derive a project from the current directory, repository name, open files, 
 
 ## Strict command mapping
 
-After normalizing the namespace, map accepted commands only as follows:
+After normalizing the namespace, map accepted commands only as follows.
+In named installations, apply the named-connection resolver and response rules
+above first; these tool mappings never authorize choosing a named entry directly:
 
 - `contitext: upgrade [latest|VERSION]` → run only the trusted installed `upgrade_helper` as described above. No MCP call or binding is required.
 
