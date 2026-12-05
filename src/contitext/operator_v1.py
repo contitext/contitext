@@ -338,9 +338,13 @@ class OperatorV1:
                 coalesce(sum(octet_length(row_to_json(e)::text)) FILTER (WHERE e.event_id IS NOT NULL),0)
                 FROM projects p LEFT JOIN context_events e ON e.project_id=p.id WHERE p.workspace_id=:workspace"""),
                 {'workspace':request.workspace_id}).one()
+            origin_bytes=session.scalar(text('''SELECT coalesce(sum(octet_length(row_to_json(o)::text)),0)
+                FROM context_event_origins o JOIN context_events e ON e.event_id=o.event_id
+                JOIN projects p ON p.id=e.project_id WHERE p.workspace_id=:workspace'''),
+                {'workspace':request.workspace_id})
             row=session.get(WorkspaceUsage,request.workspace_id)
             return {'workspace_id':str(request.workspace_id),'projects':counts[0],'events':counts[1],
-                'storage_bytes':counts[2],'requests':row.requests if row else 0,
+                'storage_bytes':counts[2]+origin_bytes,'requests':row.requests if row else 0,
                 'window_start':row.window_start.isoformat() if row else None}
 
 

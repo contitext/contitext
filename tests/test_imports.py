@@ -63,6 +63,13 @@ def test_complete_preserves_history_and_hides_staging(destination, tmp_path):
         assert list(session.scalars(select(OperationAudit.operation).where(OperationAudit.import_id == identifier).order_by(OperationAudit.created_at))) == [
             'project_import_create', 'project_import_finalize', 'project_import_activate']
     assert service.activate(owner, identifier) == activated
+    # Operators must report the same storage that import and write quotas charge.
+    from contitext.operator_v1 import OperatorV1, WorkspaceRequest
+    operator = OperatorV1(factory, allowed_actors=frozenset({'test'}))
+    usage = operator.usage(WorkspaceRequest(actor='test', operation_id='usage',
+        workspace_id=workspace, owner_principal_id=owner.principal_id))
+    assert usage['storage_bytes'] == activated['report']['activated']['stored_bytes']
+    assert usage['projects'] == 1 and usage['events'] == 2
     with pytest.raises(ImportConflict, match='completed'):
         service.abort(owner, identifier)
 

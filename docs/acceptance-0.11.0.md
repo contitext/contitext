@@ -22,6 +22,11 @@ database tests run against disposable databases.
 
 Local development evidence (Python 3.13.13, 2026-12-05):
 
+- Combined portability/connection regression on PostgreSQL 18: 847 passed,
+  4 opt-in native tests skipped; the relevant native scenarios ran separately below.
+- Final consumer review aligned operator storage usage with import/write quotas:
+  imported origin rows are included in the reported total, with an activation-to-
+  usage regression assertion. The final CI covers this correction as well.
 - PostgreSQL 18 complete regression: 802 passed, 3 native-client tests skipped.
 - PostgreSQL 16 complete regression: 810 passed, 3 native-client tests skipped.
 - Final import tests on PostgreSQL 18: 25 passed, including a three-leg round
