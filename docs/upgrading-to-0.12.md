@@ -1,12 +1,12 @@
 # Upgrading to Core 0.12
 
-Development candidate; 0.11.0 remains the published stable version.
+Core 0.12.0 is the current stable release. This is a schema-changing upgrade.
 
 Back up the database and private operator configuration, verify a restore, and
 stop serving processes or fence writers before upgrading. Keep the stable erasure
 key outside the database backup and available to request and maintenance workers.
 
-Install the reviewed 0.12 distribution using your existing package/image method,
+Install the released 0.12 distribution using your existing package/image method,
 then run `contitext migrate` and reapply `grant_runtime_access` for the runtime
 role. Migration 0013 adds lifecycle state and revision columns, trash deadlines,
 explicit credential purpose, account deletion requests, audit operation IDs and
@@ -43,7 +43,8 @@ There is no terminal, pipe or pseudo-terminal detection. Both
 same machine document. Nested commands also accept the flag.
 
 Without the flag, failures are written to stderr. With it, error documents are
-written to stdout; existing exit codes are unchanged. Import progress goes to
+written to stdout. Maintenance now exits 1 on errors or blocked accounts;
+other command exit codes are unchanged. Import progress goes to
 stderr in human mode and is suppressed in JSON mode. Destructive confirmation
 previews and prompts stay on stderr so stdout contains only the final document.
 `--json` does not bypass confirmations or change authorization.
@@ -85,8 +86,8 @@ lifecycle calls. Existing context credential grants remain unchanged.
 Blocked deletion requests now have operator inspection, retry and late cancellation
 paths. Maintenance returns exit 1 for errors or blocked accounts, including its old
 alias; update scheduled monitoring to alert and inspect the private result.
-Migration 0013 remains unreleased and includes the new operator progress table;
-rebuild disposable databases created from earlier 0.12 candidates before testing.
+Migration 0013 includes the operator progress table. Rebuild disposable databases
+created from pre-release 0.12 builds before testing the released schema.
 Do not manually alter a live database to match a candidate.
 
 Imported search results now include stored historical origins. No reimport or

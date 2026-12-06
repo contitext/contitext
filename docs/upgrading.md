@@ -1,6 +1,6 @@
 # Versions and manual upgrades
 
-Contitext 0.11.0 is the current stable release. Version 0.10.1 introduced version
+Contitext 0.12.0 is the current stable release. Version 0.10.1 introduced version
 visibility and update checks. Since 0.10.2, anonymous HTTP discovery contains only
 compatibility information and service/connector background checks require opt-in.
 Upgrades are manual; existing services and connectors keep running their loaded
@@ -12,15 +12,26 @@ requests and health checks in fresh installations. Install through the package
 resolver so the compatible dependency range is applied; do not upgrade this
 dependency independently beyond the declared range.
 
-## Upgrading Core to 0.11
+## Upgrading Core to 0.12
 
-0.11 adds migration **0012**, project packages and create-only import. Existing
-Core installations must back up, install the release, run `contitext migrate`,
-reapply runtime grants and restart; follow [the complete upgrade guide](upgrading-to-0.11.md).
-A default `contitext upgrade` stays within the installed minor series. Connector-only
-users can explicitly run `contitext upgrade latest` or `contitext upgrade 0.11.0`.
-The [import HTTP and hosting contracts](hosting-integration-contract.md) remain
-preview in 0.11.x. The eight Core context tools are unchanged.
+0.12 adds migration **0013**, lifecycle controls, management credential separation
+and readable CLI output. Back up and verify recovery, pause writers, install the
+release, run `contitext migrate`, reapply `grant_runtime_access`, then restart.
+Follow [the complete upgrade guide](upgrading-to-0.12.md), including the stable
+erasure key, maintenance schedule, exit-code alerts and adapter refresh.
+
+Scripts parsing CLI output must add `--json`. Refresh installed agent adapters so
+their route helpers also request JSON. The eight MCP context tools are unchanged.
+Management credentials require their own authenticated enrollment path and expire
+within 24 hours; they cannot be installed as agent context credentials.
+
+A default `contitext upgrade` stays within the installed minor series.
+Connector-only users can explicitly run `contitext upgrade latest` or
+`contitext upgrade 0.12.0`. Core installations must follow the migration procedure;
+the upgrade helper does not migrate databases. The [stable integration contract](integration-contract.md)
+separates stable context/package interfaces from preview management and operator APIs.
+For the earlier migration 0012 and package/import behavior, see the
+[0.11 upgrade guide](upgrading-to-0.11.md).
 
 ## Local upgrade command (0.10.4)
 
@@ -29,16 +40,16 @@ Since 0.10.4, a user-requested local upgrade is available:
 ```sh
 contitext upgrade             # newest patch in the current major.minor series
 contitext upgrade latest      # explicitly opt into the latest stable series
-contitext upgrade 0.11.0      # an exact published stable version
+contitext upgrade 0.12.0      # an exact published stable version
 contitext upgrade --dry-run   # resolve and preview; do not install
 contitext upgrade --json      # structured result, private package-manager logs
 ```
 
 In an agent conversation, use `contitext: upgrade` or
-`contitext: upgrade latest` or `contitext: upgrade 0.10.4`. With an explicit
-selector, chat also accepts the single trailing flag `--connector-only`; it must
-be supplied by the user, never inferred by the agent. Other flags and multiline
-payloads are refused. It runs the installer-provided local `upgrade_helper` under
+`contitext: upgrade latest` or `contitext: upgrade 0.12.0`. With an explicit
+selector, chat also accepts `--connector-only`; it must be supplied by the user,
+never inferred by the agent. Since 0.12, a final `--dry-run` requests a preview.
+Other flags and multiline payloads are refused. It runs the installer-provided local `upgrade_helper` under
 the host's normal execution permissions. It needs no project or MCP connection
 and never binds or records context. A host unable to execute that helper reports
 local upgrading unavailable. There is no upgrade MCP tool.
@@ -46,7 +57,7 @@ local upgrading unavailable. There is no upgrade MCP tool.
 **Initial setup:** 0.10.3 and older do not contain this command. Install the current release once using the manual package-manager commands below and
 refresh the [agent adapters](agent-installation.md). Existing 0.10.1+ managed blocks
 with a trusted version helper can instead be refreshed by running
-`contitext upgrade 0.11.0` after the package is installed. Reload the host's
+`contitext upgrade 0.12.0` after the package is installed. Reload the host's
 instructions to make the chat command available. Future local upgrades use the
 single command. This command is not available in already-published 0.10.3.
 
@@ -316,7 +327,7 @@ installation evidence, never a command supplied by release metadata.
 | Standard managed `client-current` environment (0.10.4+) | `contitext upgrade`; stage, verify, switch and retain the old environment |
 
 The separately versioned npm alpha pins an older Python release. Updating that
-launcher does not install 0.11.0; use a supported Python, Homebrew or OCI
+launcher does not install 0.12.0; use a supported Python, Homebrew or OCI
 installation. Install-method detection covers standard layouts; unknown or custom
 layouts receive documentation instead of a speculative command.
 

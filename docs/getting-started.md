@@ -2,7 +2,7 @@
 
 This guide takes you from a fresh installation to a project handoff that another
 agent session can read, then shows the same data in Obsidian. It uses
-Contitext 0.11.0, Docker Compose, and two independently authenticated clients. No paid API or LLM key is needed
+Contitext 0.12.0, Docker Compose, and two independently authenticated clients. No paid API or LLM key is needed
 by Contitext; your agent has its own requirements.
 
 You need Git, Docker with Compose, Python 3.11–3.14, and an installed supported
@@ -32,7 +32,7 @@ project-package/import contract, subject to the instance's authorization and lim
 ## 1. Start your service
 
 ```sh
-git clone --branch v0.11.0 --depth 1 https://github.com/contitext/contitext.git
+git clone --branch v0.12.0 --depth 1 https://github.com/contitext/contitext.git
 cd contitext
 python3 scripts/bootstrap.py --project welcome --name "Welcome"
 docker compose up --build -d --wait

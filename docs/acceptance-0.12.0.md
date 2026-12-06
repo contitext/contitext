@@ -1,11 +1,17 @@
 # Core 0.12.0 acceptance
 
-Development record, 2026-12-05. Not a release approval. The implementation is
-[PR #73](https://github.com/contitext/contitext/pull/73) on
-`feat/lifecycle-integration-012`; the release tracker is
-[#74](https://github.com/contitext/contitext/issues/74). No 0.12 merge, publication,
-production migration or hosting deployment is authorized by this development run.
-Core 0.11.0 and its separate production deployment remain the released baseline.
+The maintainer approved PR #73 at `fec82d789f2327bd7f075003677309d18188e83f`
+for merge and publication on 2026-12-06 after independently rerunning 1019 tests
+(six opt-in native skips). PR #73 is merged; release tracker: [#74](https://github.com/contitext/contitext/issues/74).
+The exact review-head [full matrix](https://github.com/contitext/contitext/actions/runs/47661254434)
+and PR CI passed. Codex and Claude native lifecycle scenarios were separately
+rerun and passed. The final release commit must satisfy the trusted main/tag
+artifact gate; branch evidence does not substitute for it.
+
+The owner approved release first, then a separate hosted consumer upgrade to the
+published version, then operational readiness and limited user testing. Publishing
+Core does not itself migrate or deploy any consuming service. Earlier dated
+candidate records below retain their original evidence and boundaries.
 
 ## Fixed candidate and automated checks
 

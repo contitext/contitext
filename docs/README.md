@@ -34,9 +34,12 @@
 - [Upgrade and downgrade boundaries](upgrading-to-0.11.md)
 - [Acceptance evidence and operational limits](acceptance-0.11.0.md)
 
-## Planned work
+## 0.12 lifecycle and integration
 
-- [0.12 lifecycle, integration and release plan](v0.12-plan.md)
+- [Delivered scope](v0.12-plan.md) and [acceptance evidence](acceptance-0.12.0.md)
+- [Upgrade and maintenance requirements](upgrading-to-0.12.md)
+- [Project and account lifecycle](project-lifecycle.md)
+- [Stable integration contract](integration-contract.md) and [platform guide](integrating.md)
 
 ## Historical release records
 

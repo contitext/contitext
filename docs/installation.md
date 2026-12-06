@@ -1,6 +1,6 @@
 # Installation and operation
 
-Contitext 0.11.0 supports native and Docker deployments. Both use the same code, PostgreSQL
+Contitext 0.12.0 supports native and Docker deployments. Both use the same code, PostgreSQL
 schema, operator commands, and eight MCP tools. For authenticated remote hosting
 with a prebuilt OCI image and separate runtime role, see [remote self-hosting](remote-self-hosting.md).
 
@@ -26,7 +26,7 @@ installation. Existing deployments should follow the [upgrade guide](upgrading-t
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install contitext==0.11.0
+python -m pip install contitext==0.12.0
 ```
 
 Create a PostgreSQL 16+ database with your normal database administration tools.
@@ -76,7 +76,7 @@ Requires Docker with Compose, Git, and Python 3.11–3.14 for the dependency-fre
 bootstrap script. A separate host Python environment for Contitext is unnecessary.
 
 ```sh
-git clone --branch v0.11.0 --depth 1 https://github.com/contitext/contitext.git
+git clone --branch v0.12.0 --depth 1 https://github.com/contitext/contitext.git
 cd contitext
 python3 scripts/bootstrap.py --project research --name "Research"
 docker compose up --build -d --wait

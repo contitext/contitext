@@ -17,7 +17,7 @@ Documentation and repository housekeeping do not publish another software releas
   a merged PR. `codex/plan-09-core` and `feat/public-homepage` have unmerged heads
   and were preserved. Removing those requires a maintainer decision about that
   work. Automatic head-branch deletion is enabled for future merges.
-- Weekly dependency groups and issue forms are proposed with this documentation.
+- Weekly dependency groups and issue forms are included on main.
 
 ## Website check
 

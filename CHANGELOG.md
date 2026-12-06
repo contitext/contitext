@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — 0.12.0
+## 0.12.0 — 2026-12-06
 
 - Permit operator cancellation of blocked account deletions after the normal
   deadline, and add exact-request inspection/retry without changing the original
@@ -20,7 +20,8 @@
 - CLI commands print human-readable output by default; use `--json` for
   machine-readable output. Scripts that parse CLI stdout must add `--json`.
   The flag works globally and at every subcommand; errors use stderr in human
-  mode and JSON on stdout in machine mode, with unchanged exit codes.
+  mode and JSON on stdout in machine mode. Maintenance failure exits are
+  corrected as described above; other command exit codes are unchanged.
 - Refresh installed route helpers with explicit `--json` during adapter install
   and local upgrade. Version/upgrade helpers, MCP and native hook protocols keep
   their machine contracts. Add terminal import progress and
@@ -57,8 +58,9 @@
   contracts; condition packaging rehearsals on relevant paths. Main/nightly run
   the full matrix. Release verifies and promotes retained artifacts from a
   successful trusted full-matrix run of the exact tagged commit.
-- This branch is a development candidate. No merge, release, production schema
-  migration or hosting rollout has been performed for 0.12.
+- Enter the stabilization period: 0.12.x releases address bugs, security and
+  dependency maintenance. Record feature requests for later planning based on
+  real use of the stable integration contract; no 0.13 scope is committed.
 - Preserve imported event origins in context search results, including paginated
   results and histories exported and imported again. Search now reports the same
   historical attribution as context reads and portable exports, instead of
