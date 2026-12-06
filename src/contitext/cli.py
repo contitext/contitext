@@ -31,6 +31,7 @@ def build_parser():
         prog="contitext",
         description=(
             "Project continuity for AI agents.\n"
+            "Start here: contitext setup\n"
             "Use 'contitext COMMAND --help' to discover its subcommands and options."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -56,10 +57,15 @@ def build_parser():
     parser.add_argument('--connections-file', type=Path, default=default_registry(), help='Private named-connection registry.')
     parser.add_argument('--local-operator', action='store_true', help='Explicitly use trusted local database operations instead of named connection selection.')
     commands = parser.add_subparsers(dest="command", required=True, title="commands", metavar="COMMAND")
+    commands.add_parser('setup', help='Find client installation, server installation, upgrades and agent setup.')
     from contitext.version_cli import arguments as version_arguments
     version_arguments(commands)
     from contitext.local_upgrade import arguments as upgrade_arguments
     upgrade_arguments(commands)
+    from contitext.agents_cli import arguments as agents_arguments
+    agents_arguments(commands)
+    from contitext.server_ops import arguments as server_arguments
+    server_arguments(commands)
     from contitext.onboarding import add_arguments
     add_arguments(commands.add_parser("init", help="Create private configuration and an initial project seed."))
     from contitext.admin import add_management_commands
@@ -187,8 +193,34 @@ def build_parser():
 def main(argv: list[str] | None = None) -> None:
     parser = build_parser()
     argv = list(sys.argv[1:] if argv is None else argv)
+    if not argv:
+        argv = ["setup"]
     output_arguments(parser, argv)
     args = parser.parse_args(argv)
+    if args.command == 'setup':
+        from contitext.setup_guide import document
+        emit(args, document())
+        return
+    if args.command == 'server':
+        from contitext.server_ops import run as run_server
+        if args.env_file or args.local_operator:
+            parser.error('server uses the selected Compose directory; do not pass --env-file or --local-operator')
+        try:
+            result = run_server(args)
+            emit(args, result)
+            if not result.get('ok', True):
+                raise SystemExit(1)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+        return
+    if args.command == 'agents':
+        from contitext.agents_cli import run as install_agents
+        from contitext.resolution import ResolutionError
+        try:
+            emit(args, install_agents(args))
+        except (OSError, ValueError, ResolutionError) as error:
+            parser.error(str(error))
+        return
     if args.command == "resolve" and not 0.1 <= args.timeout <= 30:
         parser.error("--timeout must be between 0.1 and 30 seconds")
     if args.command == "export" and args.watch is not None and args.watch < 10:

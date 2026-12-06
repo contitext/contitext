@@ -439,6 +439,27 @@ def maintenance_failed(args, value):
 
 def render(args, value):
     command = getattr(args, "command", "")
+    if command == 'setup':
+        lines = ['Contitext: choose a task']
+        for item in value['tasks']:
+            lines.extend(['', item['task'] + ':', '  ' + item['command']])
+            if item.get('alternative'):
+                lines.append('  Or: ' + item['alternative'])
+            if item.get('note'):
+                lines.append('  ' + item['note'])
+        return [*lines, '', *value['notes'], value['documentation']]
+    if command == 'server':
+        lines = ['Contitext server: ' + value.get('status', 'unknown').replace('_', ' ')]
+        if value.get('current_version'):
+            lines.append('Version: ' + value['current_version'] + ' → ' + value['target_version'])
+        elif value.get('target_version'):
+            lines.append('Version: ' + value['target_version'])
+        for key in ('directory', 'phase', 'receipt', 'recovery', 'error'):
+            if value.get(key):
+                lines.append(key.capitalize() + ': ' + text(value[key]))
+        for item in value.get('steps', []):
+            lines.append('  - ' + item)
+        return [*lines, *['  - ' + item for item in value.get('next_steps', [])]]
     action = next(
         (
             getattr(args, k)

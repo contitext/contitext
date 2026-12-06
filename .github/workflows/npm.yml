@@ -1,10 +1,6 @@
-name: npm launcher
+name: Legacy npm artifact check (manual)
 on:
-  push:
-    branches: [main]
-    paths: ['npm/**', '.github/workflows/npm.yml']
-  pull_request:
-    paths: ['npm/**', '.github/workflows/npm.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

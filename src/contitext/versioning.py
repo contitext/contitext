@@ -99,11 +99,12 @@ def upgrade_guidance(method=None, *, target=None):
         'uvx': 'uvx --refresh --from ' + shlex.quote(package) + ' contitext --version',
         'pip': shlex.join([sys.executable, '-m', 'pip', 'install', '--upgrade', package]),
         'uv-pip': shlex.join(['uv', 'pip', 'install', '--python', sys.executable, '--upgrade', package]),
-        'oci': 'docker compose pull && docker compose up -d',
+        'oci': None,
     }
     note = 'Reload the host MCP connection after upgrading; resume the same conversation.'
     if method == 'oci':
-        note = 'Back up first, update the pinned image, and run the documented migration procedure before reopening writers.'
+        note = ('This command is running inside Core, not a local client. On the Docker server, use '
+                'contitext server upgrade --help. Do not replace a Core image before verifying a backup and migration.')
     if method in {'source', 'unknown'}:
         note = 'Use the installation owner or source checkout to upgrade; do not replace an active environment in place. ' + note
     return {'install_method': method, 'command': commands.get(method),

@@ -1,6 +1,7 @@
 {
   "name": "contitext",
   "version": "0.8.4-alpha.1",
+  "private": true,
   "description": "Run the official Contitext Python CLI and MCP server from npm using uvx.",
   "type": "module",
   "bin": { "contitext": "bin/contitext.mjs" },

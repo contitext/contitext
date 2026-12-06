@@ -21,6 +21,9 @@ selects its project explicitly; another conversation's selection is not a defaul
 
 ## Get started
 
+For installation, upgrades and agent connections, start with the short
+[task directory](docs/setup.md). In the 0.12.1 candidate: `contitext setup`.
+
 Both paths use the same Core tools and project portability format.
 
 - **Contitext Cloud** — official hosting in invitation beta. Visit
@@ -71,9 +74,8 @@ conversation. See [connections](docs/connections.md) for setup and `list --all`.
 
 ## Installation options
 
-An [alpha npm launcher](npm/README.md) is available for macOS/Linux users with
-Node.js and uv. That separately versioned alpha does not provide the current
-stable feature set. Use a stable installation path below.
+The [legacy npm launcher](npm/README.md) is retired. Use Homebrew or Python
+tooling for clients, and the OCI image for Core deployments.
 
 The stable options below run the same Contitext Core implementation and expose
 the same eight MCP tools.
