@@ -146,14 +146,14 @@ def test_cli_export_uses_installed_package_and_reports_failure(migrated_database
         configured(monkeypatch, migrated_database_url, caller)
         output = tmp_path / 'vault'
         before = database_state(engine)
-        result = cli('export', '--output', str(output), cwd=tmp_path)
+        result = cli('--json', 'export', '--output', str(output), cwd=tmp_path)
         assert result.returncode == 0, result.stderr
         assert json.loads(result.stdout)['events'] == 1
         assert database_state(engine) == before
-        bad = cli('export', '--output', str(output), '--watch', '1', cwd=tmp_path)
+        bad = cli('--json', 'export', '--output', str(output), '--watch', '1', cwd=tmp_path)
         assert bad.returncode == 2
         monkeypatch.setenv('DATABASE_URL', 'postgresql+psycopg://private-user:private-password@127.0.0.1:1/private-db?connect_timeout=1')
-        failed = cli('export', '--output', str(output), cwd=tmp_path)
+        failed = cli('--json', 'export', '--output', str(output), cwd=tmp_path)
         assert failed.returncode == 1
         assert 'private-password' not in failed.stdout + failed.stderr
         assert 'Refresh failed' in (output / 'SYNC-STATUS.md').read_text()

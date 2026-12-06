@@ -1,0 +1,6 @@
+Contitext mapping list: OK
+Mappings:
+DIRECTORY     PROJECT_ID
+/work/launch  team/launch
+1 mapping
+Full details: add --json.

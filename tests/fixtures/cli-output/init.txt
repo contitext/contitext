@@ -1,0 +1,6 @@
+Contitext init: OK
+Configuration: /private/client.env
+Workspace: team
+Project id: team/launch
+- Run contitext migrate.
+Full details: add --json.

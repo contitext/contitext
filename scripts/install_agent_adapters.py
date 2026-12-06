@@ -256,7 +256,7 @@ def main(argv=None):
                     raise InstallError('named entries must share the installed helper interpreter')
                 command=config['command']
                 identities.append({'name':name,'server':server_name,**profile['_contitext']})
-            routing={'route_helper':[command,'-I','-m','contitext.cli','--connections-file',str(args.connections_file)],
+            routing={'route_helper':[command,'-I','-m','contitext.cli','--json','--connections-file',str(args.connections_file)],
                      'connections':identities}
         for name in args.replace_server+args.replace_skill:
             if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*',name):raise InstallError('invalid legacy name')

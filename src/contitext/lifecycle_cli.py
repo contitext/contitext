@@ -1,4 +1,6 @@
 """Deliberate terminal lifecycle operations with identity-pinned requests."""
+from contitext.cli_output import emit
+
 import argparse
 from datetime import datetime, timezone
 import asyncio
@@ -29,7 +31,8 @@ def confirm_exact(reference, supplied=None, *, label='Confirm', option='--confir
         return reference
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         raise LifecycleCLIError(f'non-interactive operation refused; pass {option} {reference} explicitly')
-    if input(f'{label} by typing {reference}: ') != reference:
+    print(f'{label} by typing {reference}: ', end='', file=sys.stderr, flush=True)
+    if input() != reference:
         raise LifecycleCLIError('confirmation did not match; nothing changed')
     return reference
 
@@ -162,7 +165,7 @@ def run(args):
         path='/v1/management/account/deletion'
         state=remote.request('GET',path)
         if args.dry_run:return {**prefix,**state}
-        print(json.dumps(state,indent=2),file=sys.stderr)
+        emit(args, {**prefix, **state}, preview=True)
         if state['blockers']:raise LifecycleCLIError('resolve the listed ownership dependencies before requesting account deletion')
         reference=state['principal_id'];confirm_exact(reference,args.confirm)
         operation=args.operation_id or uuid4()
@@ -177,7 +180,7 @@ def run(args):
         state=remote.request('GET',path+'/lifecycle',params={'operation':operation_name})
         if args.dry_run:return {**prefix,**state}
         if destructive:
-            print(json.dumps(state,indent=2),file=sys.stderr)
+            emit(args, {**prefix, **state}, preview=True)
             confirm_exact(reference,args.confirm)
             if args.action=='purge':confirm_exact(reference,args.purge_confirm,label='Permanently purge; confirm again',option='--purge-confirm')
         operation=args.operation_id or uuid4()

@@ -19,7 +19,7 @@ pytestmark = pytest.mark.skipif(os.environ.get('CONTITEXT_NATIVE_CLAUDE') != '1'
 def test_native_claude_understands_installed_commands(pair, tmp_path):
     registry, _, _ = pair
     config = client_config(registry)
-    helper = [next(iter(config['mcpServers'].values()))['command'], '-I', '-m', 'contitext.cli',
+    helper = [next(iter(config['mcpServers'].values()))['command'], '-I', '-m', 'contitext.cli','--json',
               '--connections-file', str(registry)]
     protocol = (Path(__file__).parents[1]/'integrations/PROJECT-CONTEXT-PROTOCOL.md').read_text()
     routing = {'route_helper': helper, 'connections': [

@@ -144,12 +144,12 @@ def test_outbox_refuses_symlinks_and_capacity_without_overwriting(tmp_path):
 def test_explicit_cli_checkpoint_and_status(live,tmp_path):
     import subprocess
     args,event,command,_,_=live
-    result=subprocess.run([str(BIN_DIR/'contitext'),'hooks','checkpoint','--client','codex',
+    result=subprocess.run([str(BIN_DIR/'contitext'),'--json','hooks','checkpoint','--client','codex',
         '--session-id','chat','--source-id','milestone-1','--connection',str(args.connection),
         '--mappings',str(args.mappings),'--state-dir',str(args.state_dir)],
         input='Implementation done; verification pending.',capture_output=True,text=True,timeout=10)
     assert result.returncode==0 and json.loads(result.stdout)['pending']==0
-    report=cli('hooks','status','--state-dir',str(args.state_dir),cwd=tmp_path)
+    report=cli('--json', 'hooks','status','--state-dir',str(args.state_dir),cwd=tmp_path)
     assert report.returncode==0 and 'Implementation done' not in report.stdout
     context=request(command,'context_get',{'project_id':'personal/demo','token_budget':8000})
     assert context['context']['progress_candidates'][0]['payload']['hook_event']=='Checkpoint'

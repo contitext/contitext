@@ -2,6 +2,18 @@
 
 ## Unreleased — 0.12.0
 
+- CLI commands print human-readable output by default; use `--json` for
+  machine-readable output. Scripts that parse CLI stdout must add `--json`.
+  The flag works globally and at every subcommand; errors use stderr in human
+  mode and JSON on stdout in machine mode, with unchanged exit codes.
+- Refresh installed route helpers with explicit `--json` during adapter install
+  and local upgrade. Version/upgrade helpers, MCP and native hook protocols keep
+  their machine contracts. Add terminal import progress and
+  `doctor --undeliverable` for private retry diagnostics.
+- Accept a final `--dry-run` on chat `upgrade` in both reference parsers and
+  installed instructions. Forward it unchanged to the JSON helper so preview
+  never becomes an installation. Other strict argument rules remain intact.
+
 - Add project archive/unarchive, 30-day project and workspace trash, owner-only
   restore and explicitly confirmed permanent purge. Workspace trash overlays
   each project's original state. Archived projects stay readable and exportable.

@@ -1,0 +1,3 @@
+NAME      DEFAULT  INSTANCE                              ACCOUNT  OFFICIAL
+personal  yes      00000000-0000-4000-8000-000000000001  jessy
+1 connection

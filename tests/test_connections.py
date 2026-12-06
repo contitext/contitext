@@ -108,18 +108,18 @@ def test_concurrent_instances_default_rename_and_remote_cli_do_not_rebind(migrat
                 private,hosted=asyncio.run(scenario())
                 # Remote commands do not require or fall back to the local DB.
                 monkeypatch.setenv('DATABASE_URL','postgresql://invalid@127.0.0.1:1/do-not-connect')
-                main(['--connections-file',str(registry),'project','list','--connection','work'])
+                main(['--json', '--connections-file',str(registry),'project','list','--connection','work'])
                 listed=json.loads(capsys.readouterr().out)
                 assert listed['instance_id']==str(first_id) and listed['projects'][0]['display_name']=='Private'
-                main(['--connections-file',str(registry),'project','create','team/remote-created','--name','Created'])
+                main(['--json', '--connections-file',str(registry),'project','create','team/remote-created','--name','Created'])
                 created=json.loads(capsys.readouterr().out)
                 assert created['instance_id']==str(second_id) and created['project_id']=='team/remote-created'
                 with pytest.raises(SystemExit) as error:
-                    main(['--connections-file',str(registry),'workspace','list'])
-                assert error.value.code==2 and '--local-operator' in capsys.readouterr().err
+                    main(['--json', '--connections-file',str(registry),'workspace','list'])
+                assert error.value.code==2 and '--local-operator' in json.loads(capsys.readouterr().out)['error']
                 with pytest.raises(SystemExit):
-                    main(['--connections-file',str(registry),'project','list','--connection','missing'])
-                assert 'registered connection' in capsys.readouterr().err
+                    main(['--json', '--connections-file',str(registry),'project','list','--connection','missing'])
+                assert 'registered connection' in json.loads(capsys.readouterr().out)['error']
                 config=client_config(registry)
                 assert set(config['mcpServers'])=={'contitext-work','contitext-hosted'}
                 assert list_connections(registry)['connections'][0]['default'] is True
@@ -199,13 +199,13 @@ def test_instance_change_is_detected_by_upgrade_inventory(migrated_database_url,
     baseline=tmp_path/'before.json';write_snapshot(before,baseline)
     assert before['instance_id']
     monkeypatch.setenv('DATABASE_URL',migrated_database_url)
-    main(['--local-operator','instance','show'])
+    main(['--json', '--local-operator','instance','show'])
     assert json.loads(capsys.readouterr().out)['instance_id']==before['instance_id']
     with pytest.raises(SystemExit):
-        main(['--local-operator','instance','fork','--expect-instance',str(uuid4())])
-    assert 'no identity changed' in capsys.readouterr().err
+        main(['--json', '--local-operator','instance','fork','--expect-instance',str(uuid4())])
+    assert 'no identity changed' in json.loads(capsys.readouterr().out)['error']
     assert inspect_upgrade(migrated_database_url)['instance_id']==before['instance_id']
-    main(['--local-operator','instance','fork','--expect-instance',before['instance_id']])
+    main(['--json', '--local-operator','instance','fork','--expect-instance',before['instance_id']])
     changed=json.loads(capsys.readouterr().out)['instance_id']
     after=inspect_upgrade(migrated_database_url)
     assert changed==after['instance_id'] and changed!=before['instance_id']
@@ -221,7 +221,7 @@ def test_supervised_stdio_hook_verifies_enrolled_identity(migrated_database_url,
     from contitext.connector import failures
     monkeypatch.setenv('DATABASE_URL',migrated_database_url)
     server=tmp_path/'hook-server.env'
-    initialized=cli('init','--project','demo','--output',str(server),cwd=tmp_path)
+    initialized=cli('--json','init','--project','demo','--output',str(server),cwd=tmp_path)
     assert initialized.returncode==0
     assert cli('--env-file',str(server),'admin','seed','--if-empty',cwd=tmp_path).returncode==0
     engine=create_engine(migrated_database_url)

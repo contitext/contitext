@@ -199,6 +199,11 @@ def test_named_entries_install_without_changing_cli_default_or_route(tmp_path,ca
     assert not (home/'.local').exists()
     a.main(argv);installed=json.loads(capsys.readouterr().out)
     assert len(installed['launchers'])==2
+    from contitext.upgrade_instructions import PATHS
+    import re
+    generated = (home / PATHS[target]).read_text()
+    route = next(json.loads(raw)['route_helper'] for raw in re.findall(r'```json\n(.*?)\n```', generated, re.S) if 'route_helper' in json.loads(raw))
+    assert route[1:] == ['-I', '-m', 'contitext.cli', '--json', '--connections-file', str(registry)]
     for name in entries:
         wrapper=home/('.local/bin/contitext-mcp-'+target+'-'+name)
         assert str(tmp_path/(name+'.json')) in wrapper.read_text()

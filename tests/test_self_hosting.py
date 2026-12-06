@@ -28,7 +28,7 @@ from test_events import make_event_request, seed_event_access
 def test_onboarding_operator_commands_and_two_client_continuity(migrated_database_url, monkeypatch, tmp_path):
     monkeypatch.setenv("DATABASE_URL", migrated_database_url)
     config = tmp_path / "private.env"
-    initial = cli("init", "--project", "research", "--name", "Researcher's ${HOME} \\ lab", "--output", str(config), cwd=tmp_path)
+    initial = cli('--json', "init", "--project", "research", "--name", "Researcher's ${HOME} \\ lab", "--output", str(config), cwd=tmp_path)
     assert initial.returncode == 0, initial.stderr
     owner = json.loads(initial.stdout)["principal_id"]
     assert config.stat().st_mode & 0o777 == 0o600
@@ -37,11 +37,11 @@ def test_onboarding_operator_commands_and_two_client_continuity(migrated_databas
     assert token not in initial.stdout + initial.stderr
     assert json.loads(values["CONTITEXT_SEED_JSON"])["projects"][0]["display_name"] == "Researcher's ${HOME} \\ lab"
     original = config.read_bytes()
-    assert cli("init", "--output", str(config), cwd=tmp_path).returncode == 2
+    assert cli('--json', "init", "--output", str(config), cwd=tmp_path).returncode == 2
     assert config.read_bytes() == original
 
     def run(*args, ok=True):
-        result = cli("--env-file", str(config), *args, cwd=tmp_path)
+        result = cli('--json', "--env-file", str(config), *args, cwd=tmp_path)
         assert (result.returncode == 0) == ok, result.stderr
         assert token not in result.stdout + result.stderr
         return json.loads(result.stdout) if ok else result
@@ -155,7 +155,7 @@ def test_client_config_quotes_remote_paths_without_secrets():
 def test_doctor_does_not_print_credentials(monkeypatch, tmp_path, clean_environment):
     monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://private-user:private-password@127.0.0.1:1/no-database?connect_timeout=1")
     monkeypatch.setenv("CONTITEXT_AUTH_TOKENS", json.dumps({"private-token": {"principal_id": "55555555-5555-4555-8555-555555555555", "name": "Caller"}}))
-    result = cli("doctor", cwd=tmp_path)
+    result = cli('--json', "doctor", cwd=tmp_path)
     assert result.returncode == 1
     assert not json.loads(result.stdout)["ok"]
     for secret in ("private-user", "private-password", "private-token"):

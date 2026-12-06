@@ -1,0 +1,4 @@
+CONNECTION  PROJECT      NAME                          STATUS  ROLE
+local       team/launch  Launch coordination and dep…  active
+1 project
+- 2 archived projects hidden. Show them: contitext project list --archived

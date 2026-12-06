@@ -1,4 +1,6 @@
 """Remove one local enrollment, preserving retired routes and pending writes."""
+from contitext.cli_output import emit
+
 import asyncio
 import hashlib
 import json
@@ -37,8 +39,7 @@ def remove(args):
     preview={'connection':name,'conversation_routes':[{'scope_id':v['scope_id'],'project_id':v['binding']['project_id']} for _,v in routes],
         'server_data_deleted':False}
     if args.dry_run:return preview
-    import sys
-    print(json.dumps(preview,indent=2),file=sys.stderr)
+    emit(args, preview, preview=True)
     confirm_exact(name,args.confirm)
     warnings=[];revoked=False
     credential=Path(profile['credential_file']) if 'credential_file' in profile else None

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 from typing import Literal
 from uuid import UUID, uuid4
@@ -179,15 +178,19 @@ def _load_seed() -> SeedDocument:
 
 
 def main(argv: list[str] | None = None, *, prog: str = "contitext-admin") -> None:
-    parser = argparse.ArgumentParser(prog=prog)
+    from contitext.cli_output import ArgumentParser, output_arguments, emit
+    import sys
+    parser = ArgumentParser(prog=prog)
     parser.add_argument("command", choices=["seed"])
     parser.add_argument("--if-empty", action="store_true", help="Seed only a new deployment; preserve later administration.")
+    argv = list(sys.argv[1:] if argv is None else argv)
+    output_arguments(parser, argv)
     args = parser.parse_args(argv)
     try:
         if args.command == "seed":
             settings = Settings.from_env(require_auth=False)
             counts = seed_database(settings.database_url, _load_seed(), if_empty=args.if_empty)
-            print(json.dumps({"status": "ok", **counts}, sort_keys=True))
+            emit(args, {"status": "ok", **counts})
     except ValidationError:
         parser.error("invalid seed document; check projects, principals, and ACL references")
     except (ConfigurationError, ValueError) as exc:

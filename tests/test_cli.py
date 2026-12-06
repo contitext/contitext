@@ -67,10 +67,10 @@ def test_migrate_and_admin_seed_use_the_configured_database(
     monkeypatch.setenv("DATABASE_URL", migrated_database_url)
     monkeypatch.setenv("CONTITEXT_AUTH_TOKENS", TEST_AUTH)
     monkeypatch.setenv("CONTITEXT_SEED_JSON", json.dumps(document))
-    migrated = cli("migrate", cwd=tmp_path)
+    migrated = cli('--json', "migrate", cwd=tmp_path)
     assert migrated.returncode == 0, migrated.stderr
     for _ in range(2):
-        seeded = cli("admin", "seed", cwd=tmp_path)
+        seeded = cli('--json', "admin", "seed", cwd=tmp_path)
         assert seeded.returncode == 0, seeded.stderr
         assert json.loads(seeded.stdout) == {"status": "ok", "projects": 1, "principals": 1, "acls": 1}
     engine = create_engine(migrated_database_url)

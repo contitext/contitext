@@ -1,0 +1,9 @@
+Contitext workspace delete: preview
+Reference: team
+Members:
+PRINCIPAL_ID                          NAME   ROLE
+00000000-0000-4000-8000-000000000001  Jessy  owner
+1 member
+Projects: 2
+Purge after: 2027-01-04T00:00:00Z
+Full details: add --json.

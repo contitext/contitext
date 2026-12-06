@@ -49,21 +49,21 @@ def test_named_sharing_cli_uses_exact_account_and_never_local_database(actors,tm
         monkeypatch.setenv('DATABASE_URL','postgresql://invalid@127.0.0.1:1/do-not-connect')
         select_default(registry,'other')
         prefix=['--connections-file',str(registry),'sharing']
-        main([*prefix,'project','list','team/project'])
+        main(['--json', *prefix,'project','list','team/project'])
         result=json.loads(capsys.readouterr().out)
         assert result['principal_id']==str(ids['other']) and result['connection']=='other'
-        with pytest.raises(SystemExit):main([*prefix,'workspace','list','team'])
-        assert 'unavailable' in capsys.readouterr().err
-        main([*prefix,'workspace','list','team','--connection','human'])
+        with pytest.raises(SystemExit):main(['--json', *prefix,'workspace','list','team'])
+        assert 'unavailable' in json.loads(capsys.readouterr().out)['error']
+        main(['--json', *prefix,'workspace','list','team','--connection','human'])
         assert json.loads(capsys.readouterr().out)['principal_id']==str(ids['human'])
         api=ManagementV1(factory)
         request=access_request(api.access(identities['other'],'team/project'),ids['reader'],'writer')
         command=[*prefix,'project','grant','team/project',str(ids['reader']),'--role','writer',*flags(request)]
-        main(command);receipt=json.loads(capsys.readouterr().out)['result']
-        main(command);assert json.loads(capsys.readouterr().out)['result']==receipt
+        main(['--json', *command]);receipt=json.loads(capsys.readouterr().out)['result']
+        main(['--json', *command]);assert json.loads(capsys.readouterr().out)['result']==receipt
         with factory() as session:assert session.get(ProjectACL,(ids['project'],ids['reader'])).role=='writer'
-        with pytest.raises(SystemExit):main(['--local-operator',*prefix,'project','list','team/project'])
-        assert 'remote human connection' in capsys.readouterr().err
+        with pytest.raises(SystemExit):main(['--json', '--local-operator',*prefix,'project','list','team/project'])
+        assert 'remote human connection' in json.loads(capsys.readouterr().out)['error']
 
 
 @pytest.mark.parametrize('fault',['lost_ack','wrong_response_identity'])
@@ -84,13 +84,13 @@ def test_cli_lost_response_keeps_one_operation_and_reconciles_exact_receipt(acto
                 'x-contitext-instance':str(uuid4() if lost[0] else instance_id(factory)),'x-contitext-principal':str(ids['human'])})
         real_client=httpx.Client
         monkeypatch.setattr(sharing_cli.httpx,'Client',lambda **kwargs:real_client(transport=httpx.MockTransport(transport),**kwargs))
-        with pytest.raises(SystemExit):main(command)
-        assert 'outcome may be unknown' in capsys.readouterr().err and len(calls)==1
+        with pytest.raises(SystemExit):main(['--json', *command])
+        assert 'outcome may be unknown' in json.loads(capsys.readouterr().out)['error'] and len(calls)==1
         with factory() as session:
             assert session.get(ProjectACL,(ids['project'],ids['reader'])).role=='writer'
             assert session.scalar(select(func.count()).select_from(ManagementOperation))==1
         lost[0]=False
-        main(command)
+        main(['--json', *command])
         assert json.loads(capsys.readouterr().out)['result']['operation_id']==str(request.operation_id)
         assert len(calls)==2
         with factory() as session:assert session.scalar(select(func.count()).select_from(ManagementOperation))==1

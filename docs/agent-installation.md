@@ -26,7 +26,7 @@ Generate a connection file using the installed CLI. For example, with a native
 installation on a server already reachable through the SSH alias `context-host`:
 
 ```sh
-contitext client-config \
+contitext --json client-config \
   --ssh context-host \
   --config-file /absolute/private.env \
   --executable /absolute/venv/bin/contitext > client.json
@@ -126,7 +126,7 @@ After [authenticated enrollment](connections.md), generate all named entries and
 supply the same explicit registry to the installer from the released source:
 
 ```sh
-contitext connection client-config > named-client.json
+contitext --json connection client-config > named-client.json
 sh scripts/install-agent-adapters.sh --config named-client.json \
   --connections-file /absolute/private/connections.json \
   --target codex --target claude --target zed --dry-run

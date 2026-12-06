@@ -173,7 +173,7 @@ def test_doctor_reports_runtime_even_without_database_configuration(monkeypatch,
     monkeypatch.delenv('DATABASE_URL', raising=False)
     monkeypatch.delenv('CONTITEXT_TEST_DATABASE_URL', raising=False)
     with pytest.raises(SystemExit) as error:
-        main(['doctor'])
+        main(['--json', 'doctor'])
     assert error.value.code == 1
     report = json.loads(capsys.readouterr().out)
     assert report['version'] == __version__ and report['build_commit'] == v.BUILD['commit']
@@ -238,7 +238,7 @@ def test_profile_probe_reports_core_without_binding_and_sanitizes_errors(tmp_pat
     # Service is None: any accidental project binding would have failed the probe.
     profile.write_text(json.dumps({'command': '/nonexistent/private-secret-command'}))
     result = subprocess.run(command, capture_output=True, text=True, timeout=15)
-    assert result.returncode != 0 and 'version probe unavailable' in result.stderr
+    assert result.returncode != 0 and 'version probe unavailable' in json.loads(result.stdout)['error']
     assert 'private-secret-command' not in result.stdout + result.stderr and 'Traceback' not in result.stderr
 
 

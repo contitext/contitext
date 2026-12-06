@@ -427,7 +427,7 @@ def test_reader_marks_existing_copy_stale_after_erasure(erasure,monkeypatch,tmp_
         op.erase_identity(request_for(op,bob))
     monkeypatch.setattr(reader.time,'sleep',sleep)
     output=tmp_path/'reader'
-    assert reader.run(SimpleNamespace(output=output,watch=10,project=None))==0
+    assert reader.run(SimpleNamespace(output=output,watch=10,project=None,json=True))==0
     outcomes=[json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert [x['status'] for x in outcomes]==['ok','error']
     assert 'Refresh failed' in (output/'SYNC-STATUS.md').read_text()

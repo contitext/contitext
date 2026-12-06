@@ -173,15 +173,15 @@ def test_cli_create_defaults_to_authenticated_identity(migrated_database_url, mo
     monkeypatch.setenv('CONTITEXT_AUTH_TOKENS', json.dumps({'test-token': {'principal_id': str(caller.principal_id), 'name': caller.name}}))
     monkeypatch.setenv('CONTITEXT_MCP_TOKEN', 'test-token')
     try:
-        result = cli('project', 'create', 'automatic', '--name', 'Automatic owner', cwd=tmp_path)
+        result = cli('--json', 'project', 'create', 'automatic', '--name', 'Automatic owner', cwd=tmp_path)
         assert result.returncode == 0, result.stderr
         assert json.loads(result.stdout)['owner'] == str(caller.principal_id)
         assert service.list_projects(caller).projects[0].project_id == 'automatic'
         monkeypatch.delenv('CONTITEXT_MCP_TOKEN')
-        result = cli('project', 'create', 'missing-token', '--name', 'Must fail', cwd=tmp_path)
+        result = cli('--json', 'project', 'create', 'missing-token', '--name', 'Must fail', cwd=tmp_path)
         assert result.returncode == 2 and 'Traceback' not in result.stderr
         assert service.list_projects(other).projects == []
-        result = cli('project', 'create', 'explicit', '--name', 'Explicit owner', '--owner', str(other.principal_id), cwd=tmp_path)
+        result = cli('--json', 'project', 'create', 'explicit', '--name', 'Explicit owner', '--owner', str(other.principal_id), cwd=tmp_path)
         assert result.returncode == 0, result.stderr
         assert service.list_projects(other).projects[0].project_id == 'explicit'
     finally:

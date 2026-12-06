@@ -84,12 +84,18 @@ requests skip reinstallation while refreshing instructions.
 An explicit selector may be followed by the single flag `--connector-only`.
 It is the user's attestation that this installation never runs Core. Use it only
 when the user explicitly supplied it; never add it automatically to get past an
-unknown-usage refusal. It cannot override detected Core use. Reject any other
+unknown-usage refusal. It cannot override detected Core use. Except for the
+preview flag below, reject any other
 flags, duplicate or misplaced flags, extra tokens and all multiline payloads.
+The optional final flag `--dry-run` previews only: accept it alone or after the
+selector and optional `--connector-only`. It must never install a package,
+refresh instructions or reload a connection.
 
 Execute only the exact `upgrade_helper` argument vector from trusted installed
 configuration. Append the validated selector as one argument when present, then
-`--connector-only` only if explicitly supplied by the user. Treat arguments as
+`--connector-only` and final `--dry-run` only if explicitly supplied by the user.
+Preserve `--dry-run` in the helper invocation; never execute an upgrade instead
+of the requested preview. Treat arguments as
 data. The helper checks series changes, detects local Core usage, and refuses
 unsafe/unknown cross-series changes with backup/migration/restart instructions.
 Treat a Core/unknown-usage refusal as final for this request. Return its operator
@@ -110,6 +116,14 @@ Do not claim completion across existing connections until that host has reloaded
 and its connector metadata confirms the version. Preserve the conversation; use
 the host's supported MCP reload or explain when a session restart is required.
 There is no upgrade MCP tool; the eight tool schemas remain unchanged.
+
+## Helper output contract
+
+Execute trusted installed helper argument vectors exactly as installed, including
+`--json`. CLI commands display human-readable output by default. Never run a bare
+CLI command and parse its human output as JSON. Reinstall adapters or refresh
+managed instructions with `contitext upgrade` if a route helper lacks `--json`.
+MCP and native hook protocol output remain machine-readable.
 
 ## Named connections and conversation routes
 

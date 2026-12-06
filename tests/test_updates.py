@@ -140,7 +140,7 @@ def test_unrepairable_permissions_are_actionable_in_local_commands(cache, monkey
     expected = f'update check unavailable: cache directory not private ({cache.parent})'
     assert u.check(fetch=lambda: pytest.fail('no network on unrepairable cache'))['error'] == expected
     for command in ('version', 'update-check'):
-        main([command]); result = capsys.readouterr()
+        main(['--json', command]); result = capsys.readouterr()
         assert expected in result.out and not result.err and 'private system detail' not in result.out
         main([command, '--json']); result = capsys.readouterr()
         data = json.loads(result.out)
@@ -171,7 +171,7 @@ def test_doctor_includes_last_check_without_making_a_request(cache, monkeypatch,
     monkeypatch.delenv('CONTITEXT_TEST_DATABASE_URL', raising=False)
     monkeypatch.setattr(u, 'check', lambda **kw: pytest.fail('doctor must only read cached status'))
     with pytest.raises(SystemExit) as error:
-        main(['doctor'])
+        main(['--json', 'doctor'])
     assert error.value.code == 1
     report = json.loads(capsys.readouterr().out)
     assert report['version'] == __version__ and 'build_commit' in report and report['install_method']

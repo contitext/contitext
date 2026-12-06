@@ -336,16 +336,21 @@ def import_one(target, path, args, destination=None):
                 if state.exists():
                     raise PortabilityError('import state already exists; resume its original operation')
                 save_state(state, saved)
-            print(f'Import {identifier}; resume state: {state}', file=sys.stderr, flush=True)
+            if not getattr(args, 'json', False):
+                print(f'Import {identifier}; resume state: {state}', file=sys.stderr, flush=True)
             # Also reconciles the very first create request if its response was lost.
             result = target.create(identifier, destination, manifest, name=name)
             if result['state'] in ('aborted', 'expired'):
                 raise PortabilityError('import was aborted or expired; start a new import with a new ID')
             if result['state'] == 'staging':
                 sequence = result['next_sequence']
+                human = not getattr(args, 'json', False)
+                total = sum(1 for _ in batches(archive, manifest)) if human else None
                 for number, (body, encoding) in enumerate(batches(archive, manifest)):
                     if number >= sequence:
                         result = target.upload(identifier, number, body, encoding)
+                        if human:
+                            print(f'Uploading {number + 1}/{total} batches', file=sys.stderr, flush=True)
                 result = target.action(identifier, 'finalize')
             if result['state'] in ('verified', 'activating'):
                 result = target.action(identifier, 'activate')

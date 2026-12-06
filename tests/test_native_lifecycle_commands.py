@@ -38,7 +38,7 @@ def test_native_archive_trash_and_removed_connection(actors,tmp_path):
         registry=tmp_path/'connections.json'
         asyncio.run(enroll_transport(registry,'work',{'url':url,'credential_file':str(secret)},str(instance_id(factory)),str(ids['human'])))
         select_default(registry,'work');config=client_config(registry)
-        helper=[next(iter(config['mcpServers'].values()))['command'],'-I','-m','contitext.cli','--connections-file',str(registry)]
+        helper=[next(iter(config['mcpServers'].values()))['command'],'-I','-m','contitext.cli','--json','--connections-file',str(registry)]
         protocol=(Path(__file__).parents[1]/'integrations/PROJECT-CONTEXT-PROTOCOL.md').read_text()
         protocol+='\nTrusted installed named configuration:\n'+json.dumps({'route_helper':helper,
             'connections':[{'name':'work','server':'contitext-work',**entry_for(registry,'work')[2]['_contitext']}]})

@@ -66,17 +66,17 @@ def test_unknown_or_stale_choice_never_falls_through(tmp_path,monkeypatch):
 def test_defaults_route_metadata_and_all_listing_are_independent(pair,tmp_path,capsys):
     registry,personal,work=pair
     route=asyncio.run(select(registry,'private','chat','session','team/website','unbound'))['route']
-    main(['--connections-file',str(registry),'connection','default','hosted'])
+    main(['--json', '--connections-file',str(registry),'connection','default','hosted'])
     assert json.loads(capsys.readouterr().out)['default']=='hosted'
     assert resolve(registry,'chat')['connection']=='private'
     assert resolve(registry,'chat','hosted')['selection_source']=='explicit'
     new=resolve(registry,'new-chat');assert new['connection']=='hosted' and new['notice']=='Using default connection hosted'
     shown=current(registry,'chat')
     assert shown['label']=='private · team/website' and shown['route']==route
-    main(['--connections-file',str(registry),'project','list'])
+    main(['--json', '--connections-file',str(registry),'project','list'])
     listed=json.loads(capsys.readouterr().out)
     assert listed['connection']=='hosted' and listed['projects'][0]['label']=='hosted · team/website'
-    main(['--connections-file',str(registry),'project','list','--all'])
+    main(['--json', '--connections-file',str(registry),'project','list','--all'])
     groups=json.loads(capsys.readouterr().out)['connections']
     assert [g['connection'] for g in groups]==['hosted','private']
     assert all(g['status']=='ok' and len(g['projects'])==1 for g in groups)
@@ -85,14 +85,14 @@ def test_defaults_route_metadata_and_all_listing_are_independent(pair,tmp_path,c
     path=entry_for(registry,'hosted')[1]['profile']
     from pathlib import Path
     path=Path(path);doc=json.loads(path.read_text());doc['transport']['url']='http://127.0.0.1:1/mcp';private_json(path,doc)
-    main(['--connections-file',str(registry),'project','list','--all'])
+    main(['--json', '--connections-file',str(registry),'project','list','--all'])
     groups=json.loads(capsys.readouterr().out)['connections']
     assert groups[0]['status']=='unavailable' and groups[1]['status']=='ok'
     assert groups[1]['projects'][0]['label']=='private · team/website'
-    main(['--connections-file',str(registry),'connection','use','private'])
+    main(['--json', '--connections-file',str(registry),'connection','use','private'])
     result=capsys.readouterr();assert 'Deprecated in 0.11.x' in result.err
     assert json.loads(result.out)['default']=='private'
-    main(['--connections-file',str(registry),'connection','default','--clear'])
+    main(['--json', '--connections-file',str(registry),'connection','default','--clear'])
     assert json.loads(capsys.readouterr().out)['default'] is None
     assert current(registry,'chat')['route']==route
     with pytest.raises(ResolutionError):resolve(registry,'new-chat')

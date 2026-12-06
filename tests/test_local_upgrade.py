@@ -241,7 +241,7 @@ def instruction_text(python='/local/bin/python'):
         '# Contitext Agent Protocol\nOld protocol.\n\n## Installed version command\n\n```json\n'
         + json.dumps({'version_helper': [python, '-I', '-m', 'contitext.cli', 'version', '--json']})
         + '\n```\n\n## Installed named connection configuration\n\n```json\n'
-        + '{"route_helper":["/local/bin/python","-I"],"connections":[{"name":"work"}]}\n```\n'
+        + json.dumps({'route_helper': [python, '-I', '-m', 'contitext.cli', '--connections-file', '/local/connections.json'], 'connections':[{'name':'work'}]}) + '\n```\n'
         + instructions.END + '\nuser instructions after\n')
 
 
@@ -259,7 +259,10 @@ def test_refresh_preserves_user_content_routing_and_native_configs(tmp_path):
     assert result['updated'] == ['codex'] and not result['errors']
     after = path.read_text()
     assert after.startswith('user instructions before\n') and after.endswith('user instructions after\n')
-    assert before.split('## Installed named connection configuration')[1] == after.split('## Installed named connection configuration')[1]
+    import re
+    routing = json.loads(re.findall(r'```json\n(.*?)\n```', after, re.S)[-1])
+    assert routing['connections'] == [{'name': 'work'}]
+    assert routing['route_helper'] == ['/stable/bin/python', '-I', '-m', 'contitext.cli', '--json', '--connections-file', '/local/connections.json']
     assert instructions.protocol().strip() in after and 'upgrade_helper' in after
     assert native.read_text() == 'leave this byte for byte\n'
     assert (backup / 'codex.md').read_text() == before

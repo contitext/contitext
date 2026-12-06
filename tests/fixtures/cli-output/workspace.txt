@@ -1,0 +1,6 @@
+Contitext workspace list: OK
+Workspaces:
+ID                                    SLUG  NAME
+00000000-0000-4000-8000-000000000001  team  Team
+1 workspace
+Full details: add --json.

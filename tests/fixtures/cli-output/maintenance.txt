@@ -1,0 +1,5 @@
+Contitext maintenance: OK
+Imports expired: 2
+Projects purged: 1
+Accounts deleted: 0
+Full details: add --json.

@@ -1,6 +1,8 @@
 """Read-only database snapshots for a dedicated Markdown/Obsidian reading folder."""
 from __future__ import annotations
 
+from contitext.cli_output import emit
+
 from collections import defaultdict
 from datetime import datetime, timezone
 import fcntl
@@ -248,11 +250,11 @@ def run(args) -> int:
                 # Connection errors may contain credentials: emit only a fixed diagnostic.
                 output.status("Refresh failed. Previous files may be stale; check configuration, access, storage, and maintenance status.")
                 result = {"status": "error", "message": "reader refresh failed; no database data was changed"}
-                print(json.dumps(result), flush=True)
+                emit(args, result)
                 if not args.watch:
                     return 1
             else:
-                print(json.dumps(result), flush=True)
+                emit(args, result)
                 if not args.watch:
                     return 0
             time.sleep(args.watch)

@@ -33,7 +33,7 @@ def test_native_default_all_switch_and_status(pair, tmp_path):
         next(iter(config["mcpServers"].values()))["command"],
         "-I",
         "-m",
-        "contitext.cli",
+        "contitext.cli", "--json",
         "--connections-file",
         str(registry),
     ]

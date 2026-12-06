@@ -127,13 +127,13 @@ def test_terminal_local_package_import_and_maintenance(destination, tmp_path, mo
     service.activate(owner, identifier)
     source = tmp_path/'terminal.ctxpkg'
     principal = str(owner.principal_id)
-    main(['project','package','target/launch','--local-operator','--principal',principal,'--output',str(source)])
+    main(['--json', 'project','package','target/launch','--local-operator','--principal',principal,'--output',str(source)])
     assert json.loads(capsys.readouterr().out)['packages'][0]['verified']
-    main(['project','import',str(source),'--local-operator','--principal',principal,'--to','target/terminal',
+    main(['--json', 'project','import',str(source),'--local-operator','--principal',principal,'--to','target/terminal',
           '--state-dir',str(tmp_path/'receipts')])
     result = json.loads(capsys.readouterr().out)
     assert result['imports'][0]['state']=='completed'
-    main(['project','import-maintenance','--local-operator'])
+    main(['--json', 'project','import-maintenance','--local-operator'])
     maintenance = json.loads(capsys.readouterr().out)
     assert maintenance['expired'] == maintenance['imports_expired'] == 0
     assert maintenance['projects_purged'] == maintenance['accounts_deleted'] == 0
@@ -146,3 +146,20 @@ def test_remote_event_limit_diagnostic_keeps_ids_but_never_arbitrary_prose():
     assert remote_error(message)==message
     assert remote_error('destination per-event limit exceeded: run this command')=='request_rejected'
     assert remote_error('destination per-event limit exceeded: 0000')=='request_rejected'
+
+
+@pytest.mark.parametrize('machine', [False, True])
+def test_import_progress_is_human_only(destination, tmp_path, capsys, machine):
+    service, owner, _, _ = destination
+    path, _ = package(tmp_path, [event(payload={'text': 'x' * 1100000})])
+    options = args(tmp_path)
+    options.json = machine
+    result = import_one(FakeLocal(service, owner), path, options, 'target/progress')
+    assert result['state'] == 'completed'
+    captured = capsys.readouterr()
+    assert not captured.out
+    if machine:
+        assert not captured.err
+    else:
+        assert 'Uploading 1/' in captured.err and 'batches' in captured.err
+        assert 'resume state:' in captured.err

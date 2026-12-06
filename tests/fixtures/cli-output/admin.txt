@@ -1,0 +1,6 @@
+Contitext admin seed: OK
+Status: ok
+Projects: 1
+Principals: 1
+Acls: 1
+Full details: add --json.

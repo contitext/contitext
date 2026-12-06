@@ -893,7 +893,7 @@
         "args": "v0.10.4",
         "command": "upgrade",
         "match": true,
-        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target] [--dry-run]."
       },
       "id": "upgrade-92",
       "input": "contitext: upgrade v0.10.4"
@@ -904,7 +904,7 @@
         "args": "0.10.4-rc.1",
         "command": "upgrade",
         "match": true,
-        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target] [--dry-run]."
       },
       "id": "upgrade-93",
       "input": "contitext: upgrade 0.10.4-rc.1"
@@ -915,7 +915,7 @@
         "args": "01.2.3",
         "command": "upgrade",
         "match": true,
-        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target] [--dry-run]."
       },
       "id": "upgrade-94",
       "input": "contitext: upgrade 01.2.3"
@@ -926,7 +926,7 @@
         "args": "０.10.4",
         "command": "upgrade",
         "match": true,
-        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target] [--dry-run]."
       },
       "id": "upgrade-95",
       "input": "contitext: upgrade ０.10.4"
@@ -937,7 +937,7 @@
         "args": "0.10.4\n",
         "command": "upgrade",
         "match": true,
-        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target] [--dry-run]."
       },
       "id": "upgrade-96",
       "input": "contitext: upgrade 0.10.4\n"
@@ -948,7 +948,7 @@
         "args": "--connection work",
         "command": "upgrade",
         "match": true,
-        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target] [--dry-run]."
       },
       "id": "upgrade-97",
       "input": "contitext: upgrade --connection work"
@@ -959,7 +959,7 @@
         "args": "0.10.4; touch /tmp/bad",
         "command": "upgrade",
         "match": true,
-        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target] [--dry-run]."
       },
       "id": "upgrade-98",
       "input": "contitext: upgrade 0.10.4; touch /tmp/bad"
@@ -970,7 +970,7 @@
         "args": "0.10.4 0.10.5",
         "command": "upgrade",
         "match": true,
-        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target] [--dry-run]."
       },
       "id": "upgrade-99",
       "input": "contitext: upgrade 0.10.4 0.10.5"
@@ -981,7 +981,7 @@
         "args": "0.10.4+build",
         "command": "upgrade",
         "match": true,
-        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target] [--dry-run]."
       },
       "id": "upgrade-100",
       "input": "contitext: upgrade 0.10.4+build"
@@ -1022,7 +1022,7 @@
         "args": "--connector-only",
         "command": "upgrade",
         "match": true,
-        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target] [--dry-run]."
       },
       "id": "upgrade-selector-104",
       "input": "contitext: upgrade --connector-only"
@@ -1033,7 +1033,7 @@
         "args": "--connector-only latest",
         "command": "upgrade",
         "match": true,
-        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target] [--dry-run]."
       },
       "id": "upgrade-selector-105",
       "input": "contitext: upgrade --connector-only latest"
@@ -1044,7 +1044,7 @@
         "args": "LATEST",
         "command": "upgrade",
         "match": true,
-        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target] [--dry-run]."
       },
       "id": "upgrade-selector-106",
       "input": "contitext: upgrade LATEST"
@@ -1055,7 +1055,7 @@
         "args": "latest --connector-only --connector-only",
         "command": "upgrade",
         "match": true,
-        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target] [--dry-run]."
       },
       "id": "upgrade-selector-107",
       "input": "contitext: upgrade latest --connector-only --connector-only"
@@ -1066,7 +1066,7 @@
         "args": "latest\n--connector-only",
         "command": "upgrade",
         "match": true,
-        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target] [--dry-run]."
       },
       "id": "upgrade-selector-108",
       "input": "contitext: upgrade latest\n--connector-only"
@@ -1077,7 +1077,7 @@
         "args": "latest --yes",
         "command": "upgrade",
         "match": true,
-        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target] [--dry-run]."
       },
       "id": "upgrade-selector-109",
       "input": "contitext: upgrade latest --yes"
@@ -1088,7 +1088,7 @@
         "args": "latest; id",
         "command": "upgrade",
         "match": true,
-        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target]."
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target] [--dry-run]."
       },
       "id": "upgrade-selector-110",
       "input": "contitext: upgrade latest; id"
@@ -1353,6 +1353,123 @@
       },
       "id": "lifecycle-134",
       "input": "contitext: search? What?\nUnchanged。"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "--dry-run",
+        "command": "upgrade",
+        "match": true
+      },
+      "id": "upgrade-preview-0",
+      "input": "contitext: upgrade --dry-run"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "latest --dry-run",
+        "command": "upgrade",
+        "match": true
+      },
+      "id": "upgrade-preview-1",
+      "input": "contitext: upgrade latest --dry-run"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "0.12.0 --dry-run",
+        "command": "upgrade",
+        "match": true
+      },
+      "id": "upgrade-preview-2",
+      "input": "contitext: upgrade 0.12.0 --dry-run"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "latest --connector-only --dry-run",
+        "command": "upgrade",
+        "match": true
+      },
+      "id": "upgrade-preview-3",
+      "input": "contitext: upgrade latest --connector-only --dry-run"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "--dry-run --dry-run",
+        "command": "upgrade",
+        "match": true,
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target] [--dry-run]."
+      },
+      "id": "upgrade-preview-4",
+      "input": "contitext: upgrade --dry-run --dry-run"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "--dry-run latest",
+        "command": "upgrade",
+        "match": true,
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target] [--dry-run]."
+      },
+      "id": "upgrade-preview-5",
+      "input": "contitext: upgrade --dry-run latest"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "latest --dry-run --connector-only",
+        "command": "upgrade",
+        "match": true,
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target] [--dry-run]."
+      },
+      "id": "upgrade-preview-6",
+      "input": "contitext: upgrade latest --dry-run --connector-only"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "--connector-only --dry-run",
+        "command": "upgrade",
+        "match": true,
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target] [--dry-run]."
+      },
+      "id": "upgrade-preview-7",
+      "input": "contitext: upgrade --connector-only --dry-run"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "--dry-run\ncontitext: upgrade",
+        "command": "upgrade",
+        "match": true,
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target] [--dry-run]."
+      },
+      "id": "upgrade-preview-8",
+      "input": "contitext: upgrade --dry-run\ncontitext: upgrade"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "--dry-run;id",
+        "command": "upgrade",
+        "match": true,
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target] [--dry-run]."
+      },
+      "id": "upgrade-preview-9",
+      "input": "contitext: upgrade --dry-run;id"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "--DRY-RUN",
+        "command": "upgrade",
+        "match": true,
+        "message": "Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target] [--dry-run]."
+      },
+      "id": "upgrade-preview-10",
+      "input": "contitext: upgrade --DRY-RUN"
     }
   ]
 }

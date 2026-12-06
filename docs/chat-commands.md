@@ -151,3 +151,11 @@ combines with `--all`; normal lists show how many archived projects are hidden.
 Delete, restore, purge, workspace/account deletion and connection removal remain
 terminal or control-panel operations; they are not chat commands or MCP tools.
 See [project lifecycle](project-lifecycle.md) for confirmations and authority.
+
+
+`contitext: upgrade --dry-run` previews the local upgrade without installing a
+package or refreshing instructions. An explicit target can precede it, for example
+`contitext: upgrade latest --dry-run`. If supplied, `--connector-only` must follow
+the target and precede the final `--dry-run`. Repeated, misplaced and unknown flags
+are rejected. The installed helper still returns JSON; a preview refusal is
+reported honestly, including when an unreleased candidate has no published target.

@@ -72,6 +72,26 @@ def replacement(text, accepted, python):
     config.update(helpers(python))
     suffix = block[split:]
     suffix = suffix[:match.start(1)] + json.dumps(config, indent=2) + suffix[match.end(1):]
+    routing_title = '## Installed named connection configuration'
+    if routing_title in suffix:
+        if suffix.count(routing_title) != 1:
+            raise ValueError('ambiguous installed routing configuration')
+        offset = suffix.index(routing_title)
+        route_match = re.search(r'```json\n(.*?)\n```', suffix[offset:], re.S)
+        if route_match is None:
+            raise ValueError('installed route helper is missing')
+        routing = json.loads(route_match[1])
+        vector = routing.get('route_helper')
+        if not isinstance(vector, list) or not all(isinstance(item, str) for item in vector):
+            raise ValueError('installed route helper is invalid')
+        tail = vector[4:]
+        if tail[:1] == ['--json']:
+            tail = tail[1:]
+        if (vector[:4] != [helper[0], '-I', '-m', 'contitext.cli'] or len(tail) != 2
+                or tail[0] != '--connections-file' or not Path(tail[1]).is_absolute()):
+            raise ValueError('installed route helper needs adapter reinstallation')
+        routing['route_helper'] = [python, '-I', '-m', 'contitext.cli', '--json', *tail]
+        suffix = suffix[:offset+route_match.start(1)] + json.dumps(routing, indent=2) + suffix[offset+route_match.end(1):]
     return text[:start] + block[:block.index(title)] + protocol().lstrip().rstrip() + '\n\n' + suffix + text[end:]
 
 
