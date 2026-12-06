@@ -184,7 +184,7 @@ artifacts available for reproducibility. Registry deprecation is a separate,
 authorized maintainer action (it requires a working npm login):
 
 ```sh
-npm deprecate 'contitext@*' 'This legacy launcher is retired. Install with Homebrew or Python tooling: https://github.com/contitext/contitext/blob/main/docs/setup.md'
+npm deprecate 'contitext@*' 'This legacy launcher is retired. Install with Homebrew or Python tooling: https://github.com/contitext/contitext/blob/main/docs/installation.md'
 npm view contitext@0.8.4-alpha.1 deprecated
 npm view contitext@0.0.0-stage deprecated
 ```

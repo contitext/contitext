@@ -416,7 +416,10 @@ class Upgrade:
                 return self.result
             except Exception as error:
                 self.result.update(ok=False, status='failed', error=str(error) if isinstance(error, ServerError) else 'Unexpected failure; inspect the saved phase and recovery instructions.',
-                                   recovery=str(self.recovery))
+                                   recovery=str(self.recovery), next_steps=[
+                    'Keep external writers and supervisors paused; inspect the receipt phase.',
+                    'Read ' + str(self.recovery) + ' before restarting or retrying.',
+                    'Do not remove in-progress.json or start an older image until recovery is verified.'])
                 save(self.attempt / 'receipt.json', self.result)
                 return self.result
             finally:
@@ -542,7 +545,9 @@ def install_server(args):
             'Schedule maintenance and configure agent access: ' + GUIDE,
             'No conversation was bound. Select a project explicitly in each new conversation.'])
     except Exception as error:
-        result.update(ok=False, status='failed', error=str(error) if isinstance(error, ServerError) else 'Installation failed; preserve the directory and inspect the receipt phase.')
+        result.update(ok=False, status='failed', error=str(error) if isinstance(error, ServerError) else 'Installation failed; preserve the directory and inspect the receipt phase.',
+            next_steps=['Preserve the installation directory, receipt and private log.',
+                        'Inspect the failed phase before recovery; do not retry installation into this existing directory.'])
         if (directory / 'compose.yaml').exists():
             with contextlib.suppress(ServerError):
                 compose(directory, 'stop', 'app')

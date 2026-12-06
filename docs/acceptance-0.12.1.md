@@ -17,6 +17,10 @@ Python 3.13, macOS arm64, Docker Desktop. Automated tests use an empty HOME,
 a dedicated virtual environment and a disposable PostgreSQL 18 database, not
 maintainer connection profiles.
 
+Final full suite: **1039 passed, 6 skipped**. The six skipped tests require
+explicit native Codex/Claude sessions and are not claimed as performed here.
+Static checks, contract snapshots and changed-document links passed.
+
 - Standard Core 0.12.0 installation into a new Compose project: passed migration,
   initial seed, readiness and doctor. Existing deployments were not changed.
 - Independent Core 0.11.0 fixture: exercised all eight MCP tools with synthetic
@@ -31,6 +35,10 @@ maintainer connection profiles.
 - Readiness, running version, doctor, all eight MCP tools and maintenance passed
   after the fixture upgrade. Maintenance returned no errors or blocked accounts.
 - Repeating the exact-version preview reported already current without migration.
+- `scripts/check_server_operations.py` repeats installation and upgrade in fresh
+  disposable stacks, including an inactive reader that receives the new image
+  without being started. It passed locally and is wired into the installed-wheel
+  Compose CI job; relevant operator/adapter changes select that heavy check.
 - A locally built wheel installed into another virtual environment, outside the
   checkout: `setup`, `server upgrade --help`, and sandboxed Codex/Claude adapter
   installation passed. No production agent settings were changed.

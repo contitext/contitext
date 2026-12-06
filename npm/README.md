@@ -14,7 +14,7 @@ Maintainers: deprecate every published npm version; do not publish another
 launcher. The registry warning is separate from this source documentation:
 
 ```sh
-npm deprecate 'contitext@*' 'This legacy launcher is retired. Install with Homebrew or Python tooling: https://github.com/contitext/contitext/blob/main/docs/setup.md'
+npm deprecate 'contitext@*' 'This legacy launcher is retired. Install with Homebrew or Python tooling: https://github.com/contitext/contitext/blob/main/docs/installation.md'
 ```
 
 ## Historical implementation

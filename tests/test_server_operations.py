@@ -139,6 +139,8 @@ def test_failed_rehearsal_never_migrates_original_or_restarts(operation, monkeyp
     monkeypatch.setattr(op, 'restore_and_rehearse', fail)
     result = op.execute()
     assert not result['ok'] and result['phase'] == 'restore_rehearsal'
+    assert not any('Run again' in step for step in result['next_steps'])
+    assert any('RECOVERY.txt' in step for step in result['next_steps'])
     assert op.marker.exists() and op.data['fence'].exists()
     assert not any(c[0] in {'core', 'up'} for c in calls)
     assert not (op.directory/'compose.override.yaml').exists()

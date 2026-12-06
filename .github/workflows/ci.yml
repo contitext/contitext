@@ -203,6 +203,8 @@ jobs:
         native/bin/python "$GITHUB_WORKSPACE/scripts/check_hook_installation.py" --connection "$RUNNER_TEMP/client.json" --project personal/demo --directory "$RUNNER_TEMP/native-hooks"
         native/bin/python "$GITHUB_WORKSPACE/scripts/check_connection_installation.py" --connection "$RUNNER_TEMP/client.json" --project personal/demo --directory "$RUNNER_TEMP/native-connections"
         test -f native-reader/README.md
+    - name: Installed operator backup, restore and server upgrade
+      run: '"$RUNNER_TEMP/native/bin/python" scripts/check_server_operations.py --directory "$RUNNER_TEMP/server-operations"'
     - name: Fresh Compose installation from the release source artifact
       run: |
         release_dir="$RUNNER_TEMP/release-source"
