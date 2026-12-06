@@ -52,14 +52,19 @@ wheel while a test process was running also changed its build timestamp; final
 suite verification must run without concurrent package builds. Do not treat
 those initial runs as successful acceptance.
 
+## npm registry retirement
+
+Completed on 2026-12-06 after publisher login and npm's separate authorization
+for the metadata change. Both published versions, `0.0.0-stage` and
+`0.8.4-alpha.1`, return the deprecation notice through the public registry. The
+notice directs users to supported Homebrew/Python installation instructions.
+Existing downloads remain available; no replacement npm package was published.
+
 ## Remaining before publication
 
 - Review the candidate and complete remote CI for the reviewed commit.
 - Maintainer deployment preview and supervised trial, including its external
   watchdog/maintenance schedules. This document does not claim a production
   deployment, a client reload, or native host acceptance of the new installer.
-- npm registry deprecation requires restored publisher authentication. A live
-  check returned 401. Both published versions must show the deprecation notice
-  before that action can be called complete; see [releasing](releasing.md).
 - Choose the final 0.12.1 release date/version metadata only when release is
   authorized. No tag, package publication or production upgrade was performed.
