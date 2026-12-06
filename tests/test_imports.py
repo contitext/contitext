@@ -228,6 +228,59 @@ def test_export_reimport_preserves_earliest_origin_and_context(destination, tmp_
     assert context.status.authentication is None
 
 
+@pytest.mark.parametrize('reimport', [False, True])
+def test_search_preserves_imported_origins_with_pagination(destination, tmp_path, reimport):
+    from contitext.package_source import prepare
+    from contitext.packages import write_package
+    from contitext.portable import export_project
+    from contitext.repository import Repository
+
+    service, owner, factory, _ = destination
+    path, _ = package(tmp_path, [event(i, event_kind='handoff',
+        payload={'summary': 'searchable history', 'next_action': 'continue'}) for i in (1, 2)])
+    identifier, _ = stage(service, owner, path)
+    service.finalize(owner, identifier)
+    service.activate(owner, identifier)
+    reference = 'target/launch'
+    if reimport:
+        with factory() as session:
+            instance = str(session.get(CoreInstance, 1).instance_id)
+        source, high, stream = prepare(lambda ref, cursor: export_project(factory, owner, ref, cursor=cursor), reference, instance)
+        back = tmp_path / 'search-roundtrip.ctxpkg'
+        write_package(back, source, stream, high_water=high, producer_version='0.11.0')
+        reference = 'target/again'
+        identifier, _ = stage(service, owner, back, reference)
+        service.finalize(owner, identifier)
+        service.activate(owner, identifier)
+
+    exported = export_project(factory, owner, reference)['events']
+    expected = {item['event_id']: item['origin'] for item in exported}
+    repo = Repository(factory)
+    first = repo.search_context(owner, reference, 'searchable', limit=1)
+    assert first.total_count == 2 and first.next_cursor
+    second = repo.search_context(owner, reference, 'searchable', limit=1, cursor=first.next_cursor)
+    assert second.total_count == 2 and second.next_cursor is None
+    results = first.results + second.results
+    assert [str(item.event.event_id) for item in results] == [item['event_id'] for item in reversed(exported)]
+    for item in results:
+        assert item.event.provenance == 'imported'
+        assert item.event.authentication is None
+        assert item.event.origin.model_dump(mode='json') == expected[str(item.event.event_id)]
+        assert set(item.event.origin.model_dump()) == {'source_instance_id', 'source_event_id',
+            'source_principal_id', 'source_provenance', 'source_authentication'}
+    assert results[0].event == repo.get_context(owner, reference).latest_handoff
+
+    # Both MCP representations must carry the same server-derived attribution.
+    import asyncio
+    import json
+    from contitext.mcp_server import create_mcp_server
+    from contitext.service import ContextService
+    content, structured = asyncio.run(create_mcp_server(ContextService(repo), owner).call_tool(
+        'context_search', {'project_id': reference, 'query': 'searchable', 'limit': 1}))
+    assert structured['results'][0]['event'] == results[0].event.model_dump(mode='json')
+    assert json.loads(content[0].text) == structured
+
+
 @pytest.mark.parametrize('change', ['revoked', 'resource'])
 def test_background_restart_revalidates_database_credential(destination, tmp_path, change):
     from contitext.credentials import issue, revoke

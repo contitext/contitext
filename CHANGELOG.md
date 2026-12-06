@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Preserve imported event origins in context search results, including paginated
+  results and histories exported and imported again. Search now reports the same
+  historical attribution as context reads and portable exports, instead of
+  incorrectly labelling imported records as legacy caller-supplied data. No data
+  migration or client protocol change is required.
+
 ## 0.11.0 — 2026-12-05
 
 - Add `project package`, offline `project package-verify`, and resumable

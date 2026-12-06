@@ -111,3 +111,18 @@ def test_search_cursor_validation(migrated_database_url: str) -> None:
             service.search_context(principal, "alpha", "needle", cursor="not-a-cursor")
     finally:
         engine.dispose()
+
+
+def test_search_retains_native_authentication_and_ignores_payload_origin(migrated_database_url: str) -> None:
+    engine, principal, service = build_service(migrated_database_url)
+    try:
+        saved = record(service, principal, 'alpha', RecordEventKind.checkpoint,
+            'native attribution needle', 'native', provenance='imported',
+            origin={'source_instance_id': str(uuid4())})
+        result = service.search_context(principal, 'alpha', 'needle').results[0].event
+        assert result == saved == service.get_context(principal, 'alpha').status
+        assert result.provenance == 'authenticated'
+        assert result.authentication is not None
+        assert result.origin is None
+    finally:
+        engine.dispose()
