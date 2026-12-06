@@ -64,6 +64,10 @@ def test_operator_retry_keeps_frozen_intent_and_reconciles_completed_request(act
     result = operator.retry_account_deletion(request(operation, identity, 'retry'))
     assert result['state'] == 'completed'
     assert operator.retry_account_deletion(request(operation, identity, 'retry')) == result
+    with factory() as session:
+        from contitext.models import OperationAudit
+        rows=list(session.scalars(select(OperationAudit).where(OperationAudit.operation=='account_deletion_retry')))
+        assert rows and all(row.lifecycle_operation_id==operation for row in rows)
     with pytest.raises(ValueError): operator.cancel_account_deletion(request(operation, identity, 'late-cancel'))
 
 

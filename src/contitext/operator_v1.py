@@ -163,6 +163,8 @@ class OperatorV1:
     def _audit_result(self, session, action, request, result):
         from contitext.audit import operator_success
         targets = {}
+        if getattr(request, 'deletion_id', None) is not None:
+            targets['lifecycle_operation_id'] = request.deletion_id
         if result.get('principal_id'):
             targets['subject_principal_id'] = UUID(result['principal_id'])
         if result.get('credential_id'):
