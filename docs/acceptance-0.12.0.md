@@ -167,6 +167,8 @@ output modes.
 - Python 3.13.13 / PostgreSQL 18: **982 passed, 6 skipped** in the full run,
   followed by **2 passed** for the final import-progress cases added after that
   run had collected tests. The six skips require explicit native opt-in.
+- Python 3.11.15 / PostgreSQL 16, installed clean `4a16032` wheel: **984 passed,
+  6 skipped**, including both final import-progress cases.
 - Clean wheel/sdist built from `4a16032` passed content/build-identity checks and
   `twine check`. Additional installed-wheel regression outcomes are attached
   to the PR validation comment, separately from the source run.
@@ -199,3 +201,8 @@ installer's YAML conversion subprocess also remains a separate JSON protocol.
 No production configuration, user adapter installation, schema or service was
 changed by this validation. These changes remain unreleased pending review and
 hosting acceptance.
+
+A final presentation-only correction labels unavailable upgrade inventory counts
+`not inspected`, rather than implying zero records when the schema cannot be
+inspected. The human snapshot and focused regression cover this later correction;
+exact-head CI results are attached to PR #73.

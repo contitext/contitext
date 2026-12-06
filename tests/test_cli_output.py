@@ -610,3 +610,19 @@ def test_archived_date_uses_remote_and_local_field_names():
             )
         )
         assert "[archived 2026-12-05]" in rendered and "work" in rendered
+
+
+def test_uninitialized_schema_does_not_invent_zero_counts():
+    result = "\n".join(
+        render(
+            SimpleNamespace(command="upgrade-check"),
+            {
+                "ok": False,
+                "schema": None,
+                "errors": ["uninitialized schema"],
+                "tables": {},
+            },
+        )
+    )
+    assert "projects not inspected" in result and "events not inspected" in result
+    assert "0 projects" not in result and "0 events" not in result

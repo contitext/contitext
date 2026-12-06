@@ -319,7 +319,9 @@ def upgrade_check(value):
     lines.append(
         "Data       "
         + " · ".join(
-            counted(counts.get(key, {}).get("count", 0), noun)
+            counted(counts[key]["count"], noun)
+            if key in counts
+            else noun + " not inspected"
             for key, noun in [
                 ("projects", "projects"),
                 ("context_events", "events"),
