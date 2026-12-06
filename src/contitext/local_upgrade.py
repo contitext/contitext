@@ -42,6 +42,14 @@ def selector(value):
     return value if value == 'latest' else stable(value)
 
 
+def cli_selector(value):
+    try:
+        return selector(value)
+    except UpgradeError as error:
+        import argparse
+        raise argparse.ArgumentTypeError('Use "latest" or a version such as "0.12.0", without "contitext@".') from error
+
+
 def series(version):
     return version_key(version)[:2]
 
@@ -52,7 +60,7 @@ def upgrade_guide(target):
 
 def arguments(commands):
     parser = commands.add_parser('upgrade', help='Upgrade this local CLI/connector; never a remote service or database.')
-    parser.add_argument('target', nargs='?', type=selector, metavar='latest|VERSION', help='Default: newest patch in the current major.minor series. Use latest or an exact stable version to opt into crossing series.')
+    parser.add_argument('target', nargs='?', type=cli_selector, metavar='latest|VERSION', help='Default: newest patch in the current major.minor series. Use latest or an exact stable version to opt into crossing series.')
     parser.add_argument('--connector-only', action='store_true', help='With an explicit target, attest this installation is only a connector when detection is unknown. Cannot override detected Core use.')
     parser.add_argument('--json', action='store_true', help='Print only JSON on stdout.')
     parser.add_argument('--dry-run', action='store_true', help='Resolve the version and show the plan without installing or refreshing instructions.')
@@ -444,6 +452,11 @@ def render_upgrade(result):
         if result.get('log'):
             print('Private log: ' + result['log'])
         print('Manual guidance: ' + (result['manual']['command'] or result['manual']['documentation']))
+        print(result['manual'].get('instructions', ''))
+        evidence = result.get('cross_series', {}).get('usage', {}).get('evidence', {})
+        for category, label in (('core', 'Detected Core use'), ('unknown', 'Could not classify')):
+            if evidence.get(category):
+                print(label + ': ' + ', '.join(evidence[category]))
         for step in result.get('operator_steps', []):
             print(step)
     if cross := result.get('cross_series'):

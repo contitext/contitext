@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased — 0.12.1
+
+- Add an offline `contitext setup` task directory and packaged `agents install`
+  command for installing or refreshing MCP entries and managed instructions.
+  Existing routes, credentials and unrelated agent settings remain unchanged.
+- Add preview-first `server install` and `server upgrade` commands for local
+  Docker Compose deployments. Upgrades stop Core, restore a private backup and
+  rehearse migration in isolation before changing the original database. Failed
+  upgrades retain a receipt and recovery instructions; no automatic downgrade.
+- Parse JSONC agent settings and ship the YAML reader used by upgrade detection.
+  Show unresolved usage evidence and explain version selector syntax. Keep the
+  Core and unknown-usage cross-series guards; no implicit connector attestation.
+- Retire the legacy npm launcher as an installation channel. Use Homebrew or
+  Python tooling; installing a client does not upgrade a remote Core deployment.
+
 ## 0.12.0 — 2026-12-06
 
 - Permit operator cancellation of blocked account deletions after the normal

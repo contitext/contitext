@@ -176,3 +176,18 @@ Artifacts are retained for 14 days. If they expire, rerun the full CI on the exa
 main commit before dispatching release. Do not move a published tag or substitute
 a nearby green commit. Native acceptance and explicit release approval remain
 separate requirements; a green matrix is not permission to publish.
+
+## Retired npm channel
+
+The npm launcher is retired; do not publish new launcher versions. Keep existing
+artifacts available for reproducibility. Registry deprecation is a separate,
+authorized maintainer action (it requires a working npm login):
+
+```sh
+npm deprecate 'contitext@*' 'This legacy launcher is retired. Install with Homebrew or Python tooling: https://github.com/contitext/contitext/blob/main/docs/installation.md'
+npm view contitext@0.8.4-alpha.1 deprecated
+npm view contitext@0.0.0-stage deprecated
+```
+
+Do not report registry deprecation complete until both published versions return
+the warning. Editing `npm/README.md` alone does not change npm registry metadata.

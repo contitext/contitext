@@ -1,5 +1,9 @@
 # Installation and operation
 
+Start with the [task directory](setup.md) for client installation, server
+installation, upgrades and refreshing existing agent connections. The new
+`server` and `agents` entry points are available in the unreleased 0.12.1 candidate.
+
 Contitext 0.12.0 supports native and Docker deployments. Both use the same code, PostgreSQL
 schema, operator commands, and eight MCP tools. For authenticated remote hosting
 with a prebuilt OCI image and separate runtime role, see [remote self-hosting](remote-self-hosting.md).
@@ -21,7 +25,7 @@ installations or private operator wrappers exist.
 
 Install in a virtual environment. Use the version below for a reproducible setup;
 `python -m pip install contitext` selects the latest stable release for a fresh
-installation. Existing deployments should follow the [upgrade guide](upgrading-to-0.9.md).
+installation. Existing deployments should follow the [upgrade guide](upgrading.md).
 
 ```sh
 python3 -m venv .venv

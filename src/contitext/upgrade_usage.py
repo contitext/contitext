@@ -231,9 +231,8 @@ class Inventory:
                     import yaml
                     value = yaml.safe_load(raw)
                 else:
-                    # Comments/JSONC extensions fail closed; do not strip strings
-                    # or guess executable arguments with a permissive parser.
-                    value = json.loads(raw)
+                    from contitext.agent_jsonc import parse_jsonc, document_value
+                    value = document_value(parse_jsonc(raw.decode())[0])
                 if not isinstance(value, dict):
                     raise ValueError('invalid configuration')
                 self.config(value, relative)
@@ -264,17 +263,17 @@ class Inventory:
                         config = plistlib.loads(raw)
                         args = config.get('ProgramArguments', [config.get('Program', '')])
                         self.note(self.command(args, relevant='contitext' in path.name,
-                            environment=config.get('EnvironmentVariables')), 'launchd service')
+                            environment=config.get('EnvironmentVariables')), 'launchd service: ' + path.name)
                         if 'Program' in config:
-                            self.note(self.command([config['Program'], *args[1:]], relevant='contitext' in path.name), 'launchd service')
+                            self.note(self.command([config['Program'], *args[1:]], relevant='contitext' in path.name), 'launchd service: ' + path.name)
                     else:
                         text = raw.decode()
                         for line in text.splitlines():
                             if line.startswith('ExecStart='):
                                 self.note(self.command(shlex.split(line.partition('=')[2]),
-                                    relevant='contitext' in path.name), 'systemd service')
+                                    relevant='contitext' in path.name), 'systemd service: ' + path.name)
                 except Exception:
-                    self.note('unknown', 'service inventory')
+                    self.note('unknown', 'service inventory: ' + path.name)
 
     def result(self):
         if database(os.environ):

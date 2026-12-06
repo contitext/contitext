@@ -1,5 +1,8 @@
 # Contitext documentation
 
+- [Install, upgrade, connect: task directory](setup.md)
+- [Server installation and upgrades](server-operations.md)
+
 ## Getting started
 
 - [First-use tutorial](getting-started.md)

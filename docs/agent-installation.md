@@ -1,5 +1,18 @@
 # Install agent adapters
 
+With the 0.12.1 candidate installed and named connections enrolled, install or
+refresh adapters without cloning this repository:
+
+```sh
+contitext agents install --target codex --target claude --dry-run
+contitext agents install --target codex --target claude
+```
+
+Reload MCP using the agent application's supported action. Existing routes are
+preserved; a reload does not require another `use`. See [setup](setup.md) for the
+client/server distinction and ACP support boundaries. The source installer below
+remains available for advanced configuration and older releases.
+
 Contitext runs once on your server or workstation. Each agent needs a stdio
 connection and the same project-context protocol; it does not need a separate
 PostgreSQL database or a copy of your project data.

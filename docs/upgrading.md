@@ -1,5 +1,11 @@
 # Versions and manual upgrades
 
+For the short client/server/agent task directory, see [setup](setup.md).
+The 0.12.1 candidate adds `contitext server upgrade` for the standard local
+Compose stack; see [server operations](server-operations.md). Refresh adapters
+with `contitext agents install --target codex --target claude`, then reload MCP.
+These commands are not yet in the published 0.12.0 CLI.
+
 Contitext 0.12.0 is the current stable release. Version 0.10.1 introduced version
 visibility and update checks. Since 0.10.2, anonymous HTTP discovery contains only
 compatibility information and service/connector background checks require opt-in.
@@ -326,13 +332,12 @@ installation evidence, never a command supplied by release metadata.
 | Source checkout or custom operator-managed environment | Follow the installation owner's deployment procedure |
 | Standard managed `client-current` environment (0.10.4+) | `contitext upgrade`; stage, verify, switch and retain the old environment |
 
-The separately versioned npm alpha pins an older Python release. Updating that
-launcher does not install 0.12.0; use a supported Python, Homebrew or OCI
-installation. Install-method detection covers standard layouts; unknown or custom
+The npm launcher is retired and pins an older Python release. Use a supported
+Python or Homebrew client installation, or OCI for Core. Install-method detection covers standard layouts; unknown or custom
 layouts receive documentation instead of a speculative command.
 
 Before upgrading a self-hosted server, take and verify a database backup. Upgrading
-from an earlier minor release requires its [0.10 upgrade procedure](upgrading-to-0.10.md):
+from an earlier minor release requires the [0.12 upgrade procedure](upgrading-to-0.12.md):
 fence writers, preserve an upgrade inventory, run migrations explicitly with the
 operator database role, compare integrity, then reopen writers. OCI image pulls
 and starts **do not run migrations automatically**. There is no new schema

@@ -192,11 +192,13 @@ def test_public_version_does_not_leak_local_cache_permission_diagnostics(monkeyp
 
 @pytest.mark.parametrize('method,expected', [
     ('homebrew','brew upgrade contitext'), ('pipx','pipx upgrade contitext'),
-    ('uv-tool','uv tool upgrade contitext'), ('oci','docker compose pull && docker compose up -d'),
+    ('uv-tool','uv tool upgrade contitext'), ('oci',None),
     ('managed-venv',None), ('source',None), ('unknown',None),
 ])
 def test_upgrade_guidance_never_guesses_owner_managed_commands(method, expected):
     assert v.upgrade_guidance(method)['command'] == expected
+    if method == 'oci':
+        assert 'contitext server upgrade --help' in v.upgrade_guidance(method)['instructions']
 
 
 @pytest.mark.parametrize('prefix,installer,expected', [

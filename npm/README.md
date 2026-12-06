@@ -1,3 +1,24 @@
+# Retired npm launcher
+
+This installation channel is retired. It runs an old alpha launcher pinned to
+Core 0.8.4 and does not provide the current Contitext behavior. Do not use it for
+new installations. The published artifacts are retained for reproducibility.
+
+Install the supported client with `brew install jessysw/tap/contitext` or
+`uv tool install contitext`. See [installation and upgrade entry points](../docs/setup.md).
+Remove the old launcher with `npm uninstall -g contitext` after installing and
+verifying the replacement. Check `type -a contitext` for older wrappers; do not
+replace an unrelated server wrapper accidentally.
+
+Maintainers: deprecate every published npm version; do not publish another
+launcher. The registry warning is separate from this source documentation:
+
+```sh
+npm deprecate 'contitext@*' 'This legacy launcher is retired. Install with Homebrew or Python tooling: https://github.com/contitext/contitext/blob/main/docs/installation.md'
+```
+
+## Historical implementation
+
 # Contitext for npm
 
 **Project continuity for AI agents.** Run the official Contitext Python CLI and
