@@ -147,3 +147,55 @@ still the responsibility of the consuming account service.
   schedule and external-session invalidation before offering those operations.
 - Approve merge and publication separately. This development task does not grant
   that approval.
+
+## Human-readable CLI follow-up
+
+The CLI addition is a separate runtime commit,
+`4a16032fb122f01e163cc8bf543ba960e36efd69`, on the same draft PR. Earlier
+fixed-runtime results above do not imply these later changes were in those builds.
+
+Every reporting command now defaults to human output; explicit global or nested
+`--json` preserves the machine document. Fixed snapshots cover 32 command-family
+examples, including failed upgrade checks, mixed-availability connections,
+credential/permission lists, import integrity summaries and destructive previews.
+The presentation tests also cover flag positions, stderr/stdout errors, complete
+identifiers, terminal-control escaping, confirmation previews, archive dates and
+machine callers. Full regression checks retain database authorization/lifecycle
+coverage. Import progress is tested with a fragmented historical event in both
+output modes.
+
+- Python 3.13.13 / PostgreSQL 18: **982 passed, 6 skipped** in the full run,
+  followed by **2 passed** for the final import-progress cases added after that
+  run had collected tests. The six skips require explicit native opt-in.
+- Clean wheel/sdist built from `4a16032` passed content/build-identity checks and
+  `twine check`. Additional installed-wheel regression outcomes are attached
+  to the PR validation comment, separately from the source run.
+  Installed `version --json` reports that exact commit and
+  `dirty: false`. Fatal lint, grammar/contract snapshots, documentation checks
+  and actionlint also passed.
+
+Actual Codex CLI 0.166.0 and Claude Code 2.1.123 sessions used adapters installed
+and reinstalled into temporary homes, with synthetic accounts and an isolated
+Core. Each verified named route selection, local `contitext: version`, an actual
+`contitext: upgrade --dry-run` JSON helper invocation, and a durable handoff. The
+test controller invoked the generated native SessionStart hook and installed CLI
+checkpoint helper using the real conversation scope, then checked the saved
+candidate in the database. This verifies the installed hook payload/command path;
+it does not claim that automatic host hook scheduling was requalified here.
+
+Codex passed in 70.56 seconds; Claude Code passed in 105.55 seconds. The source
+installation's upgrade preview returns an explicit manual-upgrade refusal; it
+never installed a package or refreshed the user's own adapters. An initial native
+run exposed the missing chat `--dry-run` grammar. Both parsers, shared fixtures,
+installed protocol and chat snapshot now accept that final flag and preserve it
+in the helper invocation. The rerun asserts a real tool invocation, rather than
+accepting a conversational rejection as a successful preview.
+
+The machine-consumer inventory includes installer-generated route vectors,
+upgrade refresh, installed connection/hook checks, CI configuration generation
+and tests. `bridge.mjs` and `hermes.py` invoke the machine-only `contitext.hooks`
+and `contitext.plugin_identity` modules; they do not parse the human CLI. The
+installer's YAML conversion subprocess also remains a separate JSON protocol.
+No production configuration, user adapter installation, schema or service was
+changed by this validation. These changes remain unreleased pending review and
+hosting acceptance.
