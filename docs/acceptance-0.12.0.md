@@ -171,7 +171,7 @@ output modes.
   6 skipped**, including both final import-progress cases.
 - Clean wheel/sdist built from `4a16032` passed content/build-identity checks and
   `twine check`. Additional installed-wheel regression outcomes are attached
-  to the PR validation comment, separately from the source run.
+  to the PR description, separately from the source run.
   Installed `version --json` reports that exact commit and
   `dirty: false`. Fatal lint, grammar/contract snapshots, documentation checks
   and actionlint also passed.
@@ -206,3 +206,11 @@ A final presentation-only correction labels unavailable upgrade inventory counts
 `not inspected`, rather than implying zero records when the schema cannot be
 inspected. The human snapshot and focused regression cover this later correction;
 exact-head CI results are attached to PR #73.
+
+The tap acceptance-script preparation also requests JSON when the installed CLI
+supports the flag, preserving compatibility with pre-0.12 public baselines that
+already emit JSON and reject `--json`. Shell-level regression cases cover both
+that older baseline and a clean installation with the new default output. The
+same preparation runs in candidate CI and in the published tap-update workflow.
+The focused Homebrew/presentation regression suite passed all 78 tests after this
+script correction; it changes no runtime CLI behavior.

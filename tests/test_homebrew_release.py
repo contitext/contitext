@@ -2,6 +2,8 @@
 import importlib.util
 import hashlib
 import io
+import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -113,6 +115,7 @@ cmp "$root/private.env" "$root/private.env.original"
 "$cli" --env-file "$root/private.env" doctor
 "$python" "$GITHUB_WORKSPACE/scripts/data_snapshot.py" "$root/after.json"
 cmp "$root/before.json" "$root/after.json"
+"$cli" client-config --config-file "$root/private.env" --executable "$cli" > "$root/client.json"
 ''')
     subprocess.run([sys.executable, str(script), str(target)], check=True)
     prepared = target.read_bytes()
@@ -128,3 +131,38 @@ cmp "$root/before.json" "$root/after.json"
     result = subprocess.run([sys.executable, str(script), str(target)], capture_output=True)
     assert result.returncode != 0
     assert target.read_text() == 'unexpected upstream script\n'
+
+
+@pytest.mark.parametrize('supports_json', [False, True])
+def test_tap_configuration_is_json_for_old_baselines_and_clean_new_installs(tmp_path, supports_json):
+    script = Path(__file__).parents[1] / 'scripts/prepare_homebrew_acceptance.py'
+    target = tmp_path / 'acceptance.sh'
+    target.write_text('''"$cli" --env-file "$root/private.env" upgrade-check --snapshot "$root/before.json"
+"$cli" --env-file "$root/private.env" migrate
+"$cli" --env-file "$root/private.env" doctor
+"$cli" --env-file "$root/private.env" upgrade-check --compare "$root/before.json"
+"$cli" client-config --config-file "$root/private.env" --executable "$cli" > "$root/client.json"
+''')
+    subprocess.run([sys.executable, str(script), str(target)], check=True)
+    block = target.read_text().split('client_config_help=', 1)[1]
+    stub = tmp_path / 'cli.py'
+    stub.write_text('''import json, os, sys
+args = sys.argv[1:]
+supports_json = os.environ['SUPPORTS_JSON'] == '1'
+assert args[0] == 'client-config'
+if '--help' in args:
+    print('Options: --config-file --executable' + (' --json' if supports_json else ''))
+else:
+    assert ('--json' in args) == supports_json, args
+    print(json.dumps({'mcpServers': {'contitext': {'command': 'test-only'}}}))
+''')
+    wrapper = tmp_path / 'contitext'
+    wrapper.write_text('#!/bin/bash\nexec "$TEST_PYTHON" "$TEST_CLI" "$@"\n')
+    wrapper.chmod(0o700)
+    env = dict(os.environ, cli=str(wrapper), root=str(tmp_path),
+               TEST_PYTHON=sys.executable, TEST_CLI=str(stub),
+               SUPPORTS_JSON='1' if supports_json else '0')
+    subprocess.run(['bash', '-eu', '-o', 'pipefail', '-c', 'client_config_help=' + block],
+                   env=env, check=True, capture_output=True)
+    assert json.loads((tmp_path / 'client.json').read_text()) == {
+        'mcpServers': {'contitext': {'command': 'test-only'}}}
