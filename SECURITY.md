@@ -27,7 +27,7 @@ Store credentials and backups outside Git. Events can contain sensitive project
 content; they are not automatically redacted. Scope selection and lifecycle limits
 are documented in [API contracts](docs/api.md). Review them before enabling clients.
 
-The currently supported minor series is **0.11.x**. Security fixes target its
+The currently supported minor series is **0.12.x**. Security fixes target its
 latest patch release. Older minor series do not receive guaranteed backports.
 Support moves to the new current minor when it is released; development branches
 are not supported releases.

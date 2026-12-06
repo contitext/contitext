@@ -1,7 +1,6 @@
 # Integration contract
 
-This contract takes effect with Core 0.12.0. On this development branch it is a
-review candidate, not a declaration that 0.12 has been released.
+This contract takes effect with Core 0.12.0.
 
 ## Stable in 0.x
 

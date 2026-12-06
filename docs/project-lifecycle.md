@@ -1,6 +1,7 @@
 # Project, workspace and account lifecycle
 
-Development candidate for Core 0.12.0. The current published release is 0.11.0.
+Available in Core 0.12.0. Upgrade the schema and schedule maintenance before
+offering timed lifecycle operations.
 The [integration contract](integration-contract.md) separates stable context
 interfaces from the preview management API used here.
 

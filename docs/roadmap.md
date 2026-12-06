@@ -15,17 +15,19 @@ not shipped capabilities or authorization to change running deployments.
 | [0.10.3](upgrading.md#connector-startup-fix-in-0103) | Bounded first-call handshake for fresh connectors and accurate startup status | Delivered in 0.10.3 |
 | [0.10.4](upgrading.md#local-upgrade-command-0104) | Explicit local CLI/chat upgrades, patch-series defaults, Core guards and stdio schema validation | Delivered in 0.10.4 |
 | [0.11](v0.11-plan.md) | Project packages, create-only import and explicit multi-connection usability | Delivered in 0.11.0; [acceptance](acceptance-0.11.0.md) |
-| [0.12](v0.12-plan.md) | Lifecycle, stable integration surface, punctuation tolerance and lighter releases | In development; not merged or released |
+| [0.12](v0.12-plan.md) | Lifecycle, stable integration surface, punctuation tolerance and lighter releases | Delivered in 0.12.0; [acceptance](acceptance-0.12.0.md) |
 
-## Next: 0.12, then maintenance
+## Stabilization after 0.12
 
-[0.12 is planned](v0.12-plan.md): lifecycle, a stable integration contract,
-chat punctuation tolerance and a lighter CI/release pipeline. It is not released.
+[0.12 delivered](v0.12-plan.md) lifecycle controls, a stable integration contract,
+chat punctuation tolerance, human-readable CLI output and a lighter CI/release
+pipeline. The project now prioritizes stable operation and user feedback.
 
-After 0.12, releases focus on security, dependencies and reported bugs, normally
-batched every one to two weeks unless urgent. New features require recorded user
-feedback and a new plan. Platform integration work moves to Synauta against the
-published Core contract.
+Use 0.12.x patches for bugs, security fixes and dependency maintenance. Record
+feature requests without immediately starting feature development. Integration
+work moves to Synauta, using Contitext as its planned default memory provider
+against the published contract. Actual use and recorded user needs will determine
+whether and what to plan for 0.13; no new feature scope or date is committed.
 
 0.9.x patch releases contain only fixes to 0.9.0. New capabilities and schema
 changes use minor versions, so a dependency pinned to `~=0.9.0` never receives a
@@ -94,10 +96,9 @@ project from a working directory. Repository moves, multiple remotes, and privat
 URLs require explicit update and access rules; automatic cloning or credentials
 in URLs are outside the intended metadata feature.
 
-Define archive/inactive semantics before offering lifecycle commands. The current
-status field is descriptive metadata and does not revoke access or prevent writes.
-Prefer reversible archival that preserves history before considering permanent
-deletion, including its effects on bindings and references.
+Core 0.12 enforces archive, trash, restore and purge through separate lifecycle
+state; the existing descriptive `status` field is unchanged. See
+[project lifecycle](project-lifecycle.md) for access, bindings and retention.
 
 ## v0.9: remote MCP and hosting support
 
@@ -132,11 +133,10 @@ milestone. No hosted availability or service-level guarantee is promised by this
 Core roadmap.
 
 
-## After 0.12: maintenance mode
+## Maintenance mode
 
-After the planned 0.12 feature release, work moves to security fixes, dependency
-updates and user-reported bugs. Batch ordinary fixes into a patch every one to two
-weeks; urgent security fixes need not wait. New feature work requires recorded
-user feedback and a new plan. Platform integration work moves to Synauta against
-the [stable integration contract](integration-contract.md). This is not a 1.0
-commitment or authorization to release the current candidate.
+Batch ordinary fixes into 0.12.x patches, normally every one to two weeks; urgent
+security fixes need not wait. Keep new feature requests in the backlog until
+Synauta and other users provide concrete evidence for a new plan. Platform
+integration uses the [stable integration contract](integration-contract.md).
+This establishes no 1.0 commitment or 0.13 feature schedule.

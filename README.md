@@ -38,7 +38,7 @@ Both paths use the same Core tools and project portability format.
   `python -m pip install contitext`, or the published OCI image. Follow the
   [self-hosting guide](docs/self-hosting.md) or [first-use tutorial](docs/getting-started.md).
 
-Current stable release: [0.11.0](https://github.com/contitext/contitext/releases/tag/v0.11.0).
+Current stable release: [0.12.0](https://github.com/contitext/contitext/releases/tag/v0.12.0).
 See the [CHANGELOG](CHANGELOG.md) and [upgrade guide](docs/upgrading.md).
 
 ## Common chat commands
@@ -81,9 +81,9 @@ the same eight MCP tools.
 | Option | Requirements | Operation |
 | --- | --- | --- |
 | Homebrew | Homebrew on Apple Silicon macOS / x86-64 Linux and your PostgreSQL 16+ database | `brew install jessysw/tap/contitext`; isolated native CLI/MCP |
-| Python package | Standard CPython 3.11–3.14 and your PostgreSQL 16+ database | Install `contitext==0.11.0` from PyPI; run native stdio MCP and optionally REST |
+| Python package | Standard CPython 3.11–3.14 and your PostgreSQL 16+ database | Install `contitext==0.12.0` from PyPI; run native stdio MCP and optionally REST |
 | Docker Compose | Docker with Compose, Git, and Python 3.11–3.14 for bootstrap | Build the release source; Compose runs Contitext and PostgreSQL together |
-| Remote Core OCI image | Docker, a separately managed PostgreSQL database and TLS proxy | Pin the published `ghcr.io/contitext/contitext:0.11.0` digest; [remote self-hosting](docs/remote-self-hosting.md) |
+| Remote Core OCI image | Docker, a separately managed PostgreSQL database and TLS proxy | Pin the published `ghcr.io/contitext/contitext:0.12.0` digest; [remote self-hosting](docs/remote-self-hosting.md) |
 
 Use the [installation guide](https://github.com/contitext/contitext/blob/main/docs/installation.md)
 for setup and the [Homebrew guide](docs/homebrew.md) for package upgrades.
@@ -98,7 +98,7 @@ alive through SSH/HTTP outages; new offline writes fail explicitly and are not q
 Requires Docker with Compose, Git, and standard CPython 3.11–3.14.
 
 ```sh
-git clone --branch v0.11.0 --depth 1 https://github.com/contitext/contitext.git
+git clone --branch v0.12.0 --depth 1 https://github.com/contitext/contitext.git
 cd contitext
 python3 scripts/bootstrap.py
 docker compose up --build -d --wait
