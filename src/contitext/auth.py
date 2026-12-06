@@ -50,6 +50,12 @@ class PrincipalIdentity:
             raise GrantDeniedError("credential does not permit this operation")
 
 
+def require_context(identity):
+    if identity.purpose != 'context':
+        raise GrantDeniedError('human management credentials cannot access context or MCP; use a separate context credential')
+    return identity
+
+
 def credential_identity(principal, credential, *, kind='database', resource=None):
     """Only authenticators call this with a verified live credential/grant row."""
     return PrincipalIdentity(principal.id,principal.name,

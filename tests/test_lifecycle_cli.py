@@ -24,9 +24,15 @@ def test_terminal_and_route_helper_over_real_remote_mcp(actors,tmp_path):
             row,token=issue(session,ids['human'],'Lifecycle terminal',workspace_ids=[ids['workspace']],
                 operations=OPS|{'project_archive','project_delete'},authorization_policy='collaboration-v1',
                 purpose='human_management',resource=url,expires_at=datetime.now(timezone.utc)+timedelta(hours=1))
+        management_secret=tmp_path/'management.json';atomic_json(management_secret,{'token':token})
+        with factory.begin() as session:
+            _,token=issue(session,ids['human'],'Agent context',workspace_ids=[ids['workspace']],
+                operations=OPS|{'project_archive'},authorization_policy='collaboration-v1',
+                resource=url,expires_at=datetime.now(timezone.utc)+timedelta(hours=1))
         secret=tmp_path/'credential.json';atomic_json(secret,{'token':token})
         registry=tmp_path/'connections.json'
         asyncio.run(enroll_transport(registry,'work',{'url':url,'credential_file':str(secret)},str(instance_id(factory)),str(ids['human'])))
+        asyncio.run(enroll_transport(registry,'management',{'url':url,'credential_file':str(management_secret)},str(instance_id(factory)),str(ids['human']), management=True))
         profile=entry_for(registry,'work')[2]
         selected=asyncio.run(select_route(registry,'work','scope','session','team/project','unbound'))
         original_route=selected['route']
@@ -40,7 +46,7 @@ def test_terminal_and_route_helper_over_real_remote_mcp(actors,tmp_path):
         assert next(p for p in listing['projects'] if p['project_id']=='team/project')['lifecycle_state']=='archived'
         state=lifecycle_helper(SimpleNamespace(connections_file=registry,scope_id='scope',route_action='state'))
         assert state['read_only']
-        delete=SimpleNamespace(command='project',action='delete',reference='team/project',connection='work',connections_file=registry,
+        delete=SimpleNamespace(command='project',action='delete',reference='team/project',connection='management',connections_file=registry,lifecycle=True,
             local_operator=False,dry_run=True,confirm=None,purge_confirm=None,operation_id=uuid4(),remove_members=False,resume_operation=None)
         assert run(delete)['lifecycle_state']=='archived'
         delete.dry_run=False

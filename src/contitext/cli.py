@@ -220,12 +220,17 @@ def main(argv: list[str] | None = None) -> None:
         from contitext.lifecycle_cli import run as run_lifecycle
         from contitext.resolution import ResolutionError
         from contitext.auth import AuthenticationError
+        from contitext.audit import AuditUnavailableError
+        from contitext.service import WriterFencedError
         from sqlalchemy.exc import SQLAlchemyError
         try:
-            emit(args, run_lifecycle(args))
+            result = run_lifecycle(args)
+            emit(args, result)
+            if args.command == 'maintenance' and (result.get('errors') or result.get('accounts_blocked', 0)):
+                raise SystemExit(1)
         except (ResolutionError, ValueError, OSError, AuthenticationError) as error:
             parser.error(str(error))
-        except SQLAlchemyError:
+        except (SQLAlchemyError, AuditUnavailableError, WriterFencedError):
             parser.error('lifecycle storage is unavailable; check migrations and preserve saved requests')
         return
     if args.command == 'project' and args.action in {'package','package-verify','import','import-maintenance'}:
@@ -237,7 +242,10 @@ def main(argv: list[str] | None = None) -> None:
         from contitext.service import WriterFencedError
         from sqlalchemy.exc import SQLAlchemyError
         try:
-            emit(args, run_portability(args))
+            result = run_portability(args)
+            emit(args, result)
+            if args.action == 'import-maintenance' and (result.get('errors') or result.get('accounts_blocked', 0)):
+                raise SystemExit(1)
         except (ResolutionError, ValueError, AuthenticationError, GrantDeniedError, ProjectNotFoundError,
                 ConfigurationError, ResourceLimitError, WriterFencedError) as error:
             parser.error(str(error))

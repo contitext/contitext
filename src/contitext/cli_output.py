@@ -432,6 +432,11 @@ def package_report(value):
     return lines
 
 
+def maintenance_failed(args, value):
+    return (getattr(args, 'command', None) == 'maintenance' or
+        (getattr(args, 'command', None) == 'project' and getattr(args, 'action', None) == 'import-maintenance')) and bool(value.get('errors') or value.get('accounts_blocked', 0))
+
+
 def render(args, value):
     command = getattr(args, "command", "")
     action = next(
@@ -562,7 +567,7 @@ def render(args, value):
         ]
     else:
         summary = "Contitext " + command + (" " + action if action else "")
-    failed = value.get("ok") is False or value.get("status") in {
+    failed = maintenance_failed(args, value) or value.get("ok") is False or value.get("status") in {
         "error",
         "failed",
         "partial",
@@ -593,6 +598,7 @@ def emit(args, value, *, error=False, preview=False):
         return
     failed = (
         error
+        or maintenance_failed(args, value)
         or value.get("ok") is False
         or value.get("status")
         in {"error", "failed", "partial", "unmatched", "ambiguous"}

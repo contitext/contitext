@@ -158,7 +158,7 @@ def cancel(operator, request):
         row = session.scalar(select(AccountDeletion).where(AccountDeletion.id == request.deletion_id,
             AccountDeletion.principal_id == principal.id).with_for_update())
         now = datetime.now(timezone.utc)
-        if row is None or row.state not in ('pending', 'blocked') or row.execute_after <= now or principal.erased_at is not None:
+        if row is None or row.state not in ('pending', 'blocked') or (row.state == 'pending' and row.execute_after <= now) or principal.erased_at is not None or principal.deletion_request_id != row.id:
             raise ManagementConflictError('account deletion is unavailable for cancellation')
         row.state, row.finished_at, row.last_error = 'cancelled', now, None
         principal.deletion_requested_at = principal.deletion_execute_after = principal.deletion_request_id = None
@@ -203,3 +203,31 @@ def execute_due(session, request_id, key):
     audit.operator_success(session, 'account_deletion_execute', actor='maintenance',
         subject_principal_id=principal.id, lifecycle_operation_id=row.id)
     return True
+
+
+def inspect(operator, request):
+    def execute(session):
+        row = session.get(AccountDeletion, request.deletion_id)
+        if row is None or row.principal_id != request.principal_id:
+            raise ManagementConflictError('account deletion request not found')
+        return {'deletion_id': str(row.id), 'principal_id': str(row.principal_id),
+            'state': row.state, 'execute_after': row.execute_after.isoformat(),
+            'last_error': row.last_error, 'credentials_restored': False}
+    return operator._run('account_deletion_inspect', request, execute)
+
+
+def retry(operator, request):
+    # The stored identity fingerprint is immutable. Changed intent must be
+    # cancelled and requested again by the account holder, never re-confirmed here.
+    key = erasure_key(operator.erasure_key)
+    def execute(session):
+        principal = _locked_principal(session, request.principal_id)
+        row = session.scalar(select(AccountDeletion).where(
+            AccountDeletion.id == request.deletion_id,
+            AccountDeletion.principal_id == principal.id).with_for_update())
+        if row is None or row.state != 'blocked' or row.execute_after > datetime.now(timezone.utc):
+            raise ManagementConflictError('only a due blocked deletion can be retried')
+        execute_due(session, row.id, key)
+        return {'deletion_id': str(row.id), 'principal_id': str(principal.id),
+            'state': row.state, 'last_error': row.last_error, 'credentials_restored': False}
+    return operator._run('account_deletion_retry', request, execute)

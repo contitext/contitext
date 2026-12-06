@@ -214,3 +214,37 @@ that older baseline and a clean installation with the new default output. The
 same preparation runs in candidate CI and in the published tap-update workflow.
 The focused Homebrew/presentation regression suite passed all 78 tests after this
 script correction; it changes no runtime CLI behavior.
+
+## Final review and portability follow-up (2026-12-06)
+
+A real owner-operated pilot on released 0.11 completed source packaging and hosted
+import, native Codex-to-Claude and Claude-to-Codex handoffs, and same-conversation
+Claude desktop reload without a new `use`. The saved route revision, account,
+instance and server binding remained unchanged. Post-reload evidence identified
+the app-bundled Claude Code as 2.1.335; a prior PATH-based 2.1.123 observation was
+not the desktop host version and is retained as a corrected observation.
+
+The hosted four-event snapshot was imported into a fresh isolated self-hosted
+0.11 instance with matching normalized content, ordering, timestamps, earliest
+origins and context assembly. This independent reverse-import step ran before
+Claude's reload receipt became PASS; that ordering deviation is recorded rather
+than described as sequential execution. The later reload passed independently.
+A subsequent source handoff is outside that snapshot's high-water mark. No final
+production writer cutover or source retirement was performed. Private account,
+project content and operating receipts remain outside the public repository.
+
+Both native hosts exposed a real search-attribution bug: imported events had
+correct detail/export origins but search labelled them legacy caller-supplied.
+The fix from PR #75 is incorporated here. Focused import/search tests and the
+private patched-MCP check passed; the released deployment still needs its
+post-release regression. No data rewrite or reimport is required. Do not label
+the live pilot defect-free until that deployed check is recorded.
+
+Final-review changes also cover blocked deletion recovery, failure-isolated fair
+maintenance and nonzero partial-failure exits, server credential-purpose
+separation with management-only enrollment, a 24-hour management-grant ceiling,
+new alias validation with legacy recovery, and malformed peer listing isolation.
+Automated validation results for the exact final branch revision are recorded in
+the PR. Earlier acceptance tables apply only to their stated commits. Production
+0.12 migration, external-session reconciliation, scheduled maintenance alerts and
+an exact tagged-commit full matrix remain release/deployment work.

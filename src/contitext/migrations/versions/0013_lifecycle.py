@@ -9,6 +9,10 @@ branch_labels = depends_on = None
 
 
 def upgrade():
+    # Operator-only progress; failed items cannot monopolize every bounded run.
+    op.create_table('maintenance_cursors',
+        sa.Column('kind', sa.Text(), primary_key=True),
+        sa.Column('last_id', pg.UUID(as_uuid=True), nullable=True))
     op.add_column('core_instance', sa.Column('lifecycle_irreversible', sa.Boolean(), nullable=False, server_default=sa.false()))
     for table in ('projects', 'workspaces'):
         op.add_column(table, sa.Column('lifecycle_restore_state', sa.Text(), nullable=True))
@@ -83,6 +87,7 @@ def downgrade():
     for table in ('projects', 'workspaces'):
         op.execute(f'DROP TRIGGER contitext_lifecycle_purge ON public.{table}')
     op.execute('DROP FUNCTION public.contitext_lifecycle_irreversible()')
+    op.drop_table('maintenance_cursors')
     op.drop_table('account_deletions'); op.drop_table('lifecycle_operations')
     op.drop_column('operation_audit', 'lifecycle_operation_id')
     for table in ('credentials', 'external_grants'):

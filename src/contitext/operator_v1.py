@@ -149,7 +149,7 @@ class OperatorV1:
             if previous is not None:
                 if previous.action != action or previous.request_hash != request_hash:
                     raise IdempotencyConflictError("operation ID already used for a different request")
-                if action != "erase_identity" and previous.result.get("principal_id"):
+                if action not in {"erase_identity", "account_deletion_cancel", "account_deletion_retry", "account_deletion_inspect"} and previous.result.get("principal_id"):
                     active_principal(session, UUID(previous.result["principal_id"]), required=False)
                 self._audit_result(session, action, request, previous.result)
                 return previous.result
@@ -299,6 +299,14 @@ class OperatorV1:
             row.suspended_at=datetime.now(timezone.utc) if request.suspended else None
             return {'workspace_id':str(request.workspace_id),'suspended':request.suspended}
         return self._run('suspend',request,execute)
+
+    def inspect_account_deletion(self, request):
+        from contitext.account_deletion import inspect
+        return inspect(self, request)
+
+    def retry_account_deletion(self, request):
+        from contitext.account_deletion import retry
+        return retry(self, request)
 
     def cancel_account_deletion(self, request):
         from contitext.account_deletion import cancel, CancelAccountRequest

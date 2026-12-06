@@ -53,12 +53,24 @@ contitext --local-operator credential issue PRINCIPAL_UUID \
   --format json --output /absolute/private/management-token.json
 ```
 
-Enroll it as a named HTTP connection following [Connections](connections.md).
-Keep it in terminal/control-panel use; do not install it as an agent credential.
-The agent connector refuses a credential advertised as `human_management` before
-forwarding any context tool call. This prevents accidental use through the
-managed connector; it does not claim to restrict arbitrary programs with shell
-access to the credential file.
+Management credentials have a maximum lifetime of 24 hours, including rotations
+and external grants. Enroll a separate terminal-only HTTP connection:
+
+```sh
+contitext connection inspect --management --profile /absolute/private/management-endpoint.json
+contitext connection add management --management --profile /absolute/private/management-endpoint.json \
+  --expect-instance INSTANCE_UUID --expect-principal PRINCIPAL_UUID
+```
+
+The profile references the private credential file, as in [Connections](connections.md).
+Inspection/enrollment uses authenticated `GET /v1/management/identity` and checks
+both instance and principal; it never falls back to anonymous `/version` or MCP.
+Use `--connection management` for destructive terminal commands. Context/agent
+connections stay separate. Management connections cannot be shared defaults or
+installed by `connection client-config` or the adapter installer. The server,
+not just the connector, denies management credentials on MCP and context REST.
+A process possessing a management bearer can still use its management grants;
+keep these credentials out of agent-accessible configurations.
 `CollaborationOperatorV1` credential and external-grant requests also accept the
 explicit purpose. Account-only grants may have an empty workspace set; project
 and workspace grants still require bounded current workspace membership.
@@ -123,7 +135,8 @@ control panel must also invalidate their own browser and identity-provider
 sessions; Core cannot revoke cookies managed by another application.
 
 An authenticated operator can call
-`OperatorV1.cancel_account_deletion(CancelAccountRequest(...))` within seven days.
+`OperatorV1.cancel_account_deletion(CancelAccountRequest(...))` within seven days
+for pending requests, or after that deadline for a blocked request.
 The request identifies the exact deletion UUID and principal, with a separate
 operation ID. Cancellation permits sign-in again but never revives revoked
 credentials. Old static configuration tokens remain disabled for this principal;
@@ -137,6 +150,29 @@ Contributions in another owner's project remain with pseudonymous attribution.
 A changed external identity set or ownership dependency blocks execution for
 operator review; it never silently expands the confirmed deletion.
 
+### Operator recovery of a blocked request
+
+Trusted local operators may inspect, cancel or retry the exact deletion request:
+
+```sh
+contitext --env-file /absolute/private/operator.env account inspect-deletion --local-operator \
+  --principal PRINCIPAL_UUID --deletion-id DELETION_UUID --actor operator --operation-id OPERATION_UUID
+contitext --env-file /absolute/private/operator.env account cancel-deletion --local-operator \
+  --principal PRINCIPAL_UUID --deletion-id DELETION_UUID --actor operator --operation-id NEW_OPERATION_UUID
+contitext --env-file /absolute/private/operator.env account retry-deletion --local-operator \
+  --principal PRINCIPAL_UUID --deletion-id DELETION_UUID --actor operator --operation-id ANOTHER_OPERATION_UUID
+```
+
+The local operator already holds trusted database access; `--actor` is its audit
+label, not a remote authentication bypass. Embedders use the corresponding
+`OperatorV1.inspect_account_deletion`, `cancel_account_deletion` and
+`retry_account_deletion` methods with their authenticated actor allowlist and a
+`CancelAccountRequest`. Reuse an operation ID only for an identical retry; use a
+fresh inspection ID to obtain a new snapshot. Retries require a due blocked request
+and recheck the original identity fingerprint and current ownership. They never
+replace the frozen confirmation. Changed intent requires cancellation, sign-in
+and a fresh account-holder request. Completed erasure cannot be cancelled.
+
 ## Scheduling and retention
 
 ```sh
@@ -149,6 +185,14 @@ and import expiry. Inspect the counts and `accounts_blocked`/`errors`, alert on
 failure, and keep running batches if a backlog exceeds `--limit` (default 100).
 `project import-maintenance` remains an alias and now runs this same maintenance.
 It does not schedule itself and does not bypass an operator writer fence.
+Both command spellings exit 1 if `errors` is nonempty or `accounts_blocked` is
+positive, and human output says `FAILED` on stderr. `--json` preserves the result
+on stdout with the same exit status. Each item commits independently; a failed
+item rolls back before later items run. Operator-only `maintenance_cursors`
+persist progress through bounded batches, including failures, and wrap to retry
+unfinished items. Do not overlap scheduled jobs. Database connectivity, audit
+availability or writer-fence failure stops the run. Configure an actual scheduler
+alert for nonzero exits; the exit status alone does not deliver a notification.
 
 Defaults are 30 days for trash (`CONTITEXT_TRASH_DAYS`) and seven days for account
 cancellation (`CONTITEXT_ACCOUNT_CANCELLATION_DAYS`). Operators must publish their

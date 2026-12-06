@@ -99,6 +99,8 @@ def bounded_stderr(tail):
 
 @asynccontextmanager
 async def connect(connection: dict, *, startup_timeout: float = 5):
+    if connection.get("_contitext_management"):
+        raise ConnectionAuthenticationError("management-only connections cannot access MCP")
     from mcp import ClientSession
     from mcp.types import Implementation
     from contitext import __version__

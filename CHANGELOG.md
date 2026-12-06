@@ -2,6 +2,21 @@
 
 ## Unreleased — 0.12.0
 
+- Permit operator cancellation of blocked account deletions after the normal
+  deadline, and add exact-request inspection/retry without changing the original
+  identity confirmation or restoring revoked credentials.
+- Isolate maintenance item transactions and persist fair batch progress. Errors
+  or blocked accounts now print `FAILED` and exit 1 in both maintenance commands;
+  JSON documents retain their fields. Infrastructure failures stop the run.
+- Refuse human management credentials at server MCP and context REST boundaries.
+  Cap new/rotated database and external management grants at 24 hours. Add the
+  preview authenticated `/v1/management/identity` endpoint and explicit
+  `connection inspect/add --management`; terminal management enrollment no
+  longer uses MCP and is excluded from agent configuration and shared defaults.
+- Reject new connection aliases beginning with `-`, while keeping existing
+  aliases readable for explicit rename. Isolate malformed peer results in
+  `project list --all` without hiding healthy connections.
+
 - CLI commands print human-readable output by default; use `--json` for
   machine-readable output. Scripts that parse CLI stdout must add `--json`.
   The flag works globally and at every subcommand; errors use stderr in human

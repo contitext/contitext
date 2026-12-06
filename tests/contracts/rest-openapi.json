@@ -1035,6 +1035,27 @@
         "summary": "Lifecycle Revoke Self"
       }
     },
+    "/v1/management/identity": {
+      "get": {
+        "operationId": "management_identity_v1_management_identity_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Management Identity"
+      }
+    },
     "/v1/management/projects/lifecycle": {
       "get": {
         "operationId": "lifecycle_list_v1_management_projects_lifecycle_get",

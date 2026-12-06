@@ -250,6 +250,8 @@ def main(argv=None):
             for server_name,config in configs.items():
                 name=server_name[len('contitext-'):]
                 _,entry,profile=entry_for(args.connections_file,name)
+                if profile.get("_contitext_management"):
+                    raise InstallError("management-only connections cannot be installed in agent hosts")
                 if config['args']!=['-I','-m','contitext.cli','connect','--connection',entry['profile']]:
                     raise InstallError('named entries must match generated verified connector arguments')
                 if command is not None and command!=config['command']:

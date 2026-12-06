@@ -29,7 +29,9 @@ def test_lifecycle_rest_denies_anonymous_and_agent_and_requires_revision(actors)
     result=client.post(root+'/delete',headers=headers,json=body)
     assert result.status_code==200
     assert client.post(root+'/delete',headers=headers,json=body).json()==result.json()
-    assert client.get('/v1/projects',headers=headers).json()['projects'][0]['project_id']=='team/second'
+    assert client.get('/v1/projects',headers=headers).status_code==403
+    _,_,context_token=credential('human')
+    assert client.get('/v1/projects',headers={'Authorization':'Bearer '+context_token}).json()['projects'][0]['project_id']=='team/second'
     assert client.get('/v1/management/projects/lifecycle?trash=true',headers=headers).json()['projects'][0]['project_id']=='team/project'
 
 

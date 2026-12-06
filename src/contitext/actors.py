@@ -1,7 +1,7 @@
 """Live checks and credential bounds for explicitly classified actors."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from sqlalchemy import select
@@ -40,6 +40,8 @@ def grant_bounds(session, principal_id, *, workspace_ids, project_ids, operation
             or expires_at is None or expires_at.tzinfo is None
             or expires_at <= datetime.now(timezone.utc)):
         raise ValueError('collaboration grants need bounded workspaces, operations and a future aware expiry')
+    if purpose == 'human_management' and expires_at > datetime.now(timezone.utc) + timedelta(hours=24):
+        raise ValueError('human management credentials expire within 24 hours')
     resource = secure_url(resource)
     members = dict(session.execute(select(WorkspaceMember.workspace_id, WorkspaceMember.generation)
         .where(WorkspaceMember.principal_id == principal_id, WorkspaceMember.workspace_id.in_(workspaces))

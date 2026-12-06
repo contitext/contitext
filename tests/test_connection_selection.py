@@ -146,5 +146,5 @@ def test_official_label_requires_both_identity_and_hostname(hostname,identity,ex
 
 
 def test_connection_names_can_start_with_digits_or_separators(tmp_path,monkeypatch):
-    registry=registry_with(tmp_path,monkeypatch,('2-work','_personal','-team'))
+    registry=registry_with(tmp_path,monkeypatch,('2-work','_personal','team-'))
     assert len(list_connections(registry)['connections'])==3

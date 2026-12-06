@@ -178,6 +178,10 @@ def create_app(
                 denied(audit_factory, None, "authenticate")
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
 
+    def context_principal(identity: PrincipalIdentity = Depends(principal)):
+        from contitext.auth import require_context
+        return require_context(identity)
+
     from contitext.limits import ResourceLimitError
     @app.exception_handler(ResourceLimitError)
     async def resource_limit(_: Request, exc: ResourceLimitError):
@@ -247,7 +251,7 @@ def create_app(
 
         @app.get('/v1/export/{workspace}/{project}')
         def portable_export(workspace: str, project: str, request: Request, cursor: str | None = None,
-                            limit: int = 100, identity=Depends(principal)):
+                            limit: int = 100, identity=Depends(context_principal)):
             from contitext.management_http import _pins
             from contitext.portable import export_project
             pins = _pins(audit_factory, identity, request.headers)
@@ -256,38 +260,38 @@ def create_app(
 
     @app.get("/v1/audit/projects/{workspace}/{project}")
     def project_audit(workspace: str, project: str, limit: int = Query(default=100, ge=1, le=100),
-                      cursor: str | None = None, identity: PrincipalIdentity = Depends(principal)):
+                      cursor: str | None = None, identity: PrincipalIdentity = Depends(context_principal)):
         return service.audit_project(identity, workspace + '/' + project, limit=limit, cursor=cursor)
 
     @app.get("/v1/audit/workspaces/{workspace}")
     def workspace_audit(workspace: str, limit: int = Query(default=100, ge=1, le=100),
-                        cursor: str | None = None, identity: PrincipalIdentity = Depends(principal)):
+                        cursor: str | None = None, identity: PrincipalIdentity = Depends(context_principal)):
         return service.audit_workspace(identity, workspace, limit=limit, cursor=cursor)
 
     @app.get("/v1/projects")
     def list_projects(
         limit: int = Query(default=100, ge=1, le=100),
         cursor: str | None = None,
-        identity: PrincipalIdentity = Depends(principal),
+        identity: PrincipalIdentity = Depends(context_principal),
     ):
         return service.list_projects(identity, limit=limit, cursor=cursor)
 
     @app.post("/v1/projects", status_code=201)
-    def create_project(body: CreateProjectRequest, identity: PrincipalIdentity = Depends(principal)):
+    def create_project(body: CreateProjectRequest, identity: PrincipalIdentity = Depends(context_principal)):
         return service.create_project(identity, body)
 
     @app.put("/v1/scopes/{scope_id}/binding")
-    def bind(scope_id: str, body: BindBody, identity: PrincipalIdentity = Depends(principal)):
+    def bind(scope_id: str, body: BindBody, identity: PrincipalIdentity = Depends(context_principal)):
         return service.bind_project(identity, BindProjectRequest(
             project_id=body.project_id, scope_id=scope_id, session_id=body.session_id, if_unbound=body.if_unbound,
         ))
 
     @app.get("/v1/scopes/{scope_id}/binding")
-    def current(scope_id: str, identity: PrincipalIdentity = Depends(principal)):
+    def current(scope_id: str, identity: PrincipalIdentity = Depends(context_principal)):
         return service.current_project(identity, scope_id)
 
     @app.get("/v1/projects/{project_id:path}/context")
-    def context(project_id: str, task_id: str | None = None, token_budget: int | None = Query(default=None, ge=1024, le=32000), identity: PrincipalIdentity = Depends(principal)):
+    def context(project_id: str, task_id: str | None = None, token_budget: int | None = Query(default=None, ge=1024, le=32000), identity: PrincipalIdentity = Depends(context_principal)):
         return service.get_context(identity, project_id, task_id=task_id, token_budget=token_budget)
 
     @app.get("/v1/projects/{project_id:path}/search")
@@ -296,24 +300,24 @@ def create_app(
         q: str = Query(min_length=1),
         limit: int = Query(default=20, ge=1, le=100),
         cursor: str | None = None,
-        identity: PrincipalIdentity = Depends(principal),
+        identity: PrincipalIdentity = Depends(context_principal),
     ):
         return service.search_context(identity, project_id, q, limit=limit, cursor=cursor)
 
     @app.post("/v1/projects/{project_id:path}/events", status_code=201)
-    def record(project_id: str, body: RecordBody, identity: PrincipalIdentity = Depends(principal)):
+    def record(project_id: str, body: RecordBody, identity: PrincipalIdentity = Depends(context_principal)):
         return service.record_context(identity, RecordContextRequest(
             project_id=project_id, **body.model_dump(),
         ))
 
     @app.post("/v1/projects/{project_id:path}/handoffs", status_code=201)
-    def handoff(project_id: str, body: HandoffBody, identity: PrincipalIdentity = Depends(principal)):
+    def handoff(project_id: str, body: HandoffBody, identity: PrincipalIdentity = Depends(context_principal)):
         return service.create_handoff(identity, HandoffRequest(
             project_id=project_id, **body.model_dump(),
         ))
 
     @app.post("/v1/projects/{project_id:path}/projection")
-    def project(project_id: str, identity: PrincipalIdentity = Depends(principal)):
+    def project(project_id: str, identity: PrincipalIdentity = Depends(context_principal)):
         if projection is not None:
             return projection(identity, project_id)
         return service.project_context(identity, project_id)

@@ -10,7 +10,7 @@ Install the reviewed 0.12 distribution using your existing package/image method,
 then run `contitext migrate` and reapply `grant_runtime_access` for the runtime
 role. Migration 0013 adds lifecycle state and revision columns, trash deadlines,
 explicit credential purpose, account deletion requests, audit operation IDs and
-retry receipts. Existing projects/workspaces start active; existing credentials
+retry receipts and operator-only fair maintenance cursors. Existing projects/workspaces start active; existing credentials
 remain context-purpose; no account is deleted and no existing event is rewritten.
 
 `contitext upgrade` stays within the current minor series. An explicit cross-series
@@ -73,3 +73,23 @@ service logging. `--help` remains command help, not a data document.
 `doctor --undeliverable` expands the private directory and reason counts for
 writes that cannot reach their original target. It never retries or redirects
 those writes. Default `doctor` summarizes the counts.
+
+## Final review hardening
+
+Management tokens no longer enroll through MCP. Re-enroll terminal management
+profiles with `--management`; never replace an agent context credential with one.
+Issue short-lived replacements (at most 24 hours). Expose authenticated
+`GET /v1/management/identity` through the same protected management route as other
+lifecycle calls. Existing context credential grants remain unchanged.
+
+Blocked deletion requests now have operator inspection, retry and late cancellation
+paths. Maintenance returns exit 1 for errors or blocked accounts, including its old
+alias; update scheduled monitoring to alert and inspect the private result.
+Migration 0013 remains unreleased and includes the new operator progress table;
+rebuild disposable databases created from earlier 0.12 candidates before testing.
+Do not manually alter a live database to match a candidate.
+
+Imported search results now include stored historical origins. No reimport or
+history rewrite is needed for this fix. Verify an existing imported project's
+search, context and export after deployment. Keep real migration acceptance
+separate from a complete production writer cutover.

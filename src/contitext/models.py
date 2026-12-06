@@ -419,6 +419,12 @@ class LifecycleOperation(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp())
 
 
+class MaintenanceCursor(Base):
+    __tablename__ = 'maintenance_cursors'
+    kind: Mapped[str] = mapped_column(Text, primary_key=True)
+    last_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
+
+
 class AccountDeletion(Base):
     __tablename__ = 'account_deletions'
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
