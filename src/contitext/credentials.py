@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import hashlib
+import json
 import os
 from pathlib import Path
 import secrets
@@ -35,7 +36,7 @@ class DatabaseTokenStore:
             with self.session_factory() as session:
                 row = session.execute(
                     select(Principal, Credential).join(Credential, Credential.principal_id == Principal.id)
-                    .where(Credential.token_hash == digest(token), Credential.revoked_at.is_(None), Principal.erased_at.is_(None),
+                    .where(Credential.token_hash == digest(token), Credential.revoked_at.is_(None), Principal.erased_at.is_(None), Principal.deletion_requested_at.is_(None),
                            (Credential.expires_at.is_(None) | (Credential.expires_at > func.clock_timestamp())))
                 ).one_or_none()
                 if row is None:
@@ -71,7 +72,7 @@ def validate_grant(session, principal_id, workspace_ids, operations, expires_at)
 def metadata(item: Credential) -> dict:
     return {
         "credential_id": str(item.id), "principal_id": str(item.principal_id),
-        "name": item.name, "created_at": item.created_at.astimezone(timezone.utc).isoformat(),
+        "purpose": item.purpose, "name": item.name, "created_at": item.created_at.astimezone(timezone.utc).isoformat(),
         "expires_at": item.expires_at.astimezone(timezone.utc).isoformat() if item.expires_at else None,
         "revoked_at": item.revoked_at.astimezone(timezone.utc).isoformat() if item.revoked_at else None,
     }
@@ -84,18 +85,26 @@ def audit(session, item: Credential, action: str, related_id: UUID | None = None
 
 def issue(session, principal_id: UUID, name: str, *, expires_at=None, workspace_ids=None, operations=None, token=None, resource=None,
           authorization_policy="legacy-v1", project_ids=None, delegation_id=None,
-          classification_revision=None) -> tuple[Credential, str]:
+          classification_revision=None, purpose="context") -> tuple[Credential, str]:
     if not name.strip():
         raise ValueError("credential name must not be empty")
     active_principal(session, principal_id)
     if expires_at is not None and (expires_at.tzinfo is None or expires_at <= datetime.now(timezone.utc)):
         raise ValueError("credential expiry must be an aware time in the future")
+    from contitext.actors import DESTRUCTIVE_OPERATIONS
+    if purpose not in ('context', 'human_management'):
+        raise ValueError('invalid credential purpose')
+    if purpose == 'human_management':
+        if authorization_policy != 'collaboration-v1' or active_principal(session, principal_id).actor_kind != 'human' or delegation_id is not None:
+            raise ValueError('human management credentials require an explicitly classified human and collaboration bounds')
+    elif set(operations or ()) & DESTRUCTIVE_OPERATIONS:
+        raise ValueError('destructive operations require an explicitly issued human_management credential')
     bounds = {}
     if authorization_policy == 'collaboration-v1':
         from contitext.actors import grant_bounds
         bounds = grant_bounds(session, principal_id, workspace_ids=workspace_ids, project_ids=project_ids,
             operations=operations, expires_at=expires_at, resource=resource, delegation_id=delegation_id,
-            classification_revision=classification_revision)
+            classification_revision=classification_revision, purpose=purpose)
     elif authorization_policy != 'legacy-v1' or any(x is not None for x in (project_ids, delegation_id, classification_revision)):
         raise ValueError('new credential bounds require collaboration-v1')
     elif workspace_ids is not None or operations is not None:
@@ -104,7 +113,7 @@ def issue(session, principal_id: UUID, name: str, *, expires_at=None, workspace_
     if len(token) < 32 or len(token) > 4096 or any(c.isspace() for c in token):
         raise ValueError("credential must contain 32–4096 non-whitespace characters")
     item = Credential(id=uuid4(), principal_id=principal_id, name=name.strip(),
-                      token_hash=digest(token), expires_at=expires_at,
+                      token_hash=digest(token), expires_at=expires_at, purpose=purpose,
                       workspace_ids=sorted(str(v) for v in workspace_ids) if workspace_ids is not None else None,
                       operations=sorted(operations) if operations is not None else None, resource=resource)
     for key, value in bounds.items():
@@ -148,7 +157,7 @@ def rotate(session, credential_id: UUID, *, expires_at=None) -> tuple[Credential
                                expires_at=expires_at or previous.expires_at,
                                workspace_ids=previous.workspace_ids, operations=previous.operations, resource=previous.resource,
                                authorization_policy=previous.authorization_policy, project_ids=previous.project_ids,
-                               delegation_id=previous.delegation_id, classification_revision=previous.classification_revision)
+                               delegation_id=previous.delegation_id, classification_revision=previous.classification_revision, purpose=previous.purpose)
     previous.revoked_at = now
     audit(session, previous, "rotated", replacement.id)
     permission_success(session, 'credential_rotate', subject_principal_id=previous.principal_id,
@@ -201,11 +210,16 @@ def add_arguments(commands):
     issuance = actions.add_parser("issue", help="Issue one token to a new private file.")
     issuance.add_argument("principal_id", type=UUID)
     issuance.add_argument("--name", required=True)
+    issuance.add_argument('--purpose', choices=['context', 'human_management'], default='context')
+    issuance.add_argument('--workspace', type=UUID, action='append', help='Explicit bounded workspace UUID; repeat for multiple workspaces.')
+    issuance.add_argument('--operation', action='append', help='Explicit operation grant; repeat for multiple operations.')
+    issuance.add_argument('--resource', help='HTTPS resource of this instance, required for human management.')
     renewal = actions.add_parser("rotate", help="Atomically replace a credential and revoke its old token.")
     renewal.add_argument("credential_id", type=UUID)
     for action in (issuance, renewal):
         action.add_argument("--output", type=Path, required=True, help="New 0600 dotenv file; never overwrite.")
         action.add_argument("--expires-in", type=positive_seconds, metavar="SECONDS")
+        action.add_argument("--format", choices=["dotenv", "json"], default="dotenv", help="Private credential file format; named HTTP connections use JSON.")
     actions.add_parser("revoke", help="Revoke a token without deleting history.").add_argument("credential_id", type=UUID)
     actions.add_parser("audit", help="Show credential lifecycle metadata.").add_argument("credential_id", type=UUID)
     actions.add_parser("import-config", help="Import configured token hashes without reviving revoked credentials.")
@@ -237,7 +251,9 @@ def manage(args, session_factory) -> dict:
                 return {**metadata(item), "changed": changed}
             expires_at = (datetime.now(timezone.utc) + timedelta(seconds=args.expires_in)) if args.expires_in else None
             if args.action == "issue":
-                item, token = issue(session, args.principal_id, args.name, expires_at=expires_at)
+                item, token = issue(session, args.principal_id, args.name, expires_at=expires_at,
+                    purpose=getattr(args,"purpose","context"), workspace_ids=getattr(args,"workspace",None), operations=getattr(args,"operation",None), resource=getattr(args,"resource",None),
+                    authorization_policy='collaboration-v1' if getattr(args,'purpose','context') == 'human_management' else 'legacy-v1')
             else:
                 item, token = rotate(session, args.credential_id, expires_at=expires_at)
             # Delivery precedes commit. Failure rolls back issue/rotation, preserving
@@ -246,8 +262,11 @@ def manage(args, session_factory) -> dict:
             created_path = args.output
             created_stat = os.fstat(fd)
             with os.fdopen(fd, "w", encoding="utf-8") as stream:
-                stream.write("# Private client credential. Do not commit or share.\n")
-                stream.write(f"CONTITEXT_MCP_TOKEN='{token}'\n")
+                if getattr(args, 'format', 'dotenv') == 'json':
+                    stream.write(json.dumps({'token': token})+'\n')
+                else:
+                    stream.write("# Private client credential. Do not commit or share.\n")
+                    stream.write(f"CONTITEXT_MCP_TOKEN='{token}'\n")
                 stream.flush()
                 os.fsync(stream.fileno())
             result = {**metadata(item), "configuration": str(args.output.resolve())}

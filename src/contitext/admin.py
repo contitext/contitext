@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 from typing import Literal
 from uuid import UUID, uuid4
@@ -179,15 +178,19 @@ def _load_seed() -> SeedDocument:
 
 
 def main(argv: list[str] | None = None, *, prog: str = "contitext-admin") -> None:
-    parser = argparse.ArgumentParser(prog=prog)
+    from contitext.cli_output import ArgumentParser, output_arguments, emit
+    import sys
+    parser = ArgumentParser(prog=prog)
     parser.add_argument("command", choices=["seed"])
     parser.add_argument("--if-empty", action="store_true", help="Seed only a new deployment; preserve later administration.")
+    argv = list(sys.argv[1:] if argv is None else argv)
+    output_arguments(parser, argv)
     args = parser.parse_args(argv)
     try:
         if args.command == "seed":
             settings = Settings.from_env(require_auth=False)
             counts = seed_database(settings.database_url, _load_seed(), if_empty=args.if_empty)
-            print(json.dumps({"status": "ok", **counts}, sort_keys=True))
+            emit(args, {"status": "ok", **counts})
     except ValidationError:
         parser.error("invalid seed document; check projects, principals, and ACL references")
     except (ConfigurationError, ValueError) as exc:
@@ -215,10 +218,13 @@ def add_management_commands(commands) -> None:
     actions = project.add_subparsers(dest="action", required=True, title="project commands", metavar="ACTION")
     from contitext.package_cli import add_arguments as add_portability
     add_portability(actions)
+    from contitext.lifecycle_cli import add_resource_arguments
+    add_resource_arguments(actions, "project")
     listing = actions.add_parser(
         "list", help="List projects.",
         description="List accessible projects using an explicit, default or sole connection; --all groups every configured connection. With no connections, use the existing local database interface.",
     )
+    listing.add_argument("--archived", action="store_true", help="Include read-only archived projects.")
     choice = listing.add_mutually_exclusive_group()
     choice.add_argument("--connection", help="Use this named remote connection with caller permissions.")
     choice.add_argument("--all", action="store_true", help="Query every configured connection, grouped by connection; never change a conversation route.")
@@ -253,6 +259,7 @@ def add_management_commands(commands) -> None:
 
     workspace = commands.add_parser("workspace", help="Manage workspace membership; database operators are trusted.")
     actions = workspace.add_subparsers(dest="action", required=True)
+    add_resource_arguments(actions, "workspace")
     listing = actions.add_parser("list")
     listing.add_argument("--operator", action="store_true", help="Trusted database operator: list all workspaces.")
     create = actions.add_parser("create")
@@ -273,7 +280,8 @@ def add_management_commands(commands) -> None:
 
 def _metadata(project: Project, workspace: Workspace, resolver: ProjectResolver) -> dict:
     return {"id": resolver.reference(project, workspace), "uuid": str(project.id),
-            "workspace": workspace.slug, "display_name": project.display_name, "status": project.status}
+            "workspace": workspace.slug, "display_name": project.display_name, "status": project.status, "lifecycle_state": project.lifecycle_state,
+            "lifecycle_changed_at": project.lifecycle_changed_at.isoformat() if project.lifecycle_changed_at else None}
 
 
 def manage(args) -> dict:
@@ -311,7 +319,7 @@ def manage(args) -> dict:
                     return {"id": str(workspace.id), "slug": workspace.slug, "name": workspace.display_name, "owner": str(owner)}
                 identity = None if args.operator else caller().principal_id
                 if args.action == "list":
-                    statement = select(Workspace)
+                    statement = select(Workspace).where(Workspace.lifecycle_state == "active")
                     if not args.operator:
                         statement = statement.join(WorkspaceMember).where(WorkspaceMember.principal_id == identity)
                     return {"workspaces": [{"id": str(w.id), "slug": w.slug, "name": w.display_name}
@@ -334,9 +342,13 @@ def manage(args) -> dict:
                 permission_success(session, 'principal_create', subject_principal_id=item.id)
                 return {"id": str(item.id), "name": item.name}
             if args.command == "project" and args.action == "list":
-                return {"projects": [_metadata(p, w, resolver) for p, w in session.execute(select(Project, Workspace).join(Workspace).order_by(Workspace.slug, Project.slug))]}
+                rows = session.execute(select(Project, Workspace).join(Workspace).where(
+                    Workspace.lifecycle_state == 'active', Project.lifecycle_state != 'deleted').order_by(Workspace.slug, Project.slug)).all()
+                archived = getattr(args, 'archived', False)
+                return {"projects": [_metadata(p, w, resolver) for p, w in rows if archived or p.lifecycle_state == 'active'],
+                        "archived_hidden": 0 if archived else sum(p.lifecycle_state == 'archived' for p, _ in rows)}
             workspace_slug, slug = resolver.split(args.project_id)
-            workspace = session.scalar(select(Workspace).where(Workspace.slug == workspace_slug))
+            workspace = session.scalar(select(Workspace).where(Workspace.slug == workspace_slug, Workspace.lifecycle_state == "active").with_for_update(read=True))
             if workspace is None:
                 raise ValueError("workspace does not exist")
             if args.command == "project" and args.action == "create":
@@ -356,6 +368,8 @@ def manage(args) -> dict:
             project = session.execute(select(Project).where(Project.workspace_id == workspace.id, Project.slug == slug).with_for_update(key_share=True)).scalar_one_or_none()
             if project is None:
                 raise ValueError("project does not exist")
+            from contitext.lifecycle import require_available
+            require_available(workspace, project, resolver.reference(project, workspace))
             if args.command == "project" and args.action == "update":
                 if args.name is None and args.status is None:
                     raise ValueError("provide --name or --status")

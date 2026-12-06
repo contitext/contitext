@@ -51,7 +51,7 @@ existing configuration by refusing to overwrite it.
 From the same checkout, generate a connection file for this local Compose stack:
 
 ```sh
-docker compose exec -T app contitext client-config --compose "$(pwd)" > client.json
+docker compose exec -T app contitext --json client-config --compose "$(pwd)" > client.json
 sh scripts/install-agent-adapters.sh --config client.json --target codex --dry-run
 sh scripts/install-agent-adapters.sh --config client.json --target codex
 ```
@@ -66,7 +66,7 @@ For the native path, generate `client.json` with your actual absolute paths, the
 run the same installer from the public checkout:
 
 ```sh
-contitext client-config --config-file /absolute/private.env \
+contitext --json client-config --config-file /absolute/private.env \
   --executable /absolute/venv/bin/contitext > client.json
 ```
 

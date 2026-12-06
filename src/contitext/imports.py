@@ -143,7 +143,7 @@ class ImportService:
         workspace = session.scalar(select(Workspace).where(Workspace.id == workspace_id).with_for_update(read=True))
         member = session.scalar(select(WorkspaceMember).where(WorkspaceMember.workspace_id == workspace_id,
             WorkspaceMember.principal_id == identity.principal_id).with_for_update(read=True))
-        if workspace is None or member is None or member.role != 'owner':
+        if workspace is None or workspace.lifecycle_state != 'active' or member is None or member.role != 'owner':
             raise ProjectNotFoundError('workspace not found')
         if workspace.authorization_policy == 'collaboration-v1' and principal.actor_kind != 'human':
             raise GrantDeniedError('collaboration import requires a classified human owner')

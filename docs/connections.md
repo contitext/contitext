@@ -59,7 +59,9 @@ The default registry is `~/.config/contitext/connections.json`. Override it with
 `--connections-file /absolute/private/connections.json` before the subcommand.
 Registry and profile files are caller-owned mode 0600 regular files; symlinks are
 rejected. Names are case-sensitive, 1–64 ASCII letters, digits, underscores or
-hyphens. A local connection UUID survives `connection rename personal work`;
+hyphens, with no leading hyphen for new names. Existing leading-hyphen aliases
+remain readable for recovery: `contitext connection rename -- -old recovered`.
+A local connection UUID survives `connection rename personal work`;
 the profile path, instance and account UUIDs remain unchanged.
 
 `connection list` shows name, instance UUID, account, default and official status.
@@ -272,3 +274,25 @@ counted as unresolved; they require explicit reconciliation. Do not edit the
 receipt to unblock old binaries. Older workers do not understand this fence,
 which is why stopping/upgrading them first is required. Migration is local only;
 it never copies context across instances or sends pending application writes.
+
+
+## Removing a connection (0.12 candidate)
+
+`contitext connection remove NAME` confirms bound conversation routes, clears a
+matching default and removes the local enrollment. It attempts self-revocation
+when reachable and warns if a credential remains valid. Shared credentials are
+retained. External credential files need the explicit `--remove-credential-file`
+ownership declaration before deletion. No server project or content is deleted.
+A retired route requires explicit `use`; it never falls back to another account.
+See [lifecycle and undeliverable writes](project-lifecycle.md).
+
+## Terminal-only management connections (0.12 preview)
+
+Use `connection inspect --management --profile FILE` and
+`connection add management --management --profile FILE --expect-instance UUID
+--expect-principal UUID` for a separately issued human management credential.
+The authenticated identity endpoint replaces MCP discovery on this path and
+requires matching instance/account pins. Management profiles are excluded from
+agent configuration, chat routing and shared defaults; use an explicit
+`--connection management` with lifecycle commands. Ordinary context connections
+and their fallback resolution are unchanged. See [lifecycle](project-lifecycle.md).

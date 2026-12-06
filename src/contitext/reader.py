@@ -1,6 +1,8 @@
 """Read-only database snapshots for a dedicated Markdown/Obsidian reading folder."""
 from __future__ import annotations
 
+from contitext.cli_output import emit
+
 from collections import defaultdict
 from datetime import datetime, timezone
 import fcntl
@@ -19,7 +21,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from contitext.auth import AuthenticationError, ProjectNotFoundError, active_principal
 from contitext.config import Settings
 from contitext.db import create_database_engine, create_session_factory
-from contitext.models import ContextEvent, Principal, Project, ProjectACL
+from contitext.models import ContextEvent, Principal, Project, ProjectACL, Workspace
 from contitext.projector import Projector, ProjectionSafetyError
 
 MANIFEST = ".contitext-reader.json"
@@ -51,7 +53,7 @@ def snapshot(engine, identity, project_ids: list[str] | None = None) -> list[dic
         active_principal(session, identity.principal_id, lock=False)
         from contitext.namespaces import ProjectResolver
         resolver = ProjectResolver()
-        rows = session.execute(resolver.authorized(identity,operation='export').order_by(Project.id)).all()
+        rows = session.execute(resolver.authorized(identity,operation='export').where(Workspace.lifecycle_state == 'active', Project.lifecycle_state != 'deleted').order_by(Project.id)).all()
         selected = {p.id for p, _, _ in rows}
         if project_ids is not None:
             selected = {resolver.resolve(session, identity, ref, lock=False,operation='export').id for ref in project_ids}
@@ -248,11 +250,11 @@ def run(args) -> int:
                 # Connection errors may contain credentials: emit only a fixed diagnostic.
                 output.status("Refresh failed. Previous files may be stale; check configuration, access, storage, and maintenance status.")
                 result = {"status": "error", "message": "reader refresh failed; no database data was changed"}
-                print(json.dumps(result), flush=True)
+                emit(args, result)
                 if not args.watch:
                     return 1
             else:
-                print(json.dumps(result), flush=True)
+                emit(args, result)
                 if not args.watch:
                     return 0
             time.sleep(args.watch)

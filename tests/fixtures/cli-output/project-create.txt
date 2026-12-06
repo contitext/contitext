@@ -1,0 +1,6 @@
+work · team/launch: OK
+Connection: work
+Project id: team/launch
+Display name: Launch
+Created: yes
+Full details: add --json.

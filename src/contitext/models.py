@@ -21,10 +21,20 @@ class CoreInstance(Base):
 
     singleton: Mapped[int] = mapped_column(Integer, primary_key=True)
     instance_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, unique=True)
+    lifecycle_irreversible: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text('false'))
     imports_completed: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text('false'))
 
 
-class Workspace(Base):
+class LifecycleColumns:
+    lifecycle_restore_state: Mapped[str | None] = mapped_column(Text, nullable=True)
+    lifecycle_state: Mapped[str] = mapped_column(Text, nullable=False, server_default='active')
+    lifecycle_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    lifecycle_changed_by: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), ForeignKey('principals.id', ondelete='RESTRICT'), nullable=True)
+    lifecycle_revision: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, server_default=text('gen_random_uuid()'))
+    purge_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class Workspace(LifecycleColumns, Base):
     __tablename__ = "workspaces"
     __table_args__ = (CheckConstraint("slug ~ '^[A-Za-z0-9][A-Za-z0-9._-]*$' AND length(slug) <= 128", name="ck_workspaces_slug"),
                      CheckConstraint("authorization_policy IN ('legacy-v1','collaboration-v1')", name="ck_workspaces_authorization_policy"))
@@ -48,7 +58,7 @@ class WorkspaceMember(Base):
     generation: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, server_default=text('gen_random_uuid()'))
 
 
-class Project(Base):
+class Project(LifecycleColumns, Base):
     __tablename__ = "projects"
     access_revision: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False, server_default=text('gen_random_uuid()'))
 
@@ -70,6 +80,10 @@ class Principal(Base):
     __table_args__ = (CheckConstraint("actor_kind IN ('legacy','human','agent','service_account')",name='ck_principals_actor_kind'),)
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
+    config_revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deletion_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deletion_execute_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deletion_request_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
     erased_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     name: Mapped[str] = mapped_column(Text, nullable=False)
     actor_kind: Mapped[str] = mapped_column(Text, nullable=False, server_default='legacy')
@@ -105,6 +119,7 @@ class ActorDelegation(Base):
 
 class Credential(Base):
     __tablename__ = "credentials"
+    purpose: Mapped[str] = mapped_column(Text, nullable=False, server_default='context')
     __table_args__ = (CheckConstraint("token_hash ~ '^[0-9a-f]{64}$'", name="ck_credentials_hash"),
                      CheckConstraint("authorization_policy IN ('legacy-v1','collaboration-v1')",name='ck_credentials_authorization_policy'))
 
@@ -137,6 +152,7 @@ class ExternalIdentity(Base):
 
 class ExternalGrant(Base):
     __tablename__ = "external_grants"
+    purpose: Mapped[str] = mapped_column(Text, nullable=False, server_default='context')
     __table_args__=(CheckConstraint("authorization_policy IN ('legacy-v1','collaboration-v1')",name='ck_external_grants_authorization_policy'),)
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
@@ -258,6 +274,7 @@ class AuditPolicy(Base):
 
 
 class OperationAudit(Base):
+    lifecycle_operation_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
     __tablename__ = 'operation_audit'
     import_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
     import_events: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
@@ -389,3 +406,32 @@ class ContextEventOrigin(Base):
     source_principal_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
     source_provenance: Mapped[str] = mapped_column(Text, nullable=False)
     source_authentication: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
+
+
+class LifecycleOperation(Base):
+    __tablename__ = 'lifecycle_operations'
+    principal_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey('principals.id', ondelete='RESTRICT'), primary_key=True)
+    operation_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
+    action: Mapped[str] = mapped_column(Text, nullable=False)
+    target_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    request_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    result: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp())
+
+
+class MaintenanceCursor(Base):
+    __tablename__ = 'maintenance_cursors'
+    kind: Mapped[str] = mapped_column(Text, primary_key=True)
+    last_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
+
+
+class AccountDeletion(Base):
+    __tablename__ = 'account_deletions'
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
+    principal_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey('principals.id', ondelete='RESTRICT'), nullable=False)
+    state: Mapped[str] = mapped_column(Text, nullable=False, server_default='pending')
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    execute_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    identity_fingerprint: Mapped[str] = mapped_column(Text, nullable=False)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)

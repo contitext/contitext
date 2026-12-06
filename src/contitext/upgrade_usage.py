@@ -143,7 +143,7 @@ class Inventory:
                 elif option.startswith(('--env-file=', '--connections-file=')):
                     dotenv = dotenv or option.startswith('--env-file=')
                     args = args[1:]
-                elif option == '--local-operator':
+                elif option in {'--local-operator', '--json'}:
                     args = args[1:]
                 else:
                     break

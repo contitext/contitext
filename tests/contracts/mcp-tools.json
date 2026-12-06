@@ -1,0 +1,1820 @@
+[
+  {
+    "inputSchema": {
+      "properties": {
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "task_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Task Id"
+        },
+        "token_budget": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Token Budget"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "title": "context_getArguments",
+      "type": "object"
+    },
+    "name": "context_get",
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "context_getDictOutput",
+      "type": "object"
+    }
+  },
+  {
+    "inputSchema": {
+      "$defs": {
+        "EventMetadata": {
+          "additionalProperties": false,
+          "description": "Explicit provenance/lifecycle fields; arbitrary payload keys have no authority.",
+          "properties": {
+            "candidate": {
+              "default": false,
+              "title": "Candidate",
+              "type": "boolean"
+            },
+            "resolves": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Resolves"
+            },
+            "supersedes": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Supersedes"
+            },
+            "task_id": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Task Id"
+            }
+          },
+          "title": "EventMetadata",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "agent_id": {
+          "title": "Agent Id",
+          "type": "string"
+        },
+        "blockers": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Blockers"
+        },
+        "completed": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Completed"
+        },
+        "current": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Current"
+        },
+        "event_metadata": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EventMetadata"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "expected_binding_updated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Binding Updated At"
+        },
+        "idempotency_key": {
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "next_action": {
+          "title": "Next Action",
+          "type": "string"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "scope_id": {
+          "title": "Scope Id",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        },
+        "source_kind": {
+          "title": "Source Kind",
+          "type": "string"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id",
+        "scope_id",
+        "session_id",
+        "agent_id",
+        "source_kind",
+        "source_id",
+        "summary",
+        "next_action",
+        "idempotency_key"
+      ],
+      "title": "context_handoffArguments",
+      "type": "object"
+    },
+    "name": "context_handoff",
+    "outputSchema": {
+      "$defs": {
+        "EventAuthentication": {
+          "additionalProperties": false,
+          "properties": {
+            "actor_kind": {
+              "enum": [
+                "legacy",
+                "human",
+                "agent",
+                "service_account"
+              ],
+              "title": "Actor Kind",
+              "type": "string"
+            },
+            "correlation_id": {
+              "format": "uuid",
+              "title": "Correlation Id",
+              "type": "string"
+            },
+            "credential_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Credential Id"
+            },
+            "credential_kind": {
+              "enum": [
+                "config",
+                "database",
+                "external"
+              ],
+              "title": "Credential Kind",
+              "type": "string"
+            },
+            "credential_policy": {
+              "enum": [
+                "legacy-v1",
+                "collaboration-v1"
+              ],
+              "title": "Credential Policy",
+              "type": "string"
+            },
+            "delegation_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Delegation Id"
+            },
+            "instance_id": {
+              "format": "uuid",
+              "title": "Instance Id",
+              "type": "string"
+            },
+            "operation": {
+              "enum": [
+                "context_record",
+                "context_handoff"
+              ],
+              "title": "Operation",
+              "type": "string"
+            },
+            "outcome": {
+              "const": "success",
+              "title": "Outcome",
+              "type": "string"
+            },
+            "principal_id": {
+              "format": "uuid",
+              "title": "Principal Id",
+              "type": "string"
+            },
+            "provenance": {
+              "const": "authenticated",
+              "title": "Provenance",
+              "type": "string"
+            },
+            "recorded_at": {
+              "format": "date-time",
+              "title": "Recorded At",
+              "type": "string"
+            },
+            "sponsor_principal_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sponsor Principal Id"
+            },
+            "workspace_policy": {
+              "enum": [
+                "legacy-v1",
+                "collaboration-v1"
+              ],
+              "title": "Workspace Policy",
+              "type": "string"
+            }
+          },
+          "required": [
+            "provenance",
+            "principal_id",
+            "actor_kind",
+            "sponsor_principal_id",
+            "credential_id",
+            "credential_kind",
+            "credential_policy",
+            "workspace_policy",
+            "delegation_id",
+            "instance_id",
+            "operation",
+            "outcome",
+            "correlation_id",
+            "recorded_at"
+          ],
+          "title": "EventAuthentication",
+          "type": "object"
+        },
+        "EventKind": {
+          "enum": [
+            "note",
+            "decision",
+            "question",
+            "checkpoint",
+            "handoff"
+          ],
+          "title": "EventKind",
+          "type": "string"
+        },
+        "EventMetadata": {
+          "additionalProperties": false,
+          "description": "Explicit provenance/lifecycle fields; arbitrary payload keys have no authority.",
+          "properties": {
+            "candidate": {
+              "default": false,
+              "title": "Candidate",
+              "type": "boolean"
+            },
+            "resolves": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Resolves"
+            },
+            "supersedes": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Supersedes"
+            },
+            "task_id": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Task Id"
+            }
+          },
+          "title": "EventMetadata",
+          "type": "object"
+        },
+        "EventOrigin": {
+          "additionalProperties": false,
+          "properties": {
+            "source_authentication": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/EventAuthentication"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "source_event_id": {
+              "format": "uuid",
+              "title": "Source Event Id",
+              "type": "string"
+            },
+            "source_instance_id": {
+              "format": "uuid",
+              "title": "Source Instance Id",
+              "type": "string"
+            },
+            "source_principal_id": {
+              "format": "uuid",
+              "title": "Source Principal Id",
+              "type": "string"
+            },
+            "source_provenance": {
+              "enum": [
+                "authenticated",
+                "legacy_caller_supplied",
+                "imported"
+              ],
+              "title": "Source Provenance",
+              "type": "string"
+            }
+          },
+          "required": [
+            "source_instance_id",
+            "source_event_id",
+            "source_principal_id",
+            "source_provenance",
+            "source_authentication"
+          ],
+          "title": "EventOrigin",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "agent_id": {
+          "title": "Agent Id",
+          "type": "string"
+        },
+        "authentication": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EventAuthentication"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "event_id": {
+          "format": "uuid",
+          "title": "Event Id",
+          "type": "string"
+        },
+        "event_kind": {
+          "$ref": "#/$defs/EventKind"
+        },
+        "event_metadata": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EventMetadata"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "idempotency_key": {
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EventOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "payload": {
+          "additionalProperties": true,
+          "title": "Payload",
+          "type": "object"
+        },
+        "principal_id": {
+          "format": "uuid",
+          "title": "Principal Id",
+          "type": "string"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "provenance": {
+          "default": "legacy_caller_supplied",
+          "enum": [
+            "legacy_caller_supplied",
+            "authenticated",
+            "imported"
+          ],
+          "title": "Provenance",
+          "type": "string"
+        },
+        "scope_id": {
+          "title": "Scope Id",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        },
+        "source_kind": {
+          "title": "Source Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_id",
+        "project_id",
+        "principal_id",
+        "scope_id",
+        "session_id",
+        "agent_id",
+        "source_kind",
+        "source_id",
+        "event_kind",
+        "payload",
+        "idempotency_key",
+        "created_at"
+      ],
+      "title": "ContextEventResult",
+      "type": "object"
+    }
+  },
+  {
+    "inputSchema": {
+      "$defs": {
+        "EventMetadata": {
+          "additionalProperties": false,
+          "description": "Explicit provenance/lifecycle fields; arbitrary payload keys have no authority.",
+          "properties": {
+            "candidate": {
+              "default": false,
+              "title": "Candidate",
+              "type": "boolean"
+            },
+            "resolves": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Resolves"
+            },
+            "supersedes": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Supersedes"
+            },
+            "task_id": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Task Id"
+            }
+          },
+          "title": "EventMetadata",
+          "type": "object"
+        },
+        "RecordEventKind": {
+          "enum": [
+            "note",
+            "decision",
+            "question",
+            "checkpoint"
+          ],
+          "title": "RecordEventKind",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "agent_id": {
+          "title": "Agent Id",
+          "type": "string"
+        },
+        "event_kind": {
+          "$ref": "#/$defs/RecordEventKind"
+        },
+        "event_metadata": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EventMetadata"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "expected_binding_updated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Binding Updated At"
+        },
+        "idempotency_key": {
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "payload": {
+          "additionalProperties": true,
+          "title": "Payload",
+          "type": "object"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "scope_id": {
+          "title": "Scope Id",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        },
+        "source_kind": {
+          "title": "Source Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id",
+        "scope_id",
+        "session_id",
+        "agent_id",
+        "source_kind",
+        "source_id",
+        "event_kind",
+        "payload",
+        "idempotency_key"
+      ],
+      "title": "context_recordArguments",
+      "type": "object"
+    },
+    "name": "context_record",
+    "outputSchema": {
+      "$defs": {
+        "EventAuthentication": {
+          "additionalProperties": false,
+          "properties": {
+            "actor_kind": {
+              "enum": [
+                "legacy",
+                "human",
+                "agent",
+                "service_account"
+              ],
+              "title": "Actor Kind",
+              "type": "string"
+            },
+            "correlation_id": {
+              "format": "uuid",
+              "title": "Correlation Id",
+              "type": "string"
+            },
+            "credential_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Credential Id"
+            },
+            "credential_kind": {
+              "enum": [
+                "config",
+                "database",
+                "external"
+              ],
+              "title": "Credential Kind",
+              "type": "string"
+            },
+            "credential_policy": {
+              "enum": [
+                "legacy-v1",
+                "collaboration-v1"
+              ],
+              "title": "Credential Policy",
+              "type": "string"
+            },
+            "delegation_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Delegation Id"
+            },
+            "instance_id": {
+              "format": "uuid",
+              "title": "Instance Id",
+              "type": "string"
+            },
+            "operation": {
+              "enum": [
+                "context_record",
+                "context_handoff"
+              ],
+              "title": "Operation",
+              "type": "string"
+            },
+            "outcome": {
+              "const": "success",
+              "title": "Outcome",
+              "type": "string"
+            },
+            "principal_id": {
+              "format": "uuid",
+              "title": "Principal Id",
+              "type": "string"
+            },
+            "provenance": {
+              "const": "authenticated",
+              "title": "Provenance",
+              "type": "string"
+            },
+            "recorded_at": {
+              "format": "date-time",
+              "title": "Recorded At",
+              "type": "string"
+            },
+            "sponsor_principal_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sponsor Principal Id"
+            },
+            "workspace_policy": {
+              "enum": [
+                "legacy-v1",
+                "collaboration-v1"
+              ],
+              "title": "Workspace Policy",
+              "type": "string"
+            }
+          },
+          "required": [
+            "provenance",
+            "principal_id",
+            "actor_kind",
+            "sponsor_principal_id",
+            "credential_id",
+            "credential_kind",
+            "credential_policy",
+            "workspace_policy",
+            "delegation_id",
+            "instance_id",
+            "operation",
+            "outcome",
+            "correlation_id",
+            "recorded_at"
+          ],
+          "title": "EventAuthentication",
+          "type": "object"
+        },
+        "EventKind": {
+          "enum": [
+            "note",
+            "decision",
+            "question",
+            "checkpoint",
+            "handoff"
+          ],
+          "title": "EventKind",
+          "type": "string"
+        },
+        "EventMetadata": {
+          "additionalProperties": false,
+          "description": "Explicit provenance/lifecycle fields; arbitrary payload keys have no authority.",
+          "properties": {
+            "candidate": {
+              "default": false,
+              "title": "Candidate",
+              "type": "boolean"
+            },
+            "resolves": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Resolves"
+            },
+            "supersedes": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Supersedes"
+            },
+            "task_id": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Task Id"
+            }
+          },
+          "title": "EventMetadata",
+          "type": "object"
+        },
+        "EventOrigin": {
+          "additionalProperties": false,
+          "properties": {
+            "source_authentication": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/EventAuthentication"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "source_event_id": {
+              "format": "uuid",
+              "title": "Source Event Id",
+              "type": "string"
+            },
+            "source_instance_id": {
+              "format": "uuid",
+              "title": "Source Instance Id",
+              "type": "string"
+            },
+            "source_principal_id": {
+              "format": "uuid",
+              "title": "Source Principal Id",
+              "type": "string"
+            },
+            "source_provenance": {
+              "enum": [
+                "authenticated",
+                "legacy_caller_supplied",
+                "imported"
+              ],
+              "title": "Source Provenance",
+              "type": "string"
+            }
+          },
+          "required": [
+            "source_instance_id",
+            "source_event_id",
+            "source_principal_id",
+            "source_provenance",
+            "source_authentication"
+          ],
+          "title": "EventOrigin",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "agent_id": {
+          "title": "Agent Id",
+          "type": "string"
+        },
+        "authentication": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EventAuthentication"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "event_id": {
+          "format": "uuid",
+          "title": "Event Id",
+          "type": "string"
+        },
+        "event_kind": {
+          "$ref": "#/$defs/EventKind"
+        },
+        "event_metadata": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EventMetadata"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "idempotency_key": {
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EventOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "payload": {
+          "additionalProperties": true,
+          "title": "Payload",
+          "type": "object"
+        },
+        "principal_id": {
+          "format": "uuid",
+          "title": "Principal Id",
+          "type": "string"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "provenance": {
+          "default": "legacy_caller_supplied",
+          "enum": [
+            "legacy_caller_supplied",
+            "authenticated",
+            "imported"
+          ],
+          "title": "Provenance",
+          "type": "string"
+        },
+        "scope_id": {
+          "title": "Scope Id",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        },
+        "source_kind": {
+          "title": "Source Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_id",
+        "project_id",
+        "principal_id",
+        "scope_id",
+        "session_id",
+        "agent_id",
+        "source_kind",
+        "source_id",
+        "event_kind",
+        "payload",
+        "idempotency_key",
+        "created_at"
+      ],
+      "title": "ContextEventResult",
+      "type": "object"
+    }
+  },
+  {
+    "inputSchema": {
+      "properties": {
+        "cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cursor"
+        },
+        "limit": {
+          "default": 20,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "query": {
+          "title": "Query",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id",
+        "query"
+      ],
+      "title": "context_searchArguments",
+      "type": "object"
+    },
+    "name": "context_search",
+    "outputSchema": {
+      "$defs": {
+        "ContextEventResult": {
+          "properties": {
+            "agent_id": {
+              "title": "Agent Id",
+              "type": "string"
+            },
+            "authentication": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/EventAuthentication"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "created_at": {
+              "format": "date-time",
+              "title": "Created At",
+              "type": "string"
+            },
+            "event_id": {
+              "format": "uuid",
+              "title": "Event Id",
+              "type": "string"
+            },
+            "event_kind": {
+              "$ref": "#/$defs/EventKind"
+            },
+            "event_metadata": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/EventMetadata"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "idempotency_key": {
+              "title": "Idempotency Key",
+              "type": "string"
+            },
+            "origin": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/EventOrigin"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "payload": {
+              "additionalProperties": true,
+              "title": "Payload",
+              "type": "object"
+            },
+            "principal_id": {
+              "format": "uuid",
+              "title": "Principal Id",
+              "type": "string"
+            },
+            "project_id": {
+              "title": "Project Id",
+              "type": "string"
+            },
+            "provenance": {
+              "default": "legacy_caller_supplied",
+              "enum": [
+                "legacy_caller_supplied",
+                "authenticated",
+                "imported"
+              ],
+              "title": "Provenance",
+              "type": "string"
+            },
+            "scope_id": {
+              "title": "Scope Id",
+              "type": "string"
+            },
+            "session_id": {
+              "title": "Session Id",
+              "type": "string"
+            },
+            "source_id": {
+              "title": "Source Id",
+              "type": "string"
+            },
+            "source_kind": {
+              "title": "Source Kind",
+              "type": "string"
+            }
+          },
+          "required": [
+            "event_id",
+            "project_id",
+            "principal_id",
+            "scope_id",
+            "session_id",
+            "agent_id",
+            "source_kind",
+            "source_id",
+            "event_kind",
+            "payload",
+            "idempotency_key",
+            "created_at"
+          ],
+          "title": "ContextEventResult",
+          "type": "object"
+        },
+        "ContextSearchResult": {
+          "properties": {
+            "event": {
+              "$ref": "#/$defs/ContextEventResult"
+            },
+            "rank": {
+              "title": "Rank",
+              "type": "number"
+            }
+          },
+          "required": [
+            "event",
+            "rank"
+          ],
+          "title": "ContextSearchResult",
+          "type": "object"
+        },
+        "EventAuthentication": {
+          "additionalProperties": false,
+          "properties": {
+            "actor_kind": {
+              "enum": [
+                "legacy",
+                "human",
+                "agent",
+                "service_account"
+              ],
+              "title": "Actor Kind",
+              "type": "string"
+            },
+            "correlation_id": {
+              "format": "uuid",
+              "title": "Correlation Id",
+              "type": "string"
+            },
+            "credential_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Credential Id"
+            },
+            "credential_kind": {
+              "enum": [
+                "config",
+                "database",
+                "external"
+              ],
+              "title": "Credential Kind",
+              "type": "string"
+            },
+            "credential_policy": {
+              "enum": [
+                "legacy-v1",
+                "collaboration-v1"
+              ],
+              "title": "Credential Policy",
+              "type": "string"
+            },
+            "delegation_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Delegation Id"
+            },
+            "instance_id": {
+              "format": "uuid",
+              "title": "Instance Id",
+              "type": "string"
+            },
+            "operation": {
+              "enum": [
+                "context_record",
+                "context_handoff"
+              ],
+              "title": "Operation",
+              "type": "string"
+            },
+            "outcome": {
+              "const": "success",
+              "title": "Outcome",
+              "type": "string"
+            },
+            "principal_id": {
+              "format": "uuid",
+              "title": "Principal Id",
+              "type": "string"
+            },
+            "provenance": {
+              "const": "authenticated",
+              "title": "Provenance",
+              "type": "string"
+            },
+            "recorded_at": {
+              "format": "date-time",
+              "title": "Recorded At",
+              "type": "string"
+            },
+            "sponsor_principal_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sponsor Principal Id"
+            },
+            "workspace_policy": {
+              "enum": [
+                "legacy-v1",
+                "collaboration-v1"
+              ],
+              "title": "Workspace Policy",
+              "type": "string"
+            }
+          },
+          "required": [
+            "provenance",
+            "principal_id",
+            "actor_kind",
+            "sponsor_principal_id",
+            "credential_id",
+            "credential_kind",
+            "credential_policy",
+            "workspace_policy",
+            "delegation_id",
+            "instance_id",
+            "operation",
+            "outcome",
+            "correlation_id",
+            "recorded_at"
+          ],
+          "title": "EventAuthentication",
+          "type": "object"
+        },
+        "EventKind": {
+          "enum": [
+            "note",
+            "decision",
+            "question",
+            "checkpoint",
+            "handoff"
+          ],
+          "title": "EventKind",
+          "type": "string"
+        },
+        "EventMetadata": {
+          "additionalProperties": false,
+          "description": "Explicit provenance/lifecycle fields; arbitrary payload keys have no authority.",
+          "properties": {
+            "candidate": {
+              "default": false,
+              "title": "Candidate",
+              "type": "boolean"
+            },
+            "resolves": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Resolves"
+            },
+            "supersedes": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Supersedes"
+            },
+            "task_id": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Task Id"
+            }
+          },
+          "title": "EventMetadata",
+          "type": "object"
+        },
+        "EventOrigin": {
+          "additionalProperties": false,
+          "properties": {
+            "source_authentication": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/EventAuthentication"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "source_event_id": {
+              "format": "uuid",
+              "title": "Source Event Id",
+              "type": "string"
+            },
+            "source_instance_id": {
+              "format": "uuid",
+              "title": "Source Instance Id",
+              "type": "string"
+            },
+            "source_principal_id": {
+              "format": "uuid",
+              "title": "Source Principal Id",
+              "type": "string"
+            },
+            "source_provenance": {
+              "enum": [
+                "authenticated",
+                "legacy_caller_supplied",
+                "imported"
+              ],
+              "title": "Source Provenance",
+              "type": "string"
+            }
+          },
+          "required": [
+            "source_instance_id",
+            "source_event_id",
+            "source_principal_id",
+            "source_provenance",
+            "source_authentication"
+          ],
+          "title": "EventOrigin",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Cursor"
+        },
+        "query": {
+          "title": "Query",
+          "type": "string"
+        },
+        "results": {
+          "items": {
+            "$ref": "#/$defs/ContextSearchResult"
+          },
+          "title": "Results",
+          "type": "array"
+        },
+        "total_count": {
+          "title": "Total Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "query",
+        "results",
+        "total_count",
+        "next_cursor"
+      ],
+      "title": "ContextSearchPage",
+      "type": "object"
+    }
+  },
+  {
+    "inputSchema": {
+      "properties": {
+        "if_unbound": {
+          "default": false,
+          "title": "If Unbound",
+          "type": "boolean"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "scope_id": {
+          "title": "Scope Id",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scope_id",
+        "project_id",
+        "session_id"
+      ],
+      "title": "project_bindArguments",
+      "type": "object"
+    },
+    "name": "project_bind",
+    "outputSchema": {
+      "properties": {
+        "principal_id": {
+          "format": "uuid",
+          "title": "Principal Id",
+          "type": "string"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "scope_id": {
+          "title": "Scope Id",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "principal_id",
+        "project_id",
+        "scope_id",
+        "session_id",
+        "updated_at"
+      ],
+      "title": "ProjectBinding",
+      "type": "object"
+    }
+  },
+  {
+    "inputSchema": {
+      "properties": {
+        "display_name": {
+          "title": "Display Name",
+          "type": "string"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id",
+        "display_name"
+      ],
+      "title": "project_createArguments",
+      "type": "object"
+    },
+    "name": "project_create",
+    "outputSchema": {
+      "$defs": {
+        "AccessRole": {
+          "enum": [
+            "reader",
+            "writer",
+            "owner"
+          ],
+          "title": "AccessRole",
+          "type": "string"
+        }
+      },
+      "properties": {
+        "display_name": {
+          "title": "Display Name",
+          "type": "string"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/AccessRole"
+        },
+        "status": {
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id",
+        "display_name",
+        "status",
+        "role"
+      ],
+      "title": "AccessibleProject",
+      "type": "object"
+    }
+  },
+  {
+    "inputSchema": {
+      "properties": {
+        "scope_id": {
+          "title": "Scope Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scope_id"
+      ],
+      "title": "project_currentArguments",
+      "type": "object"
+    },
+    "name": "project_current",
+    "outputSchema": {
+      "properties": {
+        "principal_id": {
+          "format": "uuid",
+          "title": "Principal Id",
+          "type": "string"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "scope_id": {
+          "title": "Scope Id",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "principal_id",
+        "project_id",
+        "scope_id",
+        "session_id",
+        "updated_at"
+      ],
+      "title": "ProjectBinding",
+      "type": "object"
+    }
+  },
+  {
+    "inputSchema": {
+      "properties": {
+        "cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cursor"
+        },
+        "limit": {
+          "default": 100,
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        }
+      },
+      "title": "project_listArguments",
+      "type": "object"
+    },
+    "name": "project_list",
+    "outputSchema": {
+      "$defs": {
+        "AccessRole": {
+          "enum": [
+            "reader",
+            "writer",
+            "owner"
+          ],
+          "title": "AccessRole",
+          "type": "string"
+        },
+        "AccessibleProject": {
+          "properties": {
+            "display_name": {
+              "title": "Display Name",
+              "type": "string"
+            },
+            "project_id": {
+              "title": "Project Id",
+              "type": "string"
+            },
+            "role": {
+              "$ref": "#/$defs/AccessRole"
+            },
+            "status": {
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          "required": [
+            "project_id",
+            "display_name",
+            "status",
+            "role"
+          ],
+          "title": "AccessibleProject",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Cursor"
+        },
+        "projects": {
+          "items": {
+            "$ref": "#/$defs/AccessibleProject"
+          },
+          "title": "Projects",
+          "type": "array"
+        }
+      },
+      "required": [
+        "projects",
+        "next_cursor"
+      ],
+      "title": "ProjectListPage",
+      "type": "object"
+    }
+  }
+]

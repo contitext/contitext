@@ -26,7 +26,7 @@ registry = args.directory/'connections.json'
 
 
 def cli(*arguments):
-    result = subprocess.run([sys.executable, '-I', '-m', 'contitext.cli',
+    result = subprocess.run([sys.executable, '-I', '-m', 'contitext.cli', '--json',
         '--connections-file', str(registry), *arguments], check=True, capture_output=True, text=True)
     return json.loads(result.stdout)
 

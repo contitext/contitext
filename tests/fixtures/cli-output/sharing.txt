@@ -1,0 +1,7 @@
+Contitext sharing list: OK
+Connection: work
+Result / Members:
+PRINCIPAL_ID                          NAME   ROLE
+00000000-0000-4000-8000-000000000001  Jessy  owner
+1 member
+Full details: add --json.

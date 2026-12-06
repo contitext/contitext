@@ -1,5 +1,70 @@
 # Changelog
 
+## Unreleased — 0.12.0
+
+- Permit operator cancellation of blocked account deletions after the normal
+  deadline, and add exact-request inspection/retry without changing the original
+  identity confirmation or restoring revoked credentials.
+- Isolate maintenance item transactions and persist fair batch progress. Errors
+  or blocked accounts now print `FAILED` and exit 1 in both maintenance commands;
+  JSON documents retain their fields. Infrastructure failures stop the run.
+- Refuse human management credentials at server MCP and context REST boundaries.
+  Cap new/rotated database and external management grants at 24 hours. Add the
+  preview authenticated `/v1/management/identity` endpoint and explicit
+  `connection inspect/add --management`; terminal management enrollment no
+  longer uses MCP and is excluded from agent configuration and shared defaults.
+- Reject new connection aliases beginning with `-`, while keeping existing
+  aliases readable for explicit rename. Isolate malformed peer results in
+  `project list --all` without hiding healthy connections.
+
+- CLI commands print human-readable output by default; use `--json` for
+  machine-readable output. Scripts that parse CLI stdout must add `--json`.
+  The flag works globally and at every subcommand; errors use stderr in human
+  mode and JSON on stdout in machine mode, with unchanged exit codes.
+- Refresh installed route helpers with explicit `--json` during adapter install
+  and local upgrade. Version/upgrade helpers, MCP and native hook protocols keep
+  their machine contracts. Add terminal import progress and
+  `doctor --undeliverable` for private retry diagnostics.
+- Accept a final `--dry-run` on chat `upgrade` in both reference parsers and
+  installed instructions. Forward it unchanged to the JSON helper so preview
+  never becomes an installation. Other strict argument rules remain intact.
+
+- Add project archive/unarchive, 30-day project and workspace trash, owner-only
+  restore and explicitly confirmed permanent purge. Workspace trash overlays
+  each project's original state. Archived projects stay readable and exportable.
+- Introduce explicit `human_management` credentials for destructive management
+  operations. Context credentials, old wildcards and delegated actors do not gain
+  these rights. No destructive MCP or chat command is added.
+- Add self-service account deletion requests, immediate credential revocation,
+  operator-only cancellation within seven days, and delayed erasure through the
+  existing identity-erasure implementation. Existing shared contributions remain
+  pseudonymously attributed; cancellation never revives old credentials.
+- Add migration 0013, durable lifecycle audit/receipts and an irreversible purge
+  fence. Run `contitext migrate` after a verified backup. Downgrade is refused
+  after purge or erasure, and while lifecycle state or receipts would be lost.
+- Add `connection remove`, retired conversation routes, private undeliverable
+  pending writes and doctor diagnostics. Shared or externally managed credential
+  files require explicit ownership confirmation before removal. Missing or damaged
+  credential files do not prevent local removal; uncertain shared credentials are
+  retained and the remaining server-revocation obligation is reported.
+- Add reversible chat archive/unarchive and `list --archived` through the installed
+  helper. Accept exactly one trailing `?`, `.`, `。` or `？` on command names;
+  arguments and first-line/user-authorship boundaries remain unchanged (#29).
+- Establish the stable integration contract, deprecation policy and reviewed MCP,
+  REST OpenAPI and chat-grammar snapshots. Management and operator APIs remain
+  preview. Snapshot changes require release notes in the same change.
+- Reduce normal PR CI to Python 3.13/PostgreSQL 18 with full tests, syntax lint and
+  contracts; condition packaging rehearsals on relevant paths. Main/nightly run
+  the full matrix. Release verifies and promotes retained artifacts from a
+  successful trusted full-matrix run of the exact tagged commit.
+- This branch is a development candidate. No merge, release, production schema
+  migration or hosting rollout has been performed for 0.12.
+- Preserve imported event origins in context search results, including paginated
+  results and histories exported and imported again. Search now reports the same
+  historical attribution as context reads and portable exports, instead of
+  incorrectly labelling imported records as legacy caller-supplied data. No data
+  migration or client protocol change is required.
+
 ## 0.11.0 — 2026-12-05
 
 - Add `project package`, offline `project package-verify`, and resumable

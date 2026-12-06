@@ -336,16 +336,21 @@ def import_one(target, path, args, destination=None):
                 if state.exists():
                     raise PortabilityError('import state already exists; resume its original operation')
                 save_state(state, saved)
-            print(f'Import {identifier}; resume state: {state}', file=sys.stderr, flush=True)
+            if not getattr(args, 'json', False):
+                print(f'Import {identifier}; resume state: {state}', file=sys.stderr, flush=True)
             # Also reconciles the very first create request if its response was lost.
             result = target.create(identifier, destination, manifest, name=name)
             if result['state'] in ('aborted', 'expired'):
                 raise PortabilityError('import was aborted or expired; start a new import with a new ID')
             if result['state'] == 'staging':
                 sequence = result['next_sequence']
+                human = not getattr(args, 'json', False)
+                total = sum(1 for _ in batches(archive, manifest)) if human else None
                 for number, (body, encoding) in enumerate(batches(archive, manifest)):
                     if number >= sequence:
                         result = target.upload(identifier, number, body, encoding)
+                        if human:
+                            print(f'Uploading {number + 1}/{total} batches', file=sys.stderr, flush=True)
                 result = target.action(identifier, 'finalize')
             if result['state'] in ('verified', 'activating'):
                 result = target.action(identifier, 'activate')
@@ -367,16 +372,16 @@ def run(args):
     if args.action == 'package-verify':
         return verify_package(args.package)
     if args.action == 'import-maintenance':
-        if not args.local_operator or args.connection or not 1 <= args.limit <= 10000:
-            raise PortabilityError('maintenance requires --local-operator and a limit from 1 to 10000')
+        if not args.local_operator or args.connection or not 1 <= args.limit <= 1000:
+            raise PortabilityError('maintenance requires --local-operator and a limit from 1 to 1000')
         from contitext.config import Settings
         from contitext.db import create_database_engine, create_session_factory, require_current_schema
-        from contitext.imports import expire_imports
+        from contitext.maintenance import maintain
         engine = create_database_engine(Settings.from_env(require_auth=False).database_url)
         try:
             require_current_schema(engine)
-            with create_session_factory(engine).begin() as session:
-                return {'expired': expire_imports(session, limit=args.limit)}
+            result = maintain(create_session_factory(engine), limit=args.limit)
+            return {**result, 'expired': result['imports_expired'], 'deprecated_alias': 'Use contitext maintenance --local-operator'}
         finally:
             engine.dispose()
     if args.action == 'import':

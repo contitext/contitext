@@ -33,10 +33,11 @@ class NativeClaude:
         if self.helper:
             # Models may quote absolute paths even when shlex.join does not.
             # Permit only equivalent spellings of the installed helper prefix.
-            tokens = shlex.split(self.helper)
-            spellings = [(value, json.dumps(value)) if value.startswith('/') else (value,)
-                         for value in tokens]
-            allowed.extend('Bash('+' '.join(parts)+' *)' for parts in product(*spellings))
+            for helper in self.helper if isinstance(self.helper, list) else [self.helper]:
+                tokens = shlex.split(helper)
+                spellings = [(value, json.dumps(value)) if value.startswith('/') else (value,)
+                             for value in tokens]
+                allowed.extend('Bash('+' '.join(parts)+' *)' for parts in product(*spellings))
         system = self.protocol or (
             'You are an MCP acceptance test client. Follow each exact tool-call request. '
             'Call only the named MCP tool once using exactly the supplied JSON arguments. '

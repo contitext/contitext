@@ -9,6 +9,8 @@ import sys
 from importlib.metadata import version
 from pathlib import Path
 
+from contitext.cli_output import ArgumentParser, VersionAction, output_arguments, emit
+
 
 def migrate() -> None:
     from alembic import command
@@ -24,8 +26,8 @@ def serve() -> None:
     main(["serve", *sys.argv[1:]])
 
 
-def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(
+def build_parser():
+    parser = ArgumentParser(
         prog="contitext",
         description=(
             "Project continuity for AI agents.\n"
@@ -48,7 +50,7 @@ def main(argv: list[str] | None = None) -> None:
             "  contitext --env-file /absolute/private.env project list"
         ),
     )
-    parser.add_argument("--version", action="version", version=version("contitext"))
+    parser.add_argument("--version", action=VersionAction, version=version("contitext"))
     parser.add_argument("--env-file", type=Path, action="append", default=[], help="Explicit dotenv file; repeat for ordered overrides. Never loaded implicitly.")
     from contitext.connections import default_registry
     parser.add_argument('--connections-file', type=Path, default=default_registry(), help='Private named-connection registry.')
@@ -66,6 +68,8 @@ def main(argv: list[str] | None = None) -> None:
     add_connections(commands)
     from contitext.sharing_cli import add_arguments as add_sharing
     add_sharing(commands)
+    from contitext.lifecycle_cli import add_arguments as add_lifecycle
+    add_lifecycle(commands)
     instance = commands.add_parser('instance', help='Inspect or fork a trusted local Core deployment identity.')
     instance_commands = instance.add_subparsers(dest='instance_action', required=True)
     instance_commands.add_parser('show')
@@ -147,7 +151,8 @@ def main(argv: list[str] | None = None) -> None:
     snapshot = upgrade.add_mutually_exclusive_group()
     snapshot.add_argument("--snapshot", type=Path, help="Save a new private integrity baseline; refuses to overwrite.")
     snapshot.add_argument("--compare", type=Path, help="Compare normalized data and effective permissions with a saved baseline.")
-    commands.add_parser("doctor", help="Check configuration, database, MCP identity, and access without writing.")
+    diagnostics = commands.add_parser("doctor", help="Check configuration, database, MCP identity, and access without writing.")
+    diagnostics.add_argument("--undeliverable", action="store_true", help="Show private undeliverable directories and reason counts; never replay writes.")
     client = commands.add_parser("client-config", help="Print generic MCP client JSON without embedding secrets.")
     transport = client.add_mutually_exclusive_group(required=True)
     transport.add_argument("--connection", type=Path, help="Existing stdio or HTTP connection profile.")
@@ -176,6 +181,13 @@ def main(argv: list[str] | None = None) -> None:
     admin_commands = admin.add_subparsers(dest="admin_command", required=True)
     seed = admin_commands.add_parser("seed", help="Apply the configured seed document.")
     seed.add_argument("--if-empty", action="store_true")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = build_parser()
+    argv = list(sys.argv[1:] if argv is None else argv)
+    output_arguments(parser, argv)
     args = parser.parse_args(argv)
     if args.command == "resolve" and not 0.1 <= args.timeout <= 30:
         parser.error("--timeout must be between 0.1 and 30 seconds")
@@ -204,6 +216,23 @@ def main(argv: list[str] | None = None) -> None:
         except (ResolutionError, OSError, ValueError, TimeoutError) as error:
             parser.error(str(error) if isinstance(error, (ResolutionError, ValueError)) else 'version probe unavailable')
         return
+    if getattr(args, 'lifecycle', False):
+        from contitext.lifecycle_cli import run as run_lifecycle
+        from contitext.resolution import ResolutionError
+        from contitext.auth import AuthenticationError
+        from contitext.audit import AuditUnavailableError
+        from contitext.service import WriterFencedError
+        from sqlalchemy.exc import SQLAlchemyError
+        try:
+            result = run_lifecycle(args)
+            emit(args, result)
+            if args.command == 'maintenance' and (result.get('errors') or result.get('accounts_blocked', 0)):
+                raise SystemExit(1)
+        except (ResolutionError, ValueError, OSError, AuthenticationError) as error:
+            parser.error(str(error))
+        except (SQLAlchemyError, AuditUnavailableError, WriterFencedError):
+            parser.error('lifecycle storage is unavailable; check migrations and preserve saved requests')
+        return
     if args.command == 'project' and args.action in {'package','package-verify','import','import-maintenance'}:
         from contitext.package_cli import run as run_portability
         from contitext.resolution import ResolutionError
@@ -213,7 +242,10 @@ def main(argv: list[str] | None = None) -> None:
         from contitext.service import WriterFencedError
         from sqlalchemy.exc import SQLAlchemyError
         try:
-            print(json.dumps(run_portability(args), indent=2))
+            result = run_portability(args)
+            emit(args, result)
+            if args.action == 'import-maintenance' and (result.get('errors') or result.get('accounts_blocked', 0)):
+                raise SystemExit(1)
         except (ResolutionError, ValueError, AuthenticationError, GrantDeniedError, ProjectNotFoundError,
                 ConfigurationError, ResourceLimitError, WriterFencedError) as error:
             parser.error(str(error))
@@ -226,7 +258,7 @@ def main(argv: list[str] | None = None) -> None:
         from contitext.sharing_cli import run as run_sharing
         from contitext.resolution import ResolutionError
         try:
-            print(json.dumps(run_sharing(args), indent=2))
+            emit(args, run_sharing(args))
         except (ResolutionError, OSError, ValueError) as error:
             parser.error(str(error))
         return
@@ -234,7 +266,7 @@ def main(argv: list[str] | None = None) -> None:
         from contitext.connections import manage as manage_connections
         from contitext.resolution import ResolutionError
         try:
-            print(json.dumps(manage_connections(args), indent=2))
+            emit(args, manage_connections(args))
         except (ResolutionError, OSError, ValueError) as error:
             parser.error(str(error))
         return
@@ -246,7 +278,7 @@ def main(argv: list[str] | None = None) -> None:
                 if args.local_operator:
                     raise ResolutionError('--all lists named connections; it cannot be combined with --local-operator')
                 import asyncio
-                print(json.dumps(asyncio.run(all_projects(args)), indent=2))
+                emit(args, asyncio.run(all_projects(args)))
                 return
             selected = selected_for_cli(args)
             if selected is not None:
@@ -258,7 +290,7 @@ def main(argv: list[str] | None = None) -> None:
                 metadata = selection_metadata(name, profile, args.connection_source, result.get('project_id'))
                 if 'projects' in result:
                     result['projects'] = [{**p, 'label': f"{name} · {p['project_id']}"} for p in result['projects']]
-                print(json.dumps({**result, **metadata}, indent=2))
+                emit(args, {**result, **metadata})
                 return
         except (ResolutionError, OSError, ValueError) as error:
             parser.error(str(error))
@@ -266,7 +298,7 @@ def main(argv: list[str] | None = None) -> None:
         from contitext.plugin_export import export
         from contitext.resolution import ResolutionError
         try:
-            print(json.dumps(export(args), indent=2))
+            emit(args, export(args))
         except (ResolutionError, OSError, ValueError):
             parser.error('plugin export failed; check explicit paths, private state and a new output directory')
         return
@@ -317,7 +349,7 @@ def main(argv: list[str] | None = None) -> None:
                         raise ResolutionError("no captured binding; start the session with the configured hook first")
                 run_supervised(args, json.dumps(event).encode())
                 result = status(args.state_dir)
-            print(json.dumps(result, indent=2))
+            emit(args, result)
         except ResolutionError as exc:
             parser.error(str(exc))
         except OSError:
@@ -331,7 +363,7 @@ def main(argv: list[str] | None = None) -> None:
             result = edit_mapping(args) if args.command == "mapping" else asyncio.run(resolve_command(args))
         except ResolutionError as exc:
             parser.error(str(exc))
-        print(json.dumps(result, sort_keys=True))
+        emit(args, result)
         if args.command == "resolve" and result["status"] in {"unmatched", "ambiguous"}:
             raise SystemExit(1)
         return
@@ -377,7 +409,7 @@ def main(argv: list[str] | None = None) -> None:
                 if args.snapshot:
                     write_snapshot(result, args.snapshot)
             elif args.command == "doctor":
-                result = doctor()
+                result = doctor(connections_file=args.connections_file)
             elif args.command == "client-config":
                 result = client_config(args)
             elif args.command == "credential":
@@ -404,12 +436,17 @@ def main(argv: list[str] | None = None) -> None:
             parser.error("database operation failed; check connectivity, migrations, and identifiers")
         except OSError:
             parser.error("cannot access configuration output; check directory and permissions")
-        print(json.dumps(result, sort_keys=True))
+        emit(args, result)
         if args.command in {"doctor", "upgrade-check"} and not result["ok"]:
             raise SystemExit(1)
         return
     if args.command == "migrate":
-        migrate()
+        try:
+            migrate()
+        except Exception:
+            emit(args, {"status": "error", "message": "Migration failed; check database connectivity, schema and operator configuration."}, error=True)
+            raise SystemExit(1) from None
+        emit(args, {"status": "ok", "message": "Database migrations applied."})
     elif args.command == "serve":
         import uvicorn
 
@@ -431,13 +468,18 @@ def main(argv: list[str] | None = None) -> None:
 
         run_mcp()
     elif args.command == "mcp-smoke":
-        from contitext.mcp_smoke import main as run_smoke
-
-        run_smoke()
+        from contitext.mcp_smoke import run_smoke
+        import asyncio
+        try:
+            asyncio.run(run_smoke())
+        except Exception:
+            emit(args, {"status": "error", "message": "MCP smoke check failed; check the disposable test deployment and its credentials."}, error=True)
+            raise SystemExit(1) from None
+        emit(args, {"status": "ok", "message": "All eight MCP tools passed the smoke check."})
     elif args.command == "admin":
         from contitext.admin import main as run_admin
 
-        run_admin([args.admin_command, *(["--if-empty"] if args.if_empty else [])], prog="contitext admin")
+        run_admin([args.admin_command, *(["--if-empty"] if args.if_empty else [])] + (["--json"] if args.json else []), prog="contitext admin")
 
 
 if __name__ == "__main__":

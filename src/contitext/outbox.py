@@ -10,7 +10,7 @@ import stat
 import tempfile
 
 from contitext.resolution import ResolutionError, connection_key, load_connection, mapping_lock, read_local_json
-from contitext.session_client import call
+from contitext.session_client import call, TargetUnavailable
 
 MAX_PENDING = 256
 
@@ -51,6 +51,8 @@ def atomic_json(path, value):
 
 
 def remember(args, connection, binding):
+    from contitext.undeliverable import register
+    register(connection, args.state_dir)
     path = state_path(args.state_dir, connection, binding['scope_id'])
     with mapping_lock(path):
         if path.exists() or path.is_symlink():read_local_json(path,private=True)
@@ -76,7 +78,14 @@ def stage(args, event):
         return None
     scope, session = identity(args.client,event)
     from contitext.routes import effective_connection, pinned_route
+    from contitext.undeliverable import retired, move
+    retirement = retired(args.connection)
+    if retirement is not None:
+        move(args.state_dir, key=retirement['connection'], reason='connection_removed', scope=scope)
+        raise ResolutionError('connection removed; pending writes are undeliverable and were not redirected')
     connection = effective_connection(args.connection,scope)
+    from contitext.undeliverable import register
+    register(connection, args.state_dir)
     path = state_path(args.state_dir, connection, scope)
     with mapping_lock(path), mapping_lock(args.state_dir / 'outbox'):
         from contitext.state_migration import blocked
@@ -118,9 +127,15 @@ def stage(args, event):
 
 async def flush(client, args, connection, binding):
     from contitext.routes import guard
-    async with guard(client,connection,binding['scope_id'],binding=binding):
-        with mapping_lock(args.state_dir / 'outbox'):
-            return await _flush(client,args,connection,binding)
+    from contitext.session_client import TargetUnavailable
+    try:
+        async with guard(client,connection,binding['scope_id'],binding=binding):
+            with mapping_lock(args.state_dir / 'outbox'):
+                return await _flush(client,args,connection,binding)
+    except TargetUnavailable as error:
+        from contitext.undeliverable import move
+        move(args.state_dir,key=connection_key(connection),reason=error.reason,project=binding['project_id'])
+        raise
 
 
 async def _flush(client, args, connection, binding):
@@ -156,6 +171,8 @@ async def _flush(client, args, connection, binding):
                 path.unlink(missing_ok=True)
                 sync_directory(directory)
                 sent += 1
+        except TargetUnavailable:
+            raise
         except (OSError, ResolutionError, KeyError, TypeError, AttributeError):
             continue  # Preserve unacknowledged work for a later attempt.
     return sent
@@ -165,8 +182,10 @@ def status(directory):
     private_directory(directory)
     from contitext.hook_diagnostics import last_run
     diagnostic = last_run(directory)
+    from contitext.undeliverable import report
     return {'pending':sum(1 for _ in directory.glob('*.pending.json')),
             'sessions':sum(1 for _ in directory.glob('*.state.json')),
+            'undeliverable': {k:v for k,v in report(directory).items() if k != 'directory'},
             'limit':MAX_PENDING,
             'last_run': diagnostic,
             'note':'Local counts only; pending items may be offline, revoked or pinned to an old binding. No content is printed.'}

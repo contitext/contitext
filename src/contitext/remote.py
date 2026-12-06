@@ -217,6 +217,10 @@ class ClientVersionGuard:
         self.app = app
 
     async def __call__(self, scope, receive, send):
+        if scope['type'] == 'http':
+            token = get_access_token()
+            if isinstance(token, CoreAccessToken) and token.identity.purpose != 'context':
+                return await JSONResponse({'error': 'insufficient_scope'}, 403)(scope, receive, send)
         if scope['type'] != 'http' or scope['method'] != 'POST':
             return await self.app(scope, receive, send)
         from mcp.types import Implementation
@@ -291,6 +295,8 @@ def create_remote_app(factory, settings: RemoteSettings, *, introspection_client
             return JSONResponse({'error':'authentication_required'},401)
         if 'contitext' not in token.scopes:
             return JSONResponse({'error':'insufficient_scope'},403)
+        if token.identity.purpose != 'context':
+            return JSONResponse({'error':'insufficient_scope'},403)
         try:
             from contitext.management_http import _pins
             from contitext.management_v1 import ManagementConflictError
@@ -358,6 +364,8 @@ def create_remote_app(factory, settings: RemoteSettings, *, introspection_client
         return JSONResponse({'ok':ok},status_code=200 if ok else 503)
     from contitext.management_http import install_remote
     install_remote(server,factory)
+    from contitext.lifecycle_http import install_remote as install_lifecycle
+    install_lifecycle(server,factory)
     from contitext.import_worker import ImportWorker
     from contitext.import_http import install_remote as install_imports
     import_worker = ImportWorker(factory)

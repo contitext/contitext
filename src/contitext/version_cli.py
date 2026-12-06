@@ -1,6 +1,7 @@
 """Read version information without credentials, or probe one explicit MCP profile."""
 import asyncio
 import json
+import sys
 from pathlib import Path
 
 from contitext.versioning import RUNTIME_KEY, CONNECTOR_KEY, public_version, upgrade_guidance, CompatibilityError
@@ -50,7 +51,7 @@ def run(args):
         if args.json:
             print(json.dumps(value, sort_keys=True))
         elif value.get('error'):
-            print(value['error'])
+            print(value['error'], file=sys.stderr)
         elif value['status'] == 'update_available':
             # Explicit checks also share the daily notice budget.
             message = updates.notice()

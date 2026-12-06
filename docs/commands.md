@@ -4,6 +4,16 @@ Contitext has two distinct interfaces: a terminal CLI and instructions that an
 agent follows in a conversation. Neither interface infers a project from the
 working directory, and the terminal CLI does not set a default chat project.
 
+## Output formats (0.12 candidate)
+
+Terminal commands show summaries, tables and next steps by default. Add `--json`
+for scripts or configuration-file generation; it is accepted before the command
+and on every subcommand. The document content is unchanged. Failures go to stderr
+in human mode and to stdout as JSON in machine mode, with the same exit codes.
+There is no TTY or pipe detection. MCP and native hook protocols are unchanged.
+See the [0.12 upgrade notes](upgrading-to-0.12.md#terminal-output-and-installed-helpers)
+for adapter refresh and script migration.
+
 ## Everyday project workflow
 
 In an agent chat connected to your server:

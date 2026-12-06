@@ -1,0 +1,11 @@
+Contitext doctor: 1 failed checks, warnings present
+Version       —
+Build commit  —
+Installation  —
+Update check  unknown
+! Schema: Expected schema: 0013
+! 3 undeliverable writes. Inspect: contitext doctor --undeliverable
+Undeliverable:
+COUNT  DIRECTORY
+3      /private/outbox/undeliverable
+1 undeliverable

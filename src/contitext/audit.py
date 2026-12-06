@@ -87,13 +87,15 @@ def append(session, facts, *, visibility='security', workspace_id=None, project_
            event_id=None, subject_principal_id=None, subject_credential_id=None, subject_credential_kind=None,
            related_credential_id=None, previous_role=None, new_role=None,
            authorization_revision=None, operator_reference=None,
-           import_id=None, import_events=None, import_bytes=None):
+           import_id=None, import_events=None, import_bytes=None, lifecycle_operation_id=None):
     # The fixed schema has no arbitrary JSON/details field. Denials deliberately
     # discard targets even when the caller supplied a plausible reference.
     if facts['outcome'] != 'success':
         visibility, workspace_id, project_id, event_id, subject_principal_id = 'security', None, None, None, None
         subject_credential_id = subject_credential_kind = related_credential_id = None
         import_id = import_events = import_bytes = None
+        # The validated request UUID correlates a failed lifecycle operation;
+        # it is not a claim about a visible target or a content field.
     def identifier(key):
         return UUID(facts[key]) if facts.get(key) else None
     row = OperationAudit(id=uuid4(), correlation_id=identifier('correlation_id'),
@@ -108,7 +110,7 @@ def append(session, facts, *, visibility='security', workspace_id=None, project_
         previous_role=previous_role, new_role=new_role,
         authorization_revision=authorization_revision, operation=facts['operation'],
         outcome=facts['outcome'], visibility=visibility,
-        import_id=import_id, import_events=import_events, import_bytes=import_bytes)
+        import_id=import_id, import_events=import_events, import_bytes=import_bytes, lifecycle_operation_id=lifecycle_operation_id)
     try:
         session.add(row)
         session.flush()
@@ -141,7 +143,7 @@ def operator_success(session, operation, *, actor=None, identity=None, **targets
     return append(session, facts, operator_reference=uuid5(instance, 'operator:' + actor), **target)
 
 
-def denied(factory, identity, operation, *, operator_actor=None, outcome='denied'):
+def denied(factory, identity, operation, *, operator_actor=None, outcome='denied', lifecycle_operation_id=None):
     """Best-effort recording after rollback; a denial remains a denial on failure."""
     marker = denial_marker.get()
     if marker is not None and marker.get('recorded'):
@@ -153,7 +155,7 @@ def denied(factory, identity, operation, *, operator_actor=None, outcome='denied
             if operator_actor is not None:
                 facts['actor_kind'], facts['credential_kind'] = 'trusted_operator', 'trusted_operator'
                 reference = uuid5(_instance(session), 'operator:' + operator_actor)
-            append(session, facts, operator_reference=reference)
+            append(session, facts, operator_reference=reference, lifecycle_operation_id=lifecycle_operation_id)
         if marker is not None:
             marker['recorded'] = True
     except Exception:

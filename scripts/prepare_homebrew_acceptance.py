@@ -9,7 +9,18 @@ import sys
 
 path = Path(sys.argv[1])
 source = path.read_text()
+client_config = '"$cli" client-config --config-file "$root/private.env" --executable "$cli" > "$root/client.json"'
+# Public baselines before 0.12 emit JSON but do not accept --json. Clean installs
+# and later baselines require explicit machine output. Inspect only help options,
+# never try parsing a command's human output or rerun a failed operation.
+json_client_config = '''client_config_help="$("$cli" client-config --help)"
+if [[ "$client_config_help" == *"--json"* ]]; then
+  "$cli" client-config --json --config-file "$root/private.env" --executable "$cli" > "$root/client.json"
+else
+  "$cli" client-config --config-file "$root/private.env" --executable "$cli" > "$root/client.json"
+fi'''
 replacements = {
+    client_config: json_client_config,
     '"$python" "$GITHUB_WORKSPACE/scripts/data_snapshot.py" "$root/before.json"':
         '"$cli" --env-file "$root/private.env" upgrade-check --snapshot "$root/before.json"',
     '"$cli" --env-file "$root/private.env" doctor':

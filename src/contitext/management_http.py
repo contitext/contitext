@@ -87,8 +87,21 @@ async def handle(request,identity,factory,action,model):
     return JSONResponse({'error':code},status,headers=headers)
 
 
+async def identity_document(request, identity, factory):
+    try:
+        pins = await anyio.to_thread.run_sync(partial(_pins, factory, identity, request.headers))
+    except ManagementConflictError:
+        return JSONResponse({'error': 'connection_identity_changed'}, 409)
+    return JSONResponse({'verified': True, 'connection_protocol': 1,
+        'instance_id': pins['x-contitext-instance'], 'principal_id': pins['x-contitext-principal'],
+        'purpose': identity.purpose}, headers=pins)
+
+
 def install_rest(app,factory,principal):
     from fastapi import Depends
+    @app.get(ROOT + '/identity')
+    async def management_identity(request: HTTPRequest, identity=Depends(principal)):
+        return await identity_document(request, identity, factory)
     def endpoint(action,model):
         async def call(request: HTTPRequest,identity=Depends(principal)):
             return await handle(request,identity,factory,action,model)
@@ -102,6 +115,14 @@ def install_rest(app,factory,principal):
 def install_remote(server,factory):
     from mcp.server.auth.middleware.auth_context import get_access_token
     from contitext.remote import CoreAccessToken
+    @server.custom_route(ROOT + '/identity', methods=['GET'])
+    async def management_identity(request):
+        token = get_access_token()
+        if not isinstance(token, CoreAccessToken):
+            return JSONResponse({'error': 'authentication_required'}, 401)
+        if 'contitext' not in token.scopes:
+            return JSONResponse({'error': 'insufficient_scope'}, 403)
+        return await identity_document(request, token.identity, factory)
     def endpoint(action,model):
         async def call(request):
             token=get_access_token()

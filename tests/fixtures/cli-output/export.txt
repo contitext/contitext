@@ -1,0 +1,6 @@
+Contitext export: OK
+Status: ok
+Events: 12
+Projects: 2
+Output: /private/reader
+Full details: add --json.

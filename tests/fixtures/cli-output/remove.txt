@@ -1,0 +1,2 @@
+Removed the local connection work. Nothing on the server was deleted.
+- Credential could not be revoked; revoke it in the control panel.

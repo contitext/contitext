@@ -34,6 +34,9 @@ from contitext.service import ContextService
 
 def create_mcp_server(service: ContextService, principal: PrincipalIdentity | Callable[[], PrincipalIdentity],
                       *, run_in_threads: bool = False, instance_id=None, **server_options) -> FastMCP:
+    from contitext.auth import require_context
+    if not callable(principal):
+        require_context(principal)
     server = FastMCP("contitext", log_level="WARNING", **server_options)
     from contitext import __version__
     from contitext.versioning import RUNTIME_KEY, version_document, check_client, CompatibilityError
@@ -78,7 +81,7 @@ def create_mcp_server(service: ContextService, principal: PrincipalIdentity | Ca
 
     def identity() -> PrincipalIdentity:
         try:
-            return principal() if callable(principal) else principal
+            return require_context(principal() if callable(principal) else principal)
         except AuthenticationError:
             if audit_factory is not None:
                 from contitext.audit import denied
@@ -197,7 +200,8 @@ def create_mcp_server(service: ContextService, principal: PrincipalIdentity | Ca
     @server._mcp_server.list_tools()
     async def authenticated_catalog():
         compatibility = client_compatibility()
-        metadata = {"io.contitext/principal_id": str(identity().principal_id), RUNTIME_KEY: version_document()}
+        metadata = {"io.contitext/principal_id": str(identity().principal_id), RUNTIME_KEY: version_document(), "io.contitext/lifecycle": 1,
+            "io.contitext/credential_purpose": identity().purpose}
         if compatibility is not None:
             metadata['io.contitext/client_compatibility'] = compatibility
         if instance_id is not None:

@@ -415,33 +415,39 @@ def run(args):
     if args.json:
         print(json.dumps(result, indent=2))
     else:
-        if result['status'] == 'planned':
-            if result['target_version'] == result['previous_version']:
-                print('Already at ' + result['target_version'] + '; only managed instructions would be refreshed.')
-            else:
-                print('Planned local upgrade: ' + str(result['target_version']) + '. No package or instructions changed.')
-            print('Installation method: ' + result['install_method'])
-            for command in result['plan']:
-                print('  ' + shlex.join(command))
-        elif result['status'] in {'upgraded', 'up_to_date'}:
-            print('Contitext ' + result['installed_version'] + ' is installed locally.')
-            clients = result['instructions']['updated']
-            print('Managed instructions refreshed: ' + (', '.join(clients) if clients else 'no changes needed') + '.')
-            print(result['activation']['instructions'])
+        from contextlib import redirect_stdout
+        with redirect_stdout(sys.stdout if result["status"] in {"planned", "upgraded", "up_to_date"} else sys.stderr):
+            render_upgrade(result)
+    return 0 if result["status"] in {"planned", "upgraded", "up_to_date"} else 1
+
+
+def render_upgrade(result):
+    if result['status'] == 'planned':
+        if result['target_version'] == result['previous_version']:
+            print('Already at ' + result['target_version'] + '; only managed instructions would be refreshed.')
         else:
-            print(result['error'])
-            if result['instructions'] and result['instructions'].get('errors'):
-                print('Instruction files needing repair: ' + ', '.join(result['instructions']['errors']) + '.')
-            if result['installed_version']:
-                print('Installed locally: ' + result['installed_version'] + '; follow-up is still required.')
-            if result.get('log'):
-                print('Private log: ' + result['log'])
-            print('Manual guidance: ' + (result['manual']['command'] or result['manual']['documentation']))
-            for step in result.get('operator_steps', []):
-                print(step)
-        if cross := result.get('cross_series'):
-            verb = 'Crossed' if result['status'] == 'upgraded' else 'Requested crossing'
-            print(verb + ' from ' + cross['from'] + ' to ' + cross['to'] + '. Release notes: ' + result['release_notes'])
-        if result['status'] in {'planned', 'upgraded', 'up_to_date'} and 'cross_series' not in result and (newer := result.get('new_series_available')):
-            print(newer['version'] + ' is available: run contitext upgrade latest (see upgrade guide: ' + newer['upgrade_guide'] + ').')
-    return 0 if result['status'] in {'planned', 'upgraded', 'up_to_date'} else 1
+            print('Planned local upgrade: ' + str(result['target_version']) + '. No package or instructions changed.')
+        print('Installation method: ' + result['install_method'])
+        for command in result['plan']:
+            print('  ' + shlex.join(command))
+    elif result['status'] in {'upgraded', 'up_to_date'}:
+        print('Contitext ' + result['installed_version'] + ' is installed locally.')
+        clients = result['instructions']['updated']
+        print('Managed instructions refreshed: ' + (', '.join(clients) if clients else 'no changes needed') + '.')
+        print(result['activation']['instructions'])
+    else:
+        print(result['error'])
+        if result['instructions'] and result['instructions'].get('errors'):
+            print('Instruction files needing repair: ' + ', '.join(result['instructions']['errors']) + '.')
+        if result['installed_version']:
+            print('Installed locally: ' + result['installed_version'] + '; follow-up is still required.')
+        if result.get('log'):
+            print('Private log: ' + result['log'])
+        print('Manual guidance: ' + (result['manual']['command'] or result['manual']['documentation']))
+        for step in result.get('operator_steps', []):
+            print(step)
+    if cross := result.get('cross_series'):
+        verb = 'Crossed' if result['status'] == 'upgraded' else 'Requested crossing'
+        print(verb + ' from ' + cross['from'] + ' to ' + cross['to'] + '. Release notes: ' + result['release_notes'])
+    if result['status'] in {'planned', 'upgraded', 'up_to_date'} and 'cross_series' not in result and (newer := result.get('new_series_available')):
+        print(newer['version'] + ' is available: run contitext upgrade latest (see upgrade guide: ' + newer['upgrade_guide'] + ').')

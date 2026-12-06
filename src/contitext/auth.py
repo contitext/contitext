@@ -43,10 +43,17 @@ class PrincipalIdentity:
     authorization_policy: str = 'legacy-v1'
     project_ids: frozenset[UUID] | None = None
     resource: str | None = None
+    purpose: str = "context"
 
     def require_operation(self, operation: str) -> None:
         if self.operations is not None and operation not in self.operations:
             raise GrantDeniedError("credential does not permit this operation")
+
+
+def require_context(identity):
+    if identity.purpose != 'context':
+        raise GrantDeniedError('human management credentials cannot access context or MCP; use a separate context credential')
+    return identity
 
 
 def credential_identity(principal, credential, *, kind='database', resource=None):
@@ -55,7 +62,7 @@ def credential_identity(principal, credential, *, kind='database', resource=None
         frozenset(UUID(v) for v in credential.workspace_ids) if credential.workspace_ids is not None else None,
         frozenset(credential.operations) if credential.operations is not None else None,
         credential.id,kind,credential.authorization_policy,
-        frozenset(UUID(v) for v in credential.project_ids) if credential.project_ids is not None else None, resource)
+        frozenset(UUID(v) for v in credential.project_ids) if credential.project_ids is not None else None, resource, credential.purpose)
 
 
 @dataclass(frozen=True)
@@ -144,6 +151,8 @@ def active_principal(session, principal_id, *, required=True, lock=True):
         raise AuthenticationError("authenticated principal is not provisioned")
     if item is not None and item.erased_at is not None:
         raise AuthenticationError("principal is erased")
+    if item is not None and item.deletion_requested_at is not None:
+        raise AuthenticationError("account deletion is pending; contact the operator to cancel within the cancellation window")
     return item
 
 
@@ -158,7 +167,9 @@ class LiveTokenStore:
         from sqlalchemy.exc import SQLAlchemyError
         try:
             with self.session_factory() as session:
-                active_principal(session, identity.principal_id, required=False, lock=False)
+                principal = active_principal(session, identity.principal_id, required=False, lock=False)
+                if principal is not None and principal.config_revoked_at is not None:
+                    raise AuthenticationError("configuration credentials were revoked; issue a new database credential")
         except SQLAlchemyError:
             raise AuthenticationError("identity authentication unavailable; check database and migrations") from None
         return identity

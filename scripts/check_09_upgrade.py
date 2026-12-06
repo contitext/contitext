@@ -144,7 +144,7 @@ def verify(directory):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--baseline-python', type=Path)
-    parser.add_argument('--baseline', choices=['0.9.0', '0.9.1', '0.10.0', '0.10.4'], required=True)
+    parser.add_argument('--baseline', choices=['0.9.0', '0.9.1', '0.10.0', '0.10.4', '0.11.0'], required=True)
     parser.add_argument('--directory', type=Path, required=True)
     parser.add_argument('--seed', action='store_true')
     args = parser.parse_args()

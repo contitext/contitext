@@ -261,7 +261,7 @@ def test_additive_upgrade_preserves_snapshot_and_tombstone_blocks_downgrade(migr
         preview=operator.preview_erasure(ErasureTarget(actor='test-operator',principal_id=principal_id))
         operator.erase_identity(ErasureRequest(actor='test-operator',operation_id='old-erasure',principal_id=principal_id,
             expected_revision=preview.revision,local_only=True,expected_dormant_project_ids=frozenset()))
-        with pytest.raises(RuntimeError,match='audit history|erased identities'):
+        with pytest.raises(RuntimeError,match='audit history|erased identities|lifecycle purge or erasure'):
             command.downgrade(config,'0006_hosting_policy')
     finally:
         engine.dispose()
@@ -427,7 +427,7 @@ def test_reader_marks_existing_copy_stale_after_erasure(erasure,monkeypatch,tmp_
         op.erase_identity(request_for(op,bob))
     monkeypatch.setattr(reader.time,'sleep',sleep)
     output=tmp_path/'reader'
-    assert reader.run(SimpleNamespace(output=output,watch=10,project=None))==0
+    assert reader.run(SimpleNamespace(output=output,watch=10,project=None,json=True))==0
     outcomes=[json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert [x['status'] for x in outcomes]==['ok','error']
     assert 'Refresh failed' in (output/'SYNC-STATUS.md').read_text()

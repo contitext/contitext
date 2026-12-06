@@ -111,15 +111,24 @@ async def progress_event(args, event):
         return {}
     scope, _ = identity(args.client, event)
     from contitext.routes import effective_connection
+    from contitext.undeliverable import retired, move
+    from contitext.session_client import TargetUnavailable
+    from contitext.resolution import connection_key, ResolutionError
+    retirement = retired(args.connection)
+    if retirement:
+        count = move(args.state_dir, key=retirement['connection'], reason='connection_removed', scope=scope)
+        raise ResolutionError(f'connection removed; {count} pending writes moved to the private undeliverable directory')
     connection = effective_connection(args.connection,scope)
-    async with hook_connection(connection) as client:
-        binding = await call(client, 'project_current', {'scope_id':scope})
-        from contitext.outbox import flush, remember
-        await flush(client, args, connection, binding)
-        if await call(client, 'project_current', {'scope_id':scope}) == binding:
-            # A manual switch does not retag old pending work. Only subsequent
-            # captures use this refreshed, explicitly selected binding.
-            remember(args, connection, binding)
+    try:
+        async with hook_connection(connection) as client:
+            binding = await call(client, 'project_current', {'scope_id':scope})
+            from contitext.outbox import flush, remember
+            await flush(client, args, connection, binding)
+            if await call(client, 'project_current', {'scope_id':scope}) == binding:
+                remember(args, connection, binding)
+    except TargetUnavailable as error:
+        count = move(args.state_dir, key=connection_key(connection), reason=error.reason, scope=scope)
+        raise ResolutionError(f'{error}; {count} pending writes moved to the private undeliverable directory') from None
     return {}
 
 

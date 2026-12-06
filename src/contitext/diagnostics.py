@@ -15,13 +15,19 @@ from contitext.models import Principal, Workspace, WorkspaceMember
 from contitext.migrations import HEAD_REVISION
 
 
-def doctor() -> dict:
+def doctor(*, connections_file=None) -> dict:
     checks = []
     from contitext.version_cli import local_report
     report = local_report()
     runtime = {'version': report['local']['version'], 'build_commit': report['local']['commit'],
         'built_at': report['local']['built_at'], 'install_method': report['installation']['install_method'],
         'update': report['update']}
+
+    from contitext.connections import default_registry
+    from contitext.undeliverable import all_reports
+    from contitext.resolution import ResolutionError
+    try: runtime['undeliverable'] = all_reports(connections_file or default_registry())
+    except (OSError, ResolutionError): runtime['undeliverable'] = {'unavailable': True}
 
     def check(name, passed, detail):
         checks.append({"check": name, "ok": passed, "detail": detail})

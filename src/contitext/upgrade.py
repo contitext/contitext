@@ -18,7 +18,7 @@ FORMAT = "contitext-upgrade-snapshot-v1"
 TABLES = ("projects", "principals", "project_acl", "scope_bindings", "context_events",
           "projection_offsets", "credentials", "credential_audit")
 CHECKS = (*TABLES, "effective_project_access", "project_creation_access")
-SUPPORTED = {"0001_foundation", "0002_credentials", "0003_workspaces", "0004_context_metadata", "0005_hosting_identity", "0006_hosting_policy", "0007_identity_erasure", "0008_instance_identity", "0009_collaboration_actors", "0010_authenticated_audit", "0011_authorized_sharing", HEAD_REVISION}
+SUPPORTED = {"0001_foundation", "0002_credentials", "0003_workspaces", "0004_context_metadata", "0005_hosting_identity", "0006_hosting_policy", "0007_identity_erasure", "0008_instance_identity", "0009_collaboration_actors", "0010_authenticated_audit", "0011_authorized_sharing", "0012_project_imports", HEAD_REVISION}
 
 
 def _fingerprint(rows):
@@ -43,7 +43,7 @@ def inspect_upgrade(database_url: str) -> dict:
                 report["errors"].append("unsupported or uninitialized schema; use a fresh database for initialization or the matching release's upgrade procedure")
                 return report
             report["instance_id"] = str(session.scalar(text("SELECT instance_id FROM core_instance WHERE singleton=1"))) if "core_instance" in tables else None
-            namespaced = revision in {"0003_workspaces", "0004_context_metadata", "0005_hosting_identity", "0006_hosting_policy", "0007_identity_erasure", "0008_instance_identity", "0009_collaboration_actors", "0010_authenticated_audit", "0011_authorized_sharing", HEAD_REVISION}
+            namespaced = revision in {"0003_workspaces", "0004_context_metadata", "0005_hosting_identity", "0006_hosting_policy", "0007_identity_erasure", "0008_instance_identity", "0009_collaboration_actors", "0010_authenticated_audit", "0011_authorized_sharing", "0012_project_imports", HEAD_REVISION}
             workspaces = dict(session.execute(text("SELECT id::text, slug FROM workspaces")).all()) if namespaced else {}
             workspace_policies = dict(session.execute(text("SELECT id::text, authorization_policy FROM workspaces")).all()) if "actor_delegations" in tables else {}
             project_rows = list(session.scalars(text("SELECT row_to_json(p) FROM projects p")))
@@ -64,6 +64,19 @@ def inspect_upgrade(database_url: str) -> dict:
             project_workspaces = {str(p["id"]): str(p["workspace_id"]) for p in project_rows} if namespaced else {}
 
             def normalize(table, row):
+                if table in ('projects', 'workspaces'):
+                    row.pop('lifecycle_revision', None)
+                    if row.get('lifecycle_state', 'active') == 'active':
+                        row.pop('lifecycle_state', None)
+                    for field in ('lifecycle_restore_state', 'lifecycle_changed_at', 'lifecycle_changed_by', 'purge_after'):
+                        if row.get(field) is None:
+                            row.pop(field, None)
+                if table == 'principals':
+                    for field in ('config_revoked_at', 'deletion_requested_at', 'deletion_execute_after', 'deletion_request_id'):
+                        if row.get(field) is None:
+                            row.pop(field, None)
+                if table in ('credentials', 'external_grants') and row.get('purpose', 'context') == 'context':
+                    row.pop('purpose', None)
                 if table == 'principals' and row.get('actor_kind', 'legacy') == 'legacy':
                     row.pop('actor_kind', None)
                     row.pop('classification_revision', None)
@@ -135,7 +148,7 @@ def inspect_upgrade(database_url: str) -> dict:
                 EXISTS (SELECT 1 FROM actor_delegations)""")))
             audit_policy = dict(session.execute(text("SELECT security_retention_days,security_max_records FROM audit_policy WHERE singleton=1")).mappings().one()) if 'audit_policy' in tables else {'security_retention_days':30,'security_max_records':10000}
             permission_audit = session.scalars(text("SELECT row_to_json(a) FROM operation_audit a WHERE visibility<>'security'")) if 'operation_audit' in tables else ()
-            report['audit'] = {'policy': audit_policy, 'permission_history': _fingerprint(({k:v for k,v in row.items() if k not in ('import_id','import_events','import_bytes') or v is not None} for row in permission_audit))}
+            report['audit'] = {'policy': audit_policy, 'permission_history': _fingerprint(({k:v for k,v in row.items() if k not in ('import_id','import_events','import_bytes','lifecycle_operation_id') or v is not None} for row in permission_audit))}
             if 'management_operations' in tables:
                 revisions = session.scalars(text("""SELECT json_build_object('kind','workspace','id',id,'revision',membership_revision) FROM workspaces
                     UNION ALL SELECT json_build_object('kind','project','id',id,'revision',access_revision) FROM projects"""))
@@ -145,6 +158,10 @@ def inspect_upgrade(database_url: str) -> dict:
                 report['imports'] = {table: _fingerprint(session.scalars(text(f'SELECT row_to_json(t) FROM {table} t')))
                     for table in ('project_imports', 'project_import_batches', 'context_event_origins')}
                 report['imports_completed'] = session.scalar(text('SELECT imports_completed FROM core_instance WHERE singleton=1'))
+            if 'lifecycle_operations' in tables:
+                report['lifecycle'] = {table: _fingerprint(session.scalars(text(f'SELECT row_to_json(t) FROM {table} t')))
+                    for table in ('lifecycle_operations', 'account_deletions')}
+                report['lifecycle_irreversible'] = session.scalar(text('SELECT lifecycle_irreversible FROM core_instance WHERE singleton=1'))
             report['notes'].append('security-request logs and maintenance timestamps are excluded from permanent-history comparison because their configured retention/capacity prunes them; backups still include these tables')
             report["compatibility_workspace"] = configured_workspace()
             if not namespaced or any(p["reference"].startswith("legacy/") for p in report["projects"]):
@@ -215,6 +232,11 @@ def compare_snapshot(report: dict, path: Path) -> None:
             differences.append('imports')
     elif report.get('imports_completed') or any(item['count'] for item in report.get('imports', {}).values()):
         differences.append('imports_require_new_baseline')
+    if 'lifecycle' in baseline:
+        if baseline['lifecycle'] != report.get('lifecycle') or baseline['lifecycle_irreversible'] != report.get('lifecycle_irreversible'):
+            differences.append('lifecycle')
+    elif report.get('lifecycle_irreversible') or any(item['count'] for item in report.get('lifecycle', {}).values()):
+        differences.append('lifecycle_requires_new_baseline')
     report["comparison"] = {"matches": not differences, "different": differences}
     if differences:
         report["ok"] = False

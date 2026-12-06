@@ -1,0 +1,612 @@
+"""Terminal presentation only; service documents and MCP/hook protocols stay intact."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import argparse
+import json
+import sys
+import unicodedata
+
+
+class ArgumentParser(argparse.ArgumentParser):
+    """Share explicit output selection with nested parsers, including parse errors."""
+
+    json_errors = False
+
+    def error(self, message):
+        document = {"error": message}
+        try:
+            structured = json.loads(message)
+        except (ValueError, TypeError):
+            structured = None
+        if (
+            isinstance(structured, dict)
+            and structured.get("code") == "route_selection_failed"
+        ):
+            document = structured
+        if self.json_errors:
+            print(json.dumps(document))
+            self.exit(2)
+        if document is structured:
+            message = "\n".join(details(document, include_ids=True))
+        super().error(message)
+
+
+class VersionAction(argparse._VersionAction):
+    def __call__(self, parser, namespace, values, option_string=None):
+        print(
+            json.dumps({"version": self.version})
+            if parser.json_errors
+            else self.version
+        )
+        parser.exit()
+
+
+def output_arguments(parser, argv):
+    # Do this after building the tree so pre-existing --json flags are reused.
+    before_separator = argv[: argv.index("--")] if "--" in argv else argv
+    enabled = "--json" in before_separator
+
+    def visit(current):
+        current.json_errors = enabled
+        option = current._option_string_actions.get("--json")
+        if option is None:
+            option = current.add_argument(
+                "--json",
+                action="store_true",
+                help="Print the machine-readable JSON document.",
+            )
+        option.default = argparse.SUPPRESS
+        for action in current._actions:
+            if isinstance(action, argparse._SubParsersAction):
+                for child in action.choices.values():
+                    visit(child)
+
+    visit(parser)
+    # A subparser default must not overwrite a preceding global flag.
+    parser.set_defaults(json=False)
+
+
+def text(value):
+    if value is None:
+        return "—"
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    raw = str(value)
+    # Names and server messages must not control the user's terminal.
+    return "".join(
+        c
+        if unicodedata.category(c) not in {"Cc", "Cf", "Cs"}
+        else {"\n": "\\n", "\r": "\\r", "\t": "\\t"}.get(c, f"\\u{ord(c):04x}")
+        for c in raw
+    )
+
+
+def width(value):
+    return sum(
+        0
+        if unicodedata.combining(c)
+        else 2
+        if unicodedata.east_asian_width(c) in {"W", "F"}
+        else 1
+        for c in value
+    )
+
+
+def display_name(value, limit=28):
+    value = text(value)
+    if width(value) <= limit:
+        return value
+    result = ""
+    for c in value:
+        if width(result + c) > limit - 1:
+            break
+        result += c
+    return result + "…"
+
+
+def size(value):
+    number = float(value)
+    for unit in ("B", "KiB", "MiB", "GiB"):
+        if abs(number) < 1024 or unit == "GiB":
+            return f"{int(number)} B" if unit == "B" else f"{number:.1f} {unit}"
+        number /= 1024
+
+
+def counted(number, noun):
+    singular = {"entries": "entry", "policies": "policy"}.get(
+        noun, noun[:-1] if noun.endswith("s") else noun
+    )
+    return f"{number} {singular if number == 1 else noun}"
+
+
+def table(headers, rows, noun):
+    rows = [[text(cell) for cell in row] for row in rows]
+    widths = [
+        max([width(header), *(width(row[i]) for row in rows)])
+        for i, header in enumerate(headers)
+    ]
+    lines = [
+        "  ".join(
+            cell + " " * (widths[i] - width(cell)) for i, cell in enumerate(row)
+        ).rstrip()
+        for row in [headers, *rows]
+    ]
+    return [*lines, counted(len(rows), noun)]
+
+
+# These are available intact with --json, but drown the result in terminal use.
+INTERNAL = {
+    "uuid",
+    "connection_id",
+    "revision",
+    "lifecycle_revision",
+    "membership_revision",
+    "access_revision",
+    "expected_revision",
+    "expected_binding_updated_at",
+    "sha256",
+    "content_sha256",
+    "format",
+    "policy",
+    "manifest",
+    "identity",
+    "authentication",
+    "source_authentication",
+    "payload_hash",
+    "request_hash",
+}
+WARNINGS = {
+    "warnings",
+    "warning",
+    "notes",
+    "note",
+    "next_step",
+    "next_steps",
+    "next_action",
+    "resume",
+    "notice",
+    "deprecated_alias",
+}
+
+
+def label(key):
+    return key.replace("_", " ").capitalize()
+
+
+def details(value, *, prefix="", include_ids=False):
+    """Readable labeled fallback for uncommon management actions, never dict repr."""
+    lines = []
+    for key, item in value.items():
+        if key in WARNINGS or key in INTERNAL or key.endswith("_sha256"):
+            continue
+        if not include_ids and key in {
+            "id",
+            "principal_id",
+            "project_uuid",
+            "operation_id",
+            "event_id",
+        }:
+            continue
+        title = prefix + label(key)
+        if isinstance(item, dict):
+            lines.extend(details(item, prefix=title + " / ", include_ids=include_ids))
+        elif isinstance(item, list):
+            if item and all(isinstance(row, dict) for row in item):
+                lines.append(title + ":")
+                keys = list(
+                    dict.fromkeys(
+                        k
+                        for row in item
+                        for k in row
+                        if k not in INTERNAL and k not in WARNINGS
+                    )
+                )
+                scalar = [
+                    k
+                    for k in keys
+                    if all(not isinstance(row.get(k), (dict, list)) for row in item)
+                ]
+                if scalar:
+                    lines.extend(
+                        table(
+                            [k.upper() for k in scalar],
+                            [
+                                [
+                                    display_name(row.get(k))
+                                    if k in {"name", "display_name"}
+                                    else row.get(k)
+                                    for k in scalar
+                                ]
+                                for row in item
+                            ],
+                            key.replace("_", " "),
+                        )
+                    )
+                else:
+                    for row in item:
+                        lines.extend(
+                            "  " + line
+                            for line in details(row, include_ids=include_ids)
+                        )
+            elif item:
+                lines.append(title + ": " + " · ".join(text(v) for v in item))
+            else:
+                lines.append(title + ": none")
+        else:
+            rendered = (
+                size(item)
+                if key.endswith("bytes") and isinstance(item, (int, float))
+                else text(item)
+            )
+            lines.append(title + ": " + rendered)
+    return lines
+
+
+def notices(value):
+    lines = []
+    for key in value:
+        if key in WARNINGS and value[key]:
+            items = value[key] if isinstance(value[key], list) else [value[key]]
+            for item in items:
+                if isinstance(item, dict):
+                    lines.extend(
+                        "- " + line for line in details(item, include_ids=True)
+                    )
+                else:
+                    lines.append("- " + text(item))
+    return lines
+
+
+def project_reference(project):
+    reference = (
+        project.get("project_id") or project.get("reference") or project.get("id", "—")
+    )
+    workspace = project.get("workspace")
+    return (
+        f"{workspace}/{reference}"
+        if workspace and "/" not in str(reference)
+        else reference
+    )
+
+
+def project_list(value, connection="local"):
+    rows = []
+    for project in value["projects"]:
+        state = project.get("lifecycle_state")
+        status = project.get("status", "active")
+        if state in {"archived", "deleted"}:
+            date = (
+                project.get("lifecycle_changed_at") or project.get("changed_at") or ""
+            )[:10]
+            status = f"[{state}" + (f" {date}" if date else "") + "]"
+        rows.append(
+            [
+                connection,
+                project_reference(project),
+                display_name(project.get("display_name", project.get("name", ""))),
+                status,
+                project.get("role", ""),
+            ]
+        )
+    lines = table(["CONNECTION", "PROJECT", "NAME", "STATUS", "ROLE"], rows, "projects")
+    if value.get("archived_hidden"):
+        lines.append(
+            f"- {value['archived_hidden']} archived projects hidden. Show them: contitext project list --archived"
+        )
+    if value.get("next_cursor"):
+        lines.append("- More results available; use --json for next_cursor.")
+    return lines
+
+
+def upgrade_check(value):
+    errors = value.get("errors", [])
+    lines = [
+        "Upgrade check: OK, no problems found"
+        if value["ok"]
+        else f"Upgrade check: FAILED, {len(errors)} problems"
+    ]
+    lines.extend("- " + text(error) for error in errors)
+    lines.extend(
+        [
+            f"Instance   {text(value.get('instance_id'))}",
+            f"Schema     {text(value.get('schema'))} (target {text(value.get('target_schema'))})",
+        ]
+    )
+    counts = value.get("tables", {})
+    lines.append(
+        "Data       "
+        + " · ".join(
+            counted(counts[key]["count"], noun)
+            if key in counts
+            else noun + " not inspected"
+            for key, noun in [
+                ("projects", "projects"),
+                ("context_events", "events"),
+                ("scope_bindings", "bindings"),
+                ("principals", "principals"),
+            ]
+        )
+    )
+    if value.get("compatibility_workspace"):
+        lines.append(
+            "Workspace  "
+            + text(value["compatibility_workspace"])
+            + (
+                " (collaboration rules activated)"
+                if value.get("collaboration_activated")
+                else " (collaboration rules not activated)"
+            )
+        )
+    if value.get("comparison"):
+        lines.extend(details({"comparison": value["comparison"]}))
+    lines.extend(notices(value))
+    lines.append("Full snapshot with hashes: contitext upgrade-check --json")
+    return lines
+
+
+def doctor(value, args):
+    checks = value.get("checks", [])
+    undeliverable = value.get("undeliverable", {})
+    failures = sum(not check["ok"] for check in checks)
+    lines = [
+        f"Contitext doctor: {failures} failed checks"
+        if failures
+        else "Contitext doctor: OK"
+    ]
+    lines += [
+        f"Version       {text(value.get('version'))}",
+        f"Build commit  {text(value.get('build_commit'))}",
+        f"Installation  {text(value.get('install_method'))}",
+        "Update check  "
+        + text(
+            value.get("update", {}).get("error")
+            or value.get("update", {}).get("status", "unknown")
+        ),
+    ]
+    for check in checks:
+        detail = check.get("detail")
+        description = (
+            "; ".join(
+                " · ".join(text(v) for v in row.values())
+                if isinstance(row, dict)
+                else text(row)
+                for row in detail
+            )
+            if isinstance(detail, list)
+            else text(detail)
+        )
+        lines.append(
+            ("OK " if check["ok"] else "! ")
+            + label(check["check"])
+            + ": "
+            + description
+        )
+    if isinstance(undeliverable, list):
+        count = sum(item.get("count", 0) for item in undeliverable)
+        unavailable = any(item.get("unavailable") for item in undeliverable)
+        if count:
+            lines.append(
+                f"! {count} undeliverable writes. Inspect: contitext doctor --undeliverable"
+            )
+        if unavailable:
+            lines.append("! Some undeliverable directories could not be inspected.")
+        if count or unavailable:
+            lines[0] = f"Contitext doctor: {failures} failed checks, warnings present"
+    elif undeliverable:
+        lines.append("! Undeliverable write inventory unavailable.")
+    if getattr(args, "undeliverable", False):
+        lines.extend(details({"undeliverable": undeliverable}))
+    return lines
+
+
+def package_report(value):
+    manifest = value.get("manifest", {})
+    lines = ["Package verified" if value.get("verified") else "Package report"]
+    if value.get("path"):
+        lines.append("File: " + text(value["path"]))
+    source = manifest.get("source", {})
+    lines.extend(
+        [
+            "Source: " + text(source.get("reference")),
+            "Source instance: " + text(source.get("instance_id")),
+        ]
+    )
+    lines.extend(details(manifest.get("events", {}), prefix="Events / "))
+    if manifest.get("events", {}).get("sha256"):
+        lines.append("Events SHA-256: " + manifest["events"]["sha256"])
+    lines.extend(details({"high_water": manifest.get("high_water")}, include_ids=True))
+    if value.get("later_appends_excluded"):
+        lines.append("- Events appended after the high-water mark are excluded.")
+    if value.get("authorship_verified") is False:
+        lines.append("- Integrity verified; the package does not prove authorship.")
+    if value.get("outside_references"):
+        lines.extend(
+            details(
+                {"outside_references": value["outside_references"]}, include_ids=True
+            )
+        )
+    lines.extend(notices(value))
+    return lines
+
+
+def maintenance_failed(args, value):
+    return (getattr(args, 'command', None) == 'maintenance' or
+        (getattr(args, 'command', None) == 'project' and getattr(args, 'action', None) == 'import-maintenance')) and bool(value.get('errors') or value.get('accounts_blocked', 0))
+
+
+def render(args, value):
+    command = getattr(args, "command", "")
+    action = next(
+        (
+            getattr(args, k)
+            for k in (
+                "action",
+                "connection_action",
+                "instance_action",
+                "hook_action",
+                "plugin_action",
+                "mapping_action",
+                "admin_command",
+            )
+            if getattr(args, k, None)
+        ),
+        "",
+    )
+    connection = value.get("connection", getattr(args, "connection", None)) or "local"
+    if command == "mcp-smoke" and value.get("status") == "ok":
+        return ["contitext mcp smoke: ok"]
+    if command == "migrate" and value.get("status") == "ok":
+        return ["Database migrations applied."]
+    if command == "upgrade-check":
+        return upgrade_check(value)
+    if command == "doctor":
+        return doctor(value, args)
+    if "mcpServers" in value:
+        lines = [
+            "MCP client configuration: " + str(len(value["mcpServers"])) + " servers"
+        ]
+        for name, entry in value["mcpServers"].items():
+            lines.extend([text(name) + ":", *("  " + line for line in details(entry))])
+        return [
+            *lines,
+            "- Use --json to generate an importable client configuration document.",
+        ]
+    if "connections" in value:
+        groups = value["connections"]
+        if action == "list" and command == "connection":
+            return table(
+                ["NAME", "DEFAULT", "INSTANCE", "ACCOUNT", "OFFICIAL"],
+                [
+                    [
+                        v["name"],
+                        "yes" if v.get("default") else "",
+                        v.get("instance_id"),
+                        v.get("account", v.get("principal_id")),
+                        "official" if v.get("official") else "",
+                    ]
+                    for v in groups
+                ],
+                "connections",
+            )
+        lines = []
+        for group in groups:
+            name = group.get("connection", group.get("name", "unknown"))
+            lines.append(text(name) + ":")
+            lines.extend(
+                project_list(group, name)
+                if "projects" in group
+                else details(group, include_ids=True)
+            )
+        return [*lines, f"{len(groups)} connections"]
+    if isinstance(value.get("projects"), list):
+        return [*project_list(value, connection), *notices(value)]
+    if command == "connection" and action in {"default", "use"}:
+        return [
+            ("Default connection: " + text(value["default"]))
+            if value["default"]
+            else "Default connection cleared.",
+            *notices(value),
+        ]
+    if "packages" in value:
+        return [line for item in value["packages"] for line in package_report(item)] + [
+            f"{len(value['packages'])} packages"
+        ]
+    if "manifest" in value and "verified" in value:
+        return package_report(value)
+    if "imports" in value:
+        return [line for item in value["imports"] for line in render(args, item)] + [
+            f"{len(value['imports'])} imports"
+        ]
+    if command == "instance":
+        return ["Instance: " + text(value["instance_id"])]
+    if command == "project" and action == "import":
+        lines = ["Import: " + text(value.get("state", "preview"))]
+        if value.get("import_id"):
+            lines.append("Import ID: " + text(value["import_id"]))
+        lines.extend(
+            details({k: v for k, v in value.items() if k not in {"import_id", "state"}})
+        )
+        # Integrity digests are explicitly requested as part of this verification report.
+        report = value.get("report", value.get("plan", {}))
+        for stage in ("package", "staged", "activated"):
+            if isinstance(report.get(stage), dict):
+                for digest in ("sha256", "content_sha256"):
+                    if report[stage].get(digest):
+                        lines.append(
+                            stage.capitalize()
+                            + " "
+                            + {
+                                "sha256": "SHA-256",
+                                "content_sha256": "content SHA-256",
+                            }[digest]
+                            + ": "
+                            + report[stage][digest]
+                        )
+        return [*lines, *notices(value), *notices(report)]
+    if command == "connection" and value.get("label"):
+        summary = text(value["label"])
+    elif command == "project" and any(
+        k in value for k in ("project_id", "reference", "id")
+    ):
+        summary = f"{connection} · {project_reference(value)}"
+    elif command == "connection" and action == "remove" and value.get("removed"):
+        return [
+            text(
+                value.get(
+                    "message",
+                    "Local connection removed. Nothing on the server was deleted.",
+                )
+            ),
+            *details(
+                {k: v for k, v in value.items() if k not in {"removed", "message"}}
+            ),
+            *notices(value),
+        ]
+    else:
+        summary = "Contitext " + command + (" " + action if action else "")
+    failed = maintenance_failed(args, value) or value.get("ok") is False or value.get("status") in {
+        "error",
+        "failed",
+        "partial",
+        "unmatched",
+        "ambiguous",
+    }
+    preview = getattr(args, "dry_run", False)
+    lines = [summary + (": FAILED" if failed else ": preview" if preview else ": OK")]
+    # Principal and credential commands are specifically requests for these IDs.
+    lines.extend(
+        details(
+            value,
+            include_ids=command in {"principal", "credential", "access", "workspace"},
+        )
+    )
+    lines.extend(notices(value))
+    lines.append("Full details: add --json.")
+    return lines
+
+
+def emit(args, value, *, error=False, preview=False):
+    if getattr(args, "json", False):
+        print(
+            json.dumps(value, sort_keys=True),
+            file=sys.stderr if preview else sys.stdout,
+            flush=True,
+        )
+        return
+    failed = (
+        error
+        or maintenance_failed(args, value)
+        or value.get("ok") is False
+        or value.get("status")
+        in {"error", "failed", "partial", "unmatched", "ambiguous"}
+    )
+    if preview:
+        args = SimpleNamespace(**{**vars(args), "dry_run": True})
+    print(
+        "\n".join(render(args, value)),
+        file=sys.stderr if failed or preview else sys.stdout,
+        flush=True,
+    )

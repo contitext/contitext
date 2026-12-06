@@ -159,3 +159,26 @@ The format, limits, collision mapping, semantic digest and recovery procedure ar
 specified in [the approved 0.11 plan](v0.11-plan.md). These additions do not change
 existing tool input schemas, connection protocol v1, project binding behavior or
 the hosting operator contract's existing scope.
+
+## 0.12 lifecycle consumer requirements (preview)
+
+Expose authenticated `GET /v1/management/identity` for terminal management
+identity pins. Never use MCP enrollment for `human_management` credentials;
+Core rejects that purpose on MCP and context REST. Keep browser-operation grants
+shorter than the Core 24-hour ceiling and out of agent configurations.
+
+An account deletion revokes Core authority immediately. The consumer must also
+invalidate its own browser sessions and identity-provider sessions, prevent
+automatic account reprovisioning, reconcile cancellation, and erase external
+identity/account data after the confirmed deadline. Revoked credentials stay
+revoked after cancellation. Coordinate these effects through supported operator
+interfaces; do not edit Core tables or replace frozen identity confirmations.
+
+Install a stable private erasure key and schedule/monitor `contitext maintenance
+--local-operator`. Nonzero exits and blocked accounts require operator attention,
+including the inspection/retry/cancellation flow in the [lifecycle guide](project-lifecycle.md).
+Backups and restore must preserve the key and reconcile external deletion/revocation
+records before reopening authentication. Test with disposable users before offering
+these actions in the control panel. Pin the same released Core version in runtime
+and worker, run migrations and role grants, and verify existing imported history
+and live credential boundaries before admitting new users.

@@ -102,7 +102,7 @@ def test_shell_installer_delivers_identical_protocol_for_each_agent(tmp_path, ta
 
 
 def test_current_docs_and_executables_do_not_reintroduce_aliases():
-    exceptions = {'upgrading-to-0.8.3.md', 'chat-commands.md', 'acceptance-0.8.3.md'}
+    exceptions = {'upgrading-to-0.8.3.md', 'chat-commands.md', 'acceptance-0.8.3.md', 'acceptance-0.12.0.md'}
     for path in [ROOT/'README.md', ROOT/'CONTRIBUTING.md', *sorted((ROOT/'docs').glob('*.md'))]:
         if path.name in exceptions:
             continue  # Explain the intentional breaking change and negative cases.

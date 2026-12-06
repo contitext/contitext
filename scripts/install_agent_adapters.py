@@ -250,13 +250,15 @@ def main(argv=None):
             for server_name,config in configs.items():
                 name=server_name[len('contitext-'):]
                 _,entry,profile=entry_for(args.connections_file,name)
+                if profile.get("_contitext_management"):
+                    raise InstallError("management-only connections cannot be installed in agent hosts")
                 if config['args']!=['-I','-m','contitext.cli','connect','--connection',entry['profile']]:
                     raise InstallError('named entries must match generated verified connector arguments')
                 if command is not None and command!=config['command']:
                     raise InstallError('named entries must share the installed helper interpreter')
                 command=config['command']
                 identities.append({'name':name,'server':server_name,**profile['_contitext']})
-            routing={'route_helper':[command,'-I','-m','contitext.cli','--connections-file',str(args.connections_file)],
+            routing={'route_helper':[command,'-I','-m','contitext.cli','--json','--connections-file',str(args.connections_file)],
                      'connections':identities}
         for name in args.replace_server+args.replace_skill:
             if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*',name):raise InstallError('invalid legacy name')

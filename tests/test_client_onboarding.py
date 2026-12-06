@@ -33,13 +33,13 @@ def test_config_overlay_and_remote_compose_paths():
 def test_two_credentials_handoff_live_revocation_and_diagnostics(migrated_database_url, monkeypatch, tmp_path):
     monkeypatch.setenv("DATABASE_URL", migrated_database_url)
     config = tmp_path / "server.env"
-    assert cli("init", "--project", "research", "--output", str(config), cwd=tmp_path).returncode == 0
+    assert cli('--json', "init", "--project", "research", "--output", str(config), cwd=tmp_path).returncode == 0
 
     def run(*args, token_file=None, ok=True):
         prefix = ["--env-file", str(config)]
         if token_file:
             prefix += ["--env-file", str(token_file)]
-        result = cli(*prefix, *args, cwd=tmp_path)
+        result = cli('--json', *prefix, *args, cwd=tmp_path)
         assert (result.returncode == 0) == ok, result.stderr
         return json.loads(result.stdout)
 

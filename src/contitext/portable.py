@@ -129,6 +129,8 @@ def operator_project(session, principal, reference):
     row = session.execute(query).one_or_none()
     if row is None or (row[1].authorization_policy == 'collaboration-v1' and (actor.actor_kind != 'human' or row[2] == 'reader')):
         raise ProjectNotFoundError('project not found')
+    from contitext.lifecycle import require_available
+    require_available(row[1], row[0], reference)
     result = ResolvedProject(row[0], row[1], row[2], reference)
     authorized_target(session, result)
     admit(session, row[1].id)

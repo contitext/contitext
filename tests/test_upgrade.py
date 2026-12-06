@@ -130,11 +130,11 @@ def test_new_install_has_one_owned_workspace_and_no_binding(migrated_database_ur
     monkeypatch.setenv("DATABASE_URL", migrated_database_url)
     config = tmp_path / "new.env"
     args = [] if workspace == "personal" else ["--workspace", workspace, "--workspace-name", "Team workspace"]
-    result = cli("init", *args, "--project", "research", "--output", str(config), cwd=tmp_path)
+    result = cli('--json', "init", *args, "--project", "research", "--output", str(config), cwd=tmp_path)
     assert result.returncode == 0, result.stderr
     values = dotenv_values(config, interpolate=False)
     assert values["CONTITEXT_COMPATIBILITY_WORKSPACE"] == workspace
-    seeded = cli("--env-file", str(config), "admin", "seed", "--if-empty", cwd=tmp_path)
+    seeded = cli('--json', "--env-file", str(config), "admin", "seed", "--if-empty", cwd=tmp_path)
     assert seeded.returncode == 0, seeded.stderr
     engine = create_engine(migrated_database_url)
     try:
@@ -144,19 +144,43 @@ def test_new_install_has_one_owned_workspace_and_no_binding(migrated_database_ur
             assert c.execute(text("SELECT count(*) FROM scope_bindings")).scalar_one() == 0
             assert c.execute(text("SELECT count(*) FROM context_events")).scalar_one() == 0
         path = tmp_path / "inventory.json"
-        report = cli("--env-file", str(config), "upgrade-check", "--snapshot", str(path), cwd=tmp_path)
+        report = cli('--json', "--env-file", str(config), "upgrade-check", "--snapshot", str(path), cwd=tmp_path)
         assert report.returncode == 0, report.stderr
         assert values["CONTITEXT_MCP_TOKEN"] not in path.read_text() + report.stdout + report.stderr
-        checked = cli("--env-file", str(config), "upgrade-check", "--compare", str(path), cwd=tmp_path)
+        checked = cli('--json', "--env-file", str(config), "upgrade-check", "--compare", str(path), cwd=tmp_path)
         assert checked.returncode == 0 and json.loads(checked.stdout)["comparison"]["matches"]
         # Re-running bootstrap cannot restore revoked project grants.
         with engine.begin() as c:
             c.execute(text("DELETE FROM project_acl"))
-        assert cli("--env-file", str(config), "admin", "seed", "--if-empty", cwd=tmp_path).returncode == 0
+        assert cli('--json', "--env-file", str(config), "admin", "seed", "--if-empty", cwd=tmp_path).returncode == 0
         with engine.connect() as c:
             assert c.execute(text("SELECT count(*) FROM project_acl")).scalar_one() == 0
-        mismatch = cli("--env-file", str(config), "upgrade-check", "--compare", str(path), cwd=tmp_path)
+        mismatch = cli('--json', "--env-file", str(config), "upgrade-check", "--compare", str(path), cwd=tmp_path)
         assert mismatch.returncode == 1
         assert "effective_project_access" in json.loads(mismatch.stdout)["comparison"]["different"]
     finally:
         engine.dispose()
+
+
+@pytest.mark.parametrize('revision',['0011_authorized_sharing','0012_project_imports'])
+def test_lifecycle_migration_preserves_preceding_release_audit(test_database_url,postgres_available,monkeypatch,tmp_path,revision):
+    monkeypatch.setenv('CONTITEXT_TEST_DATABASE_URL',test_database_url)
+    reset_schema(test_database_url);config=alembic_config();command.upgrade(config,revision)
+    engine=create_engine(test_database_url)
+    try:
+        with engine.begin() as connection:
+            connection.execute(text("""INSERT INTO operation_audit
+                (id,correlation_id,instance_id,actor_kind,credential_kind,operation,outcome,visibility,workspace_id)
+                VALUES (:id,:correlation,:instance,'trusted_operator','trusted_operator','workspace_create','success','workspace',:workspace)"""),
+                dict(id=uuid4(),correlation=uuid4(),instance=uuid4(),workspace=uuid4()))
+        before=inspect_upgrade(test_database_url)
+        assert before['ok'] and before['audit']['permission_history']['count']==1
+        path=tmp_path/'before.json';write_snapshot(before,path)
+        command.upgrade(config,'head')
+        after=inspect_upgrade(test_database_url);compare_snapshot(after,path)
+        assert after['ok'] and after['comparison']['matches']
+        with engine.begin() as connection:
+            connection.execute(text('UPDATE operation_audit SET lifecycle_operation_id=:id'),{'id':uuid4()})
+        changed=inspect_upgrade(test_database_url);compare_snapshot(changed,path)
+        assert 'audit' in changed['comparison']['different']
+    finally:engine.dispose()

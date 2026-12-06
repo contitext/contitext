@@ -63,8 +63,8 @@ These interfaces are available in 0.10, not in 0.9.x:
 
 ```sh
 contitext connection list
-contitext connection use hosted
-contitext project list --connection private
+contitext connection default work
+contitext project list --connection personal
 ```
 
 `connection use` changes only the CLI default for user-facing remote operations.
@@ -79,9 +79,9 @@ Extend only `list`, `create` and `use` in canonical chat syntax with an optional
 `--connection <name>` immediately after the command:
 
 ```text
-contitext: list --connection private
-contitext: create --connection private acme/launch --name "Launch"
-contitext: use --connection private acme/launch
+contitext: list --connection personal
+contitext: create --connection personal acme/launch --name "Launch"
+contitext: use --connection personal acme/launch
 ```
 
 The flag occurs at most once; missing values, duplicates, trailing flags and

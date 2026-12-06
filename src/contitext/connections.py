@@ -23,9 +23,11 @@ def default_registry():
     return Path.home() / '.config' / 'contitext' / 'connections.json'
 
 
-def _name(value):
+def _name(value, *, existing=False):
     if not isinstance(value, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', value):
         raise ResolutionError('connection names require 1–64 ASCII letters, digits, underscores or hyphens')
+    if not existing and value.startswith('-'):
+        raise ResolutionError('new connection names must not begin with a hyphen')
     return value
 
 
@@ -51,14 +53,17 @@ def catalog_identity(catalog):
 
 def load_verified_profile(path):
     data = read_local_json(path, private=True)
-    if set(data) != {'version', 'identity', 'transport'} or type(data['version']) is not int or data['version'] != 2:
+    if set(data) not in ({'version', 'identity', 'transport'}, {'version', 'identity', 'transport', 'purpose'}) or type(data['version']) is not int or data['version'] != 2:
         raise ResolutionError('unsupported verified connection profile')
+    if data.get('purpose', 'context') not in {'context', 'human_management'}:
+        raise ResolutionError('invalid connection purpose')
     identity = data['identity']
     if not isinstance(identity, dict) or set(identity) != IDENTITY_FIELDS:
         raise ResolutionError('verified profile requires connection, instance and principal UUIDs')
     identity = {k: _uuid(v) for k, v in identity.items()}
     transport = validate_transport(data['transport'])
-    return {**transport, '_contitext': identity, '_contitext_path': str(path.absolute())}
+    return {**transport, '_contitext': identity, '_contitext_path': str(path.absolute()),
+            **({'_contitext_management': True} if data.get('purpose') == 'human_management' else {})}
 
 
 def load_registry(path):
@@ -70,9 +75,11 @@ def load_registry(path):
         raise ResolutionError('unsupported connection registry')
     ids = set()
     for name, entry in data['connections'].items():
-        _name(name)
-        if not isinstance(entry, dict) or set(entry) != {'connection_id', 'instance_id', 'principal_id', 'profile', 'enrolled_at'}:
+        _name(name, existing=True)
+        if not isinstance(entry, dict) or set(entry) not in ({'connection_id', 'instance_id', 'principal_id', 'profile', 'enrolled_at'}, {'connection_id', 'instance_id', 'principal_id', 'profile', 'enrolled_at', 'purpose'}):
             raise ResolutionError('invalid connection registry entry')
+        if entry.get('purpose', 'context') not in ('context', 'human_management'):
+            raise ResolutionError('invalid registered connection purpose')
         identifier = _uuid(entry['connection_id'])
         _uuid(entry['instance_id']); _uuid(entry['principal_id'])
         if identifier in ids:
@@ -120,12 +127,17 @@ def entry_for(path, name=None):
         raise ResolutionError('select a registered connection explicitly')
     entry = registry['connections'][name]
     profile = load_verified_profile(Path(entry['profile']))
+    if bool(profile.get('_contitext_management')) != (entry.get('purpose') == 'human_management'):
+        raise ResolutionError('registered connection purpose changed')
     if any(profile['_contitext'][key] != entry[key] for key in IDENTITY_FIELDS):
         raise ResolutionError('registered connection identity changed')
     return name, entry, profile
 
 
-async def inspect_profile(profile, timeout=5):
+async def inspect_profile(profile, timeout=5, *, management=False):
+    if management or profile.get('_contitext_management'):
+        from contitext.management_identity import inspect_management
+        return await inspect_management(profile, timeout)
     from contitext.session_client import connect
     try:
         async with asyncio.timeout(timeout):
@@ -137,15 +149,17 @@ async def inspect_profile(profile, timeout=5):
         raise ResolutionError('cannot verify connection identity; check transport, credentials and server version') from None
 
 
-async def enroll(path, name, source, expected_instance, expected_principal, *, timeout=5):
+async def enroll(path, name, source, expected_instance, expected_principal, *, timeout=5, management=False):
     from contitext.resolution import load_connection
-    return await enroll_transport(path, name, load_connection(source), expected_instance, expected_principal, timeout=timeout)
+    return await enroll_transport(path, name, load_connection(source), expected_instance, expected_principal, timeout=timeout, management=management)
 
 
-async def enroll_transport(path, name, transport, expected_instance, expected_principal, *, timeout=5):
+async def enroll_transport(path, name, transport, expected_instance, expected_principal, *, timeout=5, management=False):
     _name(name)
     expected_instance, expected_principal = _uuid(expected_instance), _uuid(expected_principal)
-    actual = await inspect_profile(transport, timeout)
+    actual = await inspect_profile(transport, timeout, management=True) if management else await inspect_profile(transport, timeout)
+    if management and actual.get('purpose') != 'human_management':
+        raise ResolutionError('management enrollment requires a human management credential')
     if not actual['verified'] or (actual['instance_id'], actual['principal_id']) != (expected_instance, expected_principal):
         raise ResolutionError('instance/account confirmation does not match; profile was not registered')
     _parent(path)
@@ -161,8 +175,10 @@ async def enroll_transport(path, name, transport, expected_instance, expected_pr
             raise ResolutionError('connection profile path already exists')
         identity = dict(connection_id=identifier, instance_id=expected_instance, principal_id=expected_principal)
         _write(profile_path, {'version': 2, 'identity': identity,
+                              **({'purpose': 'human_management'} if management else {}),
                               'transport': {k: v for k, v in transport.items() if not k.startswith('_contitext')}})
         registry['connections'][name] = {**identity, 'profile': str(profile_path),
+                                         **({'purpose': 'human_management'} if management else {}),
                                          'enrolled_at': datetime.now(timezone.utc).isoformat()}
         try:
             _write(path, registry)
@@ -181,6 +197,7 @@ def list_connections(path):
         identity = profile['_contitext']
         results.append({'name': name, **identity, 'profile': entry['profile'], 'state': 'enrolled',
                         'account': identity['principal_id'], 'official': is_official(profile),
+                        'purpose': 'human_management' if profile.get('_contitext_management') else 'context',
                         'default': identity['connection_id'] == registry['default']})
     return {'connections': results}
 
@@ -189,17 +206,22 @@ def select_default(path, name):
     _parent(path)
     with mapping_lock(path):
         registry = load_registry(path)
+        if name is not None and entry_for(path, name)[2].get('_contitext_management'):
+            raise ResolutionError('a management-only connection cannot be the shared default')
         identifier = entry_for(path, name)[1]['connection_id'] if name is not None else None
         registry['default'] = identifier
         _write(path, registry)
     return {'default': name, 'connection_id': identifier, 'scope': 'terminal-and-new-conversations'}
 
 
-def resolve_selection(path, explicit=None, route=None):
+def resolve_selection(path, explicit=None, route=None, *, include_management=False):
     """Resolve one connection; never search another instance for a project."""
     registry = load_registry(path)
-    entries = registry['connections']
+    entries = {n: e for n, e in registry['connections'].items()
+               if include_management or e.get('purpose', 'context') == 'context'}
     if explicit is not None:
+        if explicit not in entries:
+            raise ResolutionError('choose a registered connection for context; management connections are terminal-only')
         name, source = explicit, 'explicit'
     elif route is not None:
         names = [n for n,e in entries.items() if e['connection_id'] == route['identity']['connection_id']]
@@ -244,10 +266,15 @@ def rename(path, old, new):
 
 def client_config(path, name=None):
     from contitext.runtime_paths import integration_python
+    explicit_name = name
     names = [name] if name is not None else sorted(load_registry(path)['connections'])
     servers = {}
     for name in names:
-        _, entry, _ = entry_for(path, name)
+        _, entry, profile = entry_for(path, name)
+        if profile.get('_contitext_management'):
+            if explicit_name is not None:
+                raise ResolutionError('human management connections cannot be installed in agent hosts')
+            continue
         servers['contitext-' + name] = {'command': integration_python(),
             'args': ['-I', '-m', 'contitext.cli', 'connect', '--connection', entry['profile']]}
     return {'mcpServers': servers}
@@ -262,7 +289,7 @@ def selected_for_cli(args):
     registry = load_registry(args.connections_file)
     if explicit is None and not registry['connections']:
         return None
-    selected, args.connection_source = resolve_selection(args.connections_file, explicit)
+    selected, args.connection_source = resolve_selection(args.connections_file, explicit, include_management=getattr(args, 'lifecycle', False))
     return selected
 
 
@@ -276,10 +303,16 @@ async def all_projects(args):
                 _, _, profile = entry_for(args.connections_file, name)
                 group.update(selection_metadata(name, profile, 'all'))
                 result = await remote_project(args, profile)
+                if not isinstance(result, dict) or not isinstance(result.get('projects'), list) or any(
+                    not isinstance(p, dict) or not isinstance(p.get('project_id'), str) or not p['project_id']
+                    for p in result['projects']):
+                    raise ResolutionError('invalid project list response')
                 group['projects'] = [{**project, 'label': f"{name} · {project['project_id']}"}
                                      for project in result['projects']]
+                group['archived_hidden'] = result.get('archived_hidden', 0)
                 group['status'] = 'ok'
-            except (ResolutionError, OSError, ValueError):
+            except Exception:  # Cancellation is a BaseException; preserve it.
+                group.pop('projects', None)
                 group.update(status='unavailable', error='connection_unavailable; check this connection and retry')
         return group
     names = sorted(load_registry(args.connections_file)['connections'])
@@ -297,6 +330,20 @@ async def remote_project(args, profile):
                 if args.action == 'create':
                     creating = True
                     return await call(client, 'project_create', {'project_id': args.project_id, 'display_name': args.name})
+                catalog = await client.list_tools()
+                if (catalog.meta or {}).get('io.contitext/lifecycle') == 1 and 'url' in profile:
+                    from contitext.lifecycle_cli import remote_list
+                    values, seen, cursor = [], set(), None
+                    while True:
+                        page = await asyncio.to_thread(remote_list, profile, archived=getattr(args, 'archived', False), cursor=cursor)
+                        values.extend(page['projects'])
+                        cursor = page.get('next_cursor')
+                        if not cursor:
+                            return {'projects': values, 'archived_hidden': page.get('archived_hidden', 0)}
+                        if cursor in seen or len(values)>10000: raise ResolutionError('project listing exceeded its supported limit')
+                        seen.add(cursor)
+                if getattr(args, 'archived', False):
+                    raise ResolutionError('archived listing requires Core 0.12 and an HTTP management connection')
                 projects, seen, cursor = [], set(), None
                 while True:
                     page = await call(client, 'project_list', {'cursor': cursor} if cursor else {})
@@ -322,17 +369,23 @@ def add_arguments(commands):
     route_arguments(actions)
     from contitext.state_migration import add_arguments as migration_arguments
     migration_arguments(actions)
+    remove = actions.add_parser('remove', help='Remove one local connection; server data is never deleted.')
+    remove.add_argument('name'); remove.add_argument('--confirm'); remove.add_argument('--dry-run', action='store_true')
+    remove.add_argument('--state-dir', action='append', type=Path, help='Additional private legacy outbox directory; repeat as needed.')
+    remove.add_argument('--remove-credential-file', action='store_true', help='Declare that this private credential file is not used by any other client.')
     actions.add_parser('list', help='List enrolled identities; does not probe health or select a project.')
     inspect = actions.add_parser('inspect', help='Read authenticated server identity before enrollment.')
     inspect.add_argument('--profile', type=Path, required=True)
+    inspect.add_argument('--management', action='store_true', help='Verify through the management identity endpoint, never MCP.')
     inspect.add_argument('--timeout', type=float, default=5)
     add = actions.add_parser('add', help='Enroll a profile after exact instance/account confirmation.')
-    add.add_argument('name', help='User-chosen local connection name; contitext-cloud is suggested for the official service.')
+    add.add_argument('name', help='Local name (letters, digits, _, -; cannot start with -); contitext-cloud is suggested for the official service.')
     source = add.add_mutually_exclusive_group(required=True)
     source.add_argument('--profile', type=Path)
     source.add_argument('--preset', choices=['contitext-cloud'])
     add.add_argument('--credential-file', type=Path, help='Private JSON credential file for preset enrollment.')
     add.add_argument('--expect-instance'); add.add_argument('--expect-principal')
+    add.add_argument('--management', action='store_true', help='Enroll a terminal-only human management credential (not an agent connection).')
     add.add_argument('--timeout', type=float, default=5)
     default = actions.add_parser('default', help='Set or clear the fallback for terminal selection and new conversations.')
     default.add_argument('name', nargs='?')
@@ -345,6 +398,9 @@ def add_arguments(commands):
 
 def manage(args):
     action, path = args.connection_action, args.connections_file
+    if action == 'remove':
+        from contitext.connection_removal import remove
+        return remove(args)
     if action == 'route':
         from contitext.routes import manage as manage_routes
         return manage_routes(args)
@@ -364,10 +420,12 @@ def manage(args):
     if action == 'client-config': return client_config(path, args.name)
     if action == 'inspect':
         from contitext.resolution import load_connection
-        return asyncio.run(inspect_profile(load_connection(args.profile), args.timeout))
+        return asyncio.run(inspect_profile(load_connection(args.profile), args.timeout, management=getattr(args, 'management', False)))
+    if getattr(args, 'management', False) and args.preset:
+        raise ResolutionError('management enrollment requires an explicit --profile')
     if args.preset:
         from contitext.connection_presets import enroll_preset
         return asyncio.run(enroll_preset(path, args))
     if args.credential_file or not args.expect_instance or not args.expect_principal:
         raise ResolutionError('--profile enrollment requires --expect-instance and --expect-principal; --credential-file requires --preset')
-    return asyncio.run(enroll(path, args.name, args.profile, args.expect_instance, args.expect_principal, timeout=args.timeout))
+    return asyncio.run(enroll(path, args.name, args.profile, args.expect_instance, args.expect_principal, timeout=args.timeout, management=getattr(args, 'management', False)))

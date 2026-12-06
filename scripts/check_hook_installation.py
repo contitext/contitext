@@ -24,7 +24,7 @@ args=parser.parse_args()
 args.directory.mkdir(mode=0o700)
 cli=Path(sys.executable).parent/'contitext'
 mappings=args.directory/'projects.json'
-subprocess.run([cli,'mapping','add','--connection',args.connection,'--mappings',mappings,
+subprocess.run([cli,'--json','mapping','add','--connection',args.connection,'--mappings',mappings,
                 '--directory',args.directory,'--project',args.project],check=True,capture_output=True)
 
 
@@ -50,16 +50,16 @@ for client in ('codex','claude','copilot','cursor','gemini','hermes','openclaw',
     common=['--client',client,'--connection',str(args.connection),'--mappings',str(mappings)]
     if client in ('hermes','openclaw','opencode'):
         exported=directory/'plugin'
-        invoke([cli,'plugins','export',*common,'--output',str(exported),'--checkpoints','--state-dir',str(state)])
+        invoke([cli,'--json','plugins','export',*common,'--output',str(exported),'--checkpoints','--state-dir',str(state)])
         command=json.loads((exported/'bridge.json').read_text())['command']
     else:
         config=directory/'hooks.json'
-        invoke([cli,'hooks','install',*common,'--config',str(config),'--checkpoints','--state-dir',str(state)])
+        invoke([cli,'--json','hooks','install',*common,'--config',str(config),'--checkpoints','--state-dir',str(state)])
         hooks=json.loads(config.read_text())['hooks']
         entry=hooks['sessionStart' if client in ('copilot','cursor') else 'SessionStart'][0]
         import shlex
         command=shlex.split(entry['command'] if client in ('copilot','cursor') else entry['hooks'][0]['command'])
-        report=invoke([cli,'hooks','doctor',*common,'--config',str(config),'--state-dir',str(state),'--timeout','7'])
+        report=invoke([cli,'--json','hooks','doctor',*common,'--config',str(config),'--state-dir',str(state),'--timeout','7'])
         assert report['connection']=='ready' and report['runtime_activation']=='not_verified'
     if os.environ.get('EXPECT_STABLE_HOMEBREW') == '1':
         assert command[0].endswith('/opt/contitext/libexec/bin/python'), 'Generated hook path is not upgrade-stable'
@@ -69,9 +69,9 @@ for client in ('codex','claude','copilot','cursor','gemini','hermes','openclaw',
     if client=='hermes':event['conversation_id']=session
     loaded=invoke(command,event)
     if client+':'+session not in json.dumps(loaded):
-        diagnostic=invoke([cli,'hooks','status','--state-dir',str(state)])
+        diagnostic=invoke([cli,'--json','hooks','status','--state-dir',str(state)])
         raise AssertionError(client+' startup did not load context: '+json.dumps(diagnostic.get('last_run')))
-    checkpoint=[cli,'hooks','checkpoint',*common,'--state-dir',str(state),'--session-id',session,'--source-id','acceptance-turn']
+    checkpoint=[cli,'--json','hooks','checkpoint',*common,'--state-dir',str(state),'--session-id',session,'--source-id','acceptance-turn']
     if client in ('cursor','hermes'):checkpoint+=['--conversation-id',session]
     for _ in range(2):
         result=subprocess.run(checkpoint,input='Installed artifact hook acceptance '+session,
@@ -80,6 +80,6 @@ for client in ('codex','claude','copilot','cursor','gemini','hermes','openclaw',
     assert not list(state.glob('*.pending.json'))
     asyncio.run(verify(session))
     if client not in ('hermes','openclaw','opencode'):
-        assert invoke([cli,'hooks','disable','--client',client,'--config',str(config)])['changed']
+        assert invoke([cli,'--json','hooks','disable','--client',client,'--config',str(config)])['changed']
         assert state.exists()
     print(client+': installed artifact startup, candidate write/read and idempotent retry passed')

@@ -1,0 +1,6 @@
+Upgrade check: FAILED, 1 problems
+- Schema is behind
+Instance   —
+Schema     0012 (target 0013)
+Data       projects not inspected · events not inspected · bindings not inspected · principals not inspected
+Full snapshot with hashes: contitext upgrade-check --json

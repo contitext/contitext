@@ -9,6 +9,11 @@ from urllib.request import Request,urlopen
 # endpoints. Keep the method allowlist strict when adding a reviewed interface.
 WORKSPACE_ROUTES={
     '/v1/audit/workspaces/{workspace}':{'get'},
+    '/v1/management/workspaces/lifecycle':{'get'},
+    '/v1/management/workspaces/{workspace}/lifecycle':{'get'},
+    '/v1/management/workspaces/{workspace}/delete':{'post'},
+    '/v1/management/workspaces/{workspace}/restore':{'post'},
+    '/v1/management/workspaces/{workspace}/purge':{'post'},
     '/v1/management/workspaces/{workspace}/members':{'get','put'},
     '/v1/management/workspaces/{workspace}/self':{'get'},
     '/v1/management/workspaces/{workspace}/leave':{'post'},

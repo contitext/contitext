@@ -15,6 +15,17 @@ not shipped capabilities or authorization to change running deployments.
 | [0.10.3](upgrading.md#connector-startup-fix-in-0103) | Bounded first-call handshake for fresh connectors and accurate startup status | Delivered in 0.10.3 |
 | [0.10.4](upgrading.md#local-upgrade-command-0104) | Explicit local CLI/chat upgrades, patch-series defaults, Core guards and stdio schema validation | Delivered in 0.10.4 |
 | [0.11](v0.11-plan.md) | Project packages, create-only import and explicit multi-connection usability | Delivered in 0.11.0; [acceptance](acceptance-0.11.0.md) |
+| [0.12](v0.12-plan.md) | Lifecycle, stable integration surface, punctuation tolerance and lighter releases | In development; not merged or released |
+
+## Next: 0.12, then maintenance
+
+[0.12 is planned](v0.12-plan.md): lifecycle, a stable integration contract,
+chat punctuation tolerance and a lighter CI/release pipeline. It is not released.
+
+After 0.12, releases focus on security, dependencies and reported bugs, normally
+batched every one to two weeks unless urgent. New features require recorded user
+feedback and a new plan. Platform integration work moves to Synauta against the
+published Core contract.
 
 0.9.x patch releases contain only fixes to 0.9.0. New capabilities and schema
 changes use minor versions, so a dependency pinned to `~=0.9.0` never receives a
@@ -97,18 +108,18 @@ describes the generic interfaces and requirements for operators consuming Core.
 Core 0.9.0 delivers these capabilities. See [release acceptance](acceptance-0.9.md)
 for the tested client modes and limits.
 
-The [0.10 plan](v0.10-plan.md) retains the complete identity-erasure follow-up
-and adds explicit multi-instance connections, independent identities, shared
-workspace/project access and authenticated audit attribution. Existing Workspace,
-membership, project ACL and credential mechanisms are the starting point, not
-features to replace or claim as newly implemented. Workspace purge alone does
-not erase all identity metadata.
+Core 0.10 delivered [identity erasure](identity-erasure.md), verified connections,
+independent identities, sharing and authenticated audit attribution. Workspace
+purge alone does not erase all identity metadata; operators use the separate
+identity-erasure contract.
 
-The [0.11 plan](v0.11-plan.md) adds verified project packages and create-only
-import in both directions between independent Core installations. It excludes
+Core 0.11 delivered [verified project packages and create-only import](v0.11-plan.md)
+ in both directions between independent Core installations. It excludes
 merge, overwrite, writer fencing, cutover, synchronization and onboarding changes.
 See [project import](project-import.md) and the
-[acceptance record](acceptance-0.11.0.md); real migration remains a release gate.
+[release acceptance record](acceptance-0.11.0.md) for evidence and operational
+boundaries. Moving an operator's live projects is a separate, explicitly authorized
+operation; a Core release never moves them automatically.
 
 Self-hosters retain the complete Core product. Account sites, hosting operations
 and provider-specific policy are outside this repository's development plan.
@@ -119,3 +130,13 @@ A Core release does not announce the availability of an operated service.
 Broader memory/knowledge integrations remain separate from the remote-access
 milestone. No hosted availability or service-level guarantee is promised by this
 Core roadmap.
+
+
+## After 0.12: maintenance mode
+
+After the planned 0.12 feature release, work moves to security fixes, dependency
+updates and user-reported bugs. Batch ordinary fixes into a patch every one to two
+weeks; urgent security fixes need not wait. New feature work requires recorded
+user feedback and a new plan. Platform integration work moves to Synauta against
+the [stable integration contract](integration-contract.md). This is not a 1.0
+commitment or authorization to release the current candidate.

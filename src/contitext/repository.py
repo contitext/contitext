@@ -98,7 +98,7 @@ class Repository:
                 raise ValueError("invalid project cursor") from exc
         with transaction(self._session_factory, principal, 'project_list') as session:
             active_principal(session, principal.principal_id, required=False)
-            statement = self.resolver.authorized(principal,operation='project_list').order_by(
+            statement = self.resolver.authorized(principal,operation='project_list').where(Workspace.lifecycle_state == 'active', Project.lifecycle_state == 'active').order_by(
                 Workspace.slug.collate("C"), Project.slug.collate("C"),
             ).limit(limit + 1)
             if after is not None:
@@ -419,8 +419,13 @@ class Repository:
                 LIMIT :limit
             )
             SELECT
-                COALESCE((SELECT jsonb_agg(to_jsonb(page) ORDER BY rank DESC, created_at DESC, event_id DESC)
-                          FROM page), '[]'::jsonb) AS rows,
+                COALESCE((SELECT jsonb_agg(
+                              to_jsonb(page) || jsonb_build_object('origin',
+                                  to_jsonb(o) - 'event_id' - 'import_id' - 'package_event_id')
+                              ORDER BY page.rank DESC, page.created_at DESC, page.event_id DESC)
+                          FROM page
+                          LEFT JOIN context_event_origins o ON o.event_id = page.event_id),
+                         '[]'::jsonb) AS rows,
                 (SELECT count(*) FROM authorized_matches) AS total_count,
                 EXISTS(SELECT 1 FROM authorized_project) AS authorized
             """

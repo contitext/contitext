@@ -150,6 +150,8 @@ class HumanProvisionRequest(ProvisionRequest):
 
 
 class CollaborationCredentialRequest(CredentialRequest):
+    workspace_ids: frozenset[UUID] = Field(max_length=100)
+    purpose: Literal['context', 'human_management'] = 'context'
     authorization_policy: Literal['collaboration-v1'] = STRICT
     project_ids: frozenset[UUID] | None = Field(default=None, min_length=1, max_length=1000)
     classification_revision: UUID
@@ -157,6 +159,8 @@ class CollaborationCredentialRequest(CredentialRequest):
 
 
 class CollaborationGrantRequest(GrantRequest):
+    workspace_ids: frozenset[UUID] = Field(max_length=100)
+    purpose: Literal['context', 'human_management'] = 'context'
     authorization_policy: Literal['collaboration-v1'] = STRICT
     project_ids: frozenset[UUID] | None = Field(default=None, min_length=1, max_length=1000)
     classification_revision: UUID
@@ -289,7 +293,7 @@ class CollaborationOperatorV1(OperatorV1):
                 expires_at=request.expires_at, workspace_ids=request.workspace_ids, operations=request.operations,
                 resource=request.resource, token=request.token.get_secret_value(), authorization_policy=STRICT,
                 project_ids=request.project_ids, delegation_id=request.delegation_id,
-                classification_revision=request.classification_revision)
+                classification_revision=request.classification_revision, purpose=request.purpose)
             return {**metadata(credential), 'authorization_policy': STRICT,
                     'project_ids': credential.project_ids, 'delegation_id': str(credential.delegation_id) if credential.delegation_id else None}
         fingerprint = request.model_dump(mode='json')
@@ -304,7 +308,7 @@ class CollaborationOperatorV1(OperatorV1):
             bounds = grant_bounds(session, identity.principal_id, workspace_ids=request.workspace_ids,
                 project_ids=request.project_ids, operations=request.operations, expires_at=request.expires_at,
                 resource=request.resource, delegation_id=request.delegation_id,
-                classification_revision=request.classification_revision)
+                classification_revision=request.classification_revision, purpose=request.purpose)
             grant = ExternalGrant(id=uuid4(), identity_id=identity.id, expires_at=request.expires_at, **bounds)
             session.add(grant)
             return {'grant_id': str(grant.id), 'principal_id': str(identity.principal_id),

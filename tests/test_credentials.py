@@ -90,7 +90,7 @@ def test_independent_tokens_hash_only_revocation_expiry_and_audit(credentials):
 def test_cli_private_delivery_rotation_and_output_failure_are_atomic(credentials, tmp_path, capsys):
     engine, factory, owner, _ = credentials
     output = tmp_path / "agent.env"
-    main(["credential", "issue", str(owner), "--name", "Agent", "--output", str(output), "--expires-in", "600"])
+    main(['--json', "credential", "issue", str(owner), "--name", "Agent", "--output", str(output), "--expires-in", "600"])
     result = json.loads(capsys.readouterr().out)
     credential_id = result["credential_id"]
     token = dotenv_values(output)["CONTITEXT_MCP_TOKEN"]
@@ -99,7 +99,7 @@ def test_cli_private_delivery_rotation_and_output_failure_are_atomic(credentials
     assert result["expires_at"] is not None
     original = output.read_bytes()
     with pytest.raises(SystemExit):
-        main(["credential", "rotate", credential_id, "--output", str(output)])
+        main(['--json', "credential", "rotate", credential_id, "--output", str(output)])
     assert output.read_bytes() == original
     assert token not in capsys.readouterr().err
     assert DatabaseTokenStore(factory).resolve(token).principal_id == owner
@@ -107,21 +107,21 @@ def test_cli_private_delivery_rotation_and_output_failure_are_atomic(credentials
         assert session.scalar(select(func.count()).select_from(Credential)) == 1
         assert session.scalar(select(func.count()).select_from(CredentialAudit)) == 1
     replacement = tmp_path / "replacement.env"
-    main(["credential", "rotate", credential_id, "--output", str(replacement)])
+    main(['--json', "credential", "rotate", credential_id, "--output", str(replacement)])
     renewed = json.loads(capsys.readouterr().out)
     new_token = dotenv_values(replacement)["CONTITEXT_MCP_TOKEN"]
     assert renewed["expires_at"] == result["expires_at"]
     with pytest.raises(AuthenticationError):
         DatabaseTokenStore(factory).resolve(token)
     assert DatabaseTokenStore(factory).resolve(new_token).principal_id == owner
-    main(["credential", "list", "--principal", str(owner)])
+    main(['--json', "credential", "list", "--principal", str(owner)])
     listing = capsys.readouterr().out
     assert token not in listing and new_token not in listing and digest(token) not in listing
-    main(["credential", "audit", credential_id])
+    main(['--json', "credential", "audit", credential_id])
     audit_rows = json.loads(capsys.readouterr().out)["audit"]
     assert [row["action"] for row in audit_rows] == ["issued", "rotated"]
     assert audit_rows[-1]["related_credential_id"] == renewed["credential_id"]
-    main(["credential", "revoke", renewed["credential_id"]])
+    main(['--json', "credential", "revoke", renewed["credential_id"]])
     assert json.loads(capsys.readouterr().out)["changed"]
     with pytest.raises(AuthenticationError):
         DatabaseTokenStore(factory).resolve(new_token)
@@ -131,14 +131,14 @@ def test_import_is_idempotent_never_revives_or_reassigns(credentials, monkeypatc
     _, factory, owner, other = credentials
     raw = json.dumps({"legacy-test-only": {"principal_id": str(owner), "name": "Owner"}})
     monkeypatch.setenv("CONTITEXT_AUTH_TOKENS", raw)
-    main(["credential", "import-config"])
+    main(['--json', "credential", "import-config"])
     assert json.loads(capsys.readouterr().out) == {"imported": 1, "existing": 0}
     assert DatabaseTokenStore(factory).resolve("legacy-test-only").principal_id == owner
     with factory.begin() as session:
         item = session.scalar(select(Credential))
         item_id = item.id
         revoke(session, item_id)
-    main(["credential", "import-config"])
+    main(['--json', "credential", "import-config"])
     assert json.loads(capsys.readouterr().out) == {"imported": 0, "existing": 1}
     # Even though the old configuration still contains the secret, DB auth rejects it.
     resolver = Settings.from_env().credential_resolver(factory)
@@ -177,12 +177,12 @@ def test_doctor_and_default_owner_creation_accept_database_credentials(credentia
         item, token = issue(session, owner, "Agent")
         item_id = item.id
     monkeypatch.setenv("CONTITEXT_MCP_TOKEN", token)
-    main(["doctor"])
+    main(['--json', "doctor"])
     assert json.loads(capsys.readouterr().out)["ok"]
-    main(["project", "create", "new-project", "--name", "New project"])
+    main(['--json', "project", "create", "new-project", "--name", "New project"])
     assert json.loads(capsys.readouterr().out)["owner"] == str(owner)
     monkeypatch.setenv("CONTITEXT_AUTH_MODE", "config")
-    main(["credential", "revoke", str(item_id)])
+    main(['--json', "credential", "revoke", str(item_id)])
     result = json.loads(capsys.readouterr().out)
     assert "Config-mode services" in result["warning"] and result["changed"]
 
@@ -290,7 +290,7 @@ def test_reader_reauthenticates_each_refresh(credentials, monkeypatch, tmp_path,
             revoke(session, item_id)
     monkeypatch.setattr(reader.time, "sleep", sleep)
     output = tmp_path / "reader"
-    assert reader.run(SimpleNamespace(output=output, watch=10, project=None)) == 0
+    assert reader.run(SimpleNamespace(output=output, watch=10, project=None, json=True)) == 0
     results = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert [result["status"] for result in results] == ["ok", "error"]
     assert "Refresh failed" in (output / "SYNC-STATUS.md").read_text()

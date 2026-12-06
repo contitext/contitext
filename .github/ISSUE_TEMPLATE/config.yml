@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security report
+    url: https://github.com/contitext/contitext/blob/main/SECURITY.md
+    about: Report vulnerabilities privately; never post secrets in an issue.
+  - name: Contitext Cloud account support
+    url: mailto:support@contitext.org
+    about: Account access, invitation and hosted service questions.

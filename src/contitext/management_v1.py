@@ -104,7 +104,7 @@ def _lock_principals(session, identity, target=None):
     rows={row.id:row for row in session.scalars(select(Principal).where(Principal.id.in_(ids))
         .order_by(Principal.id).with_for_update(read=True))}
     actor=rows.get(identity.principal_id)
-    if actor is None or actor.erased_at is not None:
+    if actor is None or actor.erased_at is not None or actor.deletion_requested_at is not None:
         raise AuthenticationError('principal is not active')
     return rows
 
@@ -168,6 +168,7 @@ class ManagementV1:
             WorkspaceMember.principal_id==identity.principal_id).execution_options(populate_existing=True))
         if member is None or (owner and member.role!='owner'): raise ProjectNotFoundError('workspace not found')
         require_human_operation(session,identity,{workspace.id},operation)
+        if workspace.lifecycle_state != 'active': raise ProjectNotFoundError('workspace not found')
         _policy(workspace)
         session.info['contitext_audit_target']={'workspace_id':workspace.id}
         session.info['contitext_audit_workspace_policy']=workspace.authorization_policy

@@ -149,7 +149,7 @@ class OperatorV1:
             if previous is not None:
                 if previous.action != action or previous.request_hash != request_hash:
                     raise IdempotencyConflictError("operation ID already used for a different request")
-                if action != "erase_identity" and previous.result.get("principal_id"):
+                if action not in {"erase_identity", "account_deletion_cancel", "account_deletion_retry", "account_deletion_inspect"} and previous.result.get("principal_id"):
                     active_principal(session, UUID(previous.result["principal_id"]), required=False)
                 self._audit_result(session, action, request, previous.result)
                 return previous.result
@@ -163,6 +163,8 @@ class OperatorV1:
     def _audit_result(self, session, action, request, result):
         from contitext.audit import operator_success
         targets = {}
+        if getattr(request, 'deletion_id', None) is not None:
+            targets['lifecycle_operation_id'] = request.deletion_id
         if result.get('principal_id'):
             targets['subject_principal_id'] = UUID(result['principal_id'])
         if result.get('credential_id'):
@@ -300,33 +302,24 @@ class OperatorV1:
             return {'workspace_id':str(request.workspace_id),'suspended':request.suspended}
         return self._run('suspend',request,execute)
 
+    def inspect_account_deletion(self, request):
+        from contitext.account_deletion import inspect
+        return inspect(self, request)
+
+    def retry_account_deletion(self, request):
+        from contitext.account_deletion import retry
+        return retry(self, request)
+
+    def cancel_account_deletion(self, request):
+        from contitext.account_deletion import cancel, CancelAccountRequest
+        return cancel(self, CancelAccountRequest.model_validate(request))
+
     def purge(self,request: PurgeRequest) -> dict:
         def execute(session):
             workspace=self._workspace(session,request)
             if workspace.slug!=request.expected_workspace_slug:
                 raise ValueError('workspace purge confirmation does not match')
-            # Every authorized data transaction holds a shared workspace lock.
-            # The exclusive lock above fences in-flight reads/writes before purge.
-            projects=list(session.scalars(select(Project.id).where(Project.workspace_id==workspace.id)))
-            for model in (Credential,ExternalGrant):
-                rows=session.scalars(select(model).where(model.workspace_ids.contains([str(workspace.id)])).with_for_update())
-                for row in rows:
-                    row.workspace_ids=[v for v in row.workspace_ids if v!=str(workspace.id)]
-                    if row.project_ids is not None:
-                        row.project_ids=[v for v in row.project_ids if UUID(v) not in projects]
-                    if not row.workspace_ids or row.project_ids == []:
-                        row.revoked_at=row.revoked_at or datetime.now(timezone.utc)
-            for delegation in session.scalars(select(ActorDelegation).where(
-                    ActorDelegation.workspace_ids.contains([str(workspace.id)])).with_for_update()):
-                delegation.workspace_ids=[v for v in delegation.workspace_ids if v!=str(workspace.id)]
-                delegation.project_ids=[v for v in delegation.project_ids if UUID(v) not in projects]
-                if not delegation.workspace_ids or not delegation.project_ids:
-                    delegation.revoked_at=delegation.revoked_at or datetime.now(timezone.utc)
-                    delegation.operations=[]
-            session.execute(delete(OperationAudit).where(OperationAudit.workspace_id==workspace.id))
-            session.execute(delete(Project).where(Project.workspace_id==workspace.id))
-            session.execute(delete(Workspace).where(Workspace.id==workspace.id))
-            return {'workspace_id':str(workspace.id),'purged_projects':len(projects),'purged':True}
+            return purge_workspace(session, workspace)
         return self._run('purge',request,execute)
 
     def usage(self,request: WorkspaceRequest) -> dict:
@@ -354,7 +347,7 @@ def resolve_external_grant(session_factory, *, issuer: str, subject: str, grant_
         row = session.execute(select(ExternalGrant, Principal).join(
             ExternalIdentity, ExternalGrant.identity_id == ExternalIdentity.id).join(
             Principal, Principal.id == ExternalIdentity.principal_id).where(
-                Principal.erased_at.is_(None), ExternalGrant.id == grant_id, ExternalIdentity.issuer == issuer,
+                Principal.erased_at.is_(None), Principal.deletion_requested_at.is_(None), ExternalGrant.id == grant_id, ExternalIdentity.issuer == issuer,
                 ExternalIdentity.subject == subject, ExternalGrant.revoked_at.is_(None),
                 ExternalGrant.expires_at > datetime.now(timezone.utc))).one_or_none()
         if row is None:
@@ -364,3 +357,30 @@ def resolve_external_grant(session_factory, *, issuer: str, subject: str, grant_
         if grant.authorization_policy == 'collaboration-v1' and (not resource or grant.resource != resource):
             raise AuthenticationError('external grant resource does not match this service')
         return credential_identity(principal,grant,kind='external',resource=resource)
+
+
+def purge_workspace(session, workspace):
+    """Shared final removal; caller owns the exclusive workspace lock."""
+    # Every authorized data transaction holds a shared workspace lock.
+    # The exclusive lock above fences in-flight reads/writes before purge.
+    projects=list(session.scalars(select(Project.id).where(Project.workspace_id==workspace.id)))
+    for model in (Credential,ExternalGrant):
+        rows=session.scalars(select(model).where(model.workspace_ids.contains([str(workspace.id)])).with_for_update())
+        for row in rows:
+            row.workspace_ids=[v for v in row.workspace_ids if v!=str(workspace.id)]
+            if row.project_ids is not None:
+                row.project_ids=[v for v in row.project_ids if UUID(v) not in projects]
+            if not row.workspace_ids or row.project_ids == []:
+                row.revoked_at=row.revoked_at or datetime.now(timezone.utc)
+    for delegation in session.scalars(select(ActorDelegation).where(
+            ActorDelegation.workspace_ids.contains([str(workspace.id)])).with_for_update()):
+        delegation.workspace_ids=[v for v in delegation.workspace_ids if v!=str(workspace.id)]
+        delegation.project_ids=[v for v in delegation.project_ids if UUID(v) not in projects]
+        if not delegation.workspace_ids or not delegation.project_ids:
+            delegation.revoked_at=delegation.revoked_at or datetime.now(timezone.utc)
+            delegation.operations=[]
+    # Migration 0013 deletes only this workspace's ordinary audit rows through
+    # a bounded trigger; runtime callers never receive general audit DELETE.
+    session.execute(delete(Project).where(Project.workspace_id==workspace.id))
+    session.execute(delete(Workspace).where(Workspace.id==workspace.id))
+    return {'workspace_id':str(workspace.id),'purged_projects':len(projects),'purged':True}
