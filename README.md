@@ -4,89 +4,76 @@
 
 **Project continuity for AI agents.**
 
-Keep project state, decisions, checkpoints, and handoffs available across agents,
-sessions, and machines. Contitext is a small, self-hosted Python service backed by
-PostgreSQL, with REST and eight MCP tools. No LLM API key or embedding service is required.
+Agents record decisions, checkpoints and handoffs in a shared project. Another
+agent, session or machine reads that history and continues the work. Contitext
+provides eight MCP tools and a REST API, with no LLM API key or embedding service
+required.
 
-An agent finishes a session by recording what changed and what comes next. Another
-agent resumes from the same project context, selected manually or resolved through
-opt-in trusted mappings, and continues from the recorded handoff.
+```text
+contitext: use team/launch
+... work ...
+contitext: handoff API design approved; next, implement the first endpoint.
+```
 
-**Current stable release: [0.11.0](https://github.com/contitext/contitext/releases/tag/v0.11.0).**
-Install with `brew install jessysw/tap/contitext`, `python -m pip install contitext`,
-or pin `contitext==0.11.0` for a reproducible Python setup. Version 0.10 adds
-verified named connections and conversation routes, independently authenticated
-actors with bounded delegation, authenticated audit, authorized sharing and
-trusted identity erasure. Existing workspaces retain their legacy authorization
-policy until an operator explicitly activates collaboration rules.
+In another agent, select the same project with `contitext: use team/launch`, then
+run `contitext: status` to read the handoff and next action. Each conversation
+selects its project explicitly; another conversation's selection is not a default.
 
-Version 0.10.3 fixes immediate first calls through fresh local connectors by
-waiting for their initial handshake; see [connector recovery](docs/connector.md).
+## Get started
 
-Version 0.10.4 adds `contitext upgrade [latest|VERSION]` and the matching
-`contitext: upgrade [latest|VERSION]` chat command. The default stays within the
-current patch series; explicit cross-series upgrades check for local Core use.
-See [upgrade behavior and initial setup](docs/upgrading.md#local-upgrade-command-0104).
+Both paths use the same Core tools and project portability format.
 
-Version 0.11 adds verified project packages, resumable create-only imports and
-multi-connection usability. Move complete histories between compatible Core
-instances without merging existing projects. See [project import](docs/project-import.md).
-Existing Core deployments must follow [the 0.11 upgrade guide](docs/upgrading-to-0.11.md):
-back up first, apply migration 0012, then restart.
-Version 0.10.1 introduced [version visibility and manual update notices](docs/upgrading.md).
-In 0.10.1, update checks were enabled by default, including background checks by
-services. Since 0.10.2, service/connector background checks require explicit opt-in,
-and anonymous version discovery returns only compatibility information.
-Interactive CLI notices and explicit checks remain enabled by default.
-Set `CONTITEXT_UPDATE_CHECK=0` to disable all checks and notices.
-Chat syntax remains `contitext:`; see [chat command compatibility](docs/chat-commands.md)
-for the distinction between instructions, parsers and native execution.
+- **Contitext Cloud** — official hosting in invitation beta. Visit
+  [contitext.com](https://contitext.com) for availability or contact
+  [support@contitext.org](mailto:support@contitext.org). Once approved, save the
+  supplied credential in a private file and enroll the official instance:
 
-**New to Contitext? Follow [Getting started](docs/getting-started.md)** for both
-deployment paths, two independently authenticated agents and a visible handoff.
+  ```sh
+  contitext connection add contitext-cloud --preset contitext-cloud \
+    --credential-file /absolute/path/cloud-credential.json
+  ```
 
-See [release validation](docs/acceptance-0.11.0.md), [named connections](docs/connections.md),
-[collaboration authority](docs/collaboration-actors.md), [sharing](docs/sharing-cli.md),
-and [upgrade and recovery](docs/upgrading-to-0.10.md). The [roadmap](docs/roadmap.md)
-records the delivered collaboration, project-portability and connection capabilities.
-The [0.8.x automation plan](docs/automation-0.8.md) records the feature deliveries.
-See [agent coverage](docs/agent-coverage.md), [hook diagnostics](docs/hook-diagnostics.md)
-and the [completed client plan](docs/clients-0.8.2.md) for capabilities and boundaries.
-Releases use maintainer review, automated checks and documented operational
-rehearsals. User feedback is welcome through [GitHub issues](https://github.com/contitext/contitext/issues).
-Contributions follow the [PR workflow](CONTRIBUTING.md#development-workflow).
+  Continue with [client setup](docs/agent-installation.md#named-connections).
+- **Self-host** — install with `brew install jessysw/tap/contitext`,
+  `python -m pip install contitext`, or the published OCI image. Follow the
+  [self-hosting guide](docs/self-hosting.md) or [first-use tutorial](docs/getting-started.md).
 
-Browse the [documentation index](docs/README.md) for setup, design and release
-evidence, or start with the [design overview](docs/design-overview.md).
+Current stable release: [0.11.0](https://github.com/contitext/contitext/releases/tag/v0.11.0).
+See the [CHANGELOG](CHANGELOG.md) and [upgrade guide](docs/upgrading.md).
+
+## Common chat commands
+
+Use `contitext: <command>` at the start of your message.
+
+| Command | Purpose |
+| --- | --- |
+| `list` | Show projects accessible through the selected connection. |
+| `use team/launch` | Select the project for this conversation and read its context. |
+| `status` | Read the selected project's current context and latest handoff. |
+| `checkpoint <summary> [next-action]` | Save a progress checkpoint. |
+| `handoff <summary> <next-action>` | Save what changed and the next executable action. |
+| `search <query>` | Search the selected project's history. |
+
+See [all chat commands](docs/chat-commands.md) for exact syntax and permissions.
 
 ## Connections
 
-A connection is your local name for an account on one Core instance. An instance
-is identified by its UUID; a host is your agent application (Codex, Claude Code,
-and others). Self-hosting and Contitext Cloud use the same tools and import contract.
+A **connection** is your local name for one **account** on a Core **instance**;
+a **host** is the agent application, such as Codex or Claude Code. For example,
+keep your self-hosted instance as `personal` and official hosting as
+`contitext-cloud`. Selection uses an explicit connection, then the conversation's
+existing route, then your chosen default, then the sole configured connection;
+otherwise it asks you to choose. Changing the default never redirects an existing
+conversation. See [connections](docs/connections.md) for setup and `list --all`.
 
-For example, enroll your self-hosted instance as `personal` and the official
-service as `contitext-cloud`, then choose the fallback you want:
-
-```sh
-contitext connection add personal --profile /absolute/private/endpoint.json \
-  --expect-instance INSTANCE_UUID --expect-principal PRINCIPAL_UUID
-contitext connection add contitext-cloud --preset contitext-cloud \
-  --credential-file /absolute/private/cloud-credential.json
-contitext connection default personal
-contitext project list --all
-```
-
-Selection uses explicit connection > active conversation route (chat only) >
-default > sole connection > a request to choose. The default never redirects an
-existing conversation. See [connections](docs/connections.md) for setup, identity
-verification and `contitext: list --all`.
+[Documentation](docs/README.md) · [CHANGELOG](CHANGELOG.md) ·
+[Security](SECURITY.md) · [Apache-2.0 license](LICENSE)
 
 ## Installation options
 
 An [alpha npm launcher](npm/README.md) is available for macOS/Linux users with
-Node.js and uv. That separately versioned alpha still pins Python 0.8.4; it does
-not expose the new 0.9 capabilities. Use a stable installation path below for 0.11.0.
+Node.js and uv. That separately versioned alpha does not provide the current
+stable feature set. Use a stable installation path below.
 
 The stable options below run the same Contitext Core implementation and expose
 the same eight MCP tools.
@@ -97,9 +84,6 @@ the same eight MCP tools.
 | Python package | Standard CPython 3.11–3.14 and your PostgreSQL 16+ database | Install `contitext==0.11.0` from PyPI; run native stdio MCP and optionally REST |
 | Docker Compose | Docker with Compose, Git, and Python 3.11–3.14 for bootstrap | Build the release source; Compose runs Contitext and PostgreSQL together |
 | Remote Core OCI image | Docker, a separately managed PostgreSQL database and TLS proxy | Pin the published `ghcr.io/contitext/contitext:0.11.0` digest; [remote self-hosting](docs/remote-self-hosting.md) |
-
-The historical 0.9.0 image remains at `ghcr.io/jessysw/contitext:0.9.0`.
-Images from 0.9.1 onward publish under `ghcr.io/contitext/contitext`.
 
 Use the [installation guide](https://github.com/contitext/contitext/blob/main/docs/installation.md)
 for setup and the [Homebrew guide](docs/homebrew.md) for package upgrades.

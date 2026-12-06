@@ -371,7 +371,8 @@ patch. Deploying a newer Core does not automatically update local connectors.
 ## Accepted 0.10.1 scope
 
 - There is no `self-update` command in 0.10.1. Only manual upgrade commands are
-  provided; self-update is planned for a later patch.
+  provided in that release. Since 0.10.4, `contitext upgrade` provides explicit
+  local upgrades; see [the upgrade command](#local-upgrade-command-0104).
 - There is no `contitext_version` MCP tool. Version discovery uses `serverInfo`,
   `capabilities.experimental` and `list_tools` `_meta`, keeping the eight MCP tool
   schemas unchanged. The chat version command uses the local CLI helper.

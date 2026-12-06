@@ -1,0 +1,38 @@
+name: Bug report
+description: Report a reproducible Core or connector problem.
+body:
+  - type: markdown
+    attributes:
+      value: Do not include credentials, private context or database URLs. Report security concerns privately using SECURITY.md.
+  - type: input
+    id: version
+    attributes: {label: Contitext version, description: Run contitext version. Redact private paths if needed.}
+    validations: {required: true}
+  - type: dropdown
+    id: installation
+    attributes:
+      label: Install method
+      options: [Homebrew, pip, pipx, uv, OCI or Docker Compose, Source checkout, Other]
+    validations: {required: true}
+  - type: input
+    id: host
+    attributes: {label: Agent host and version, placeholder: Codex or Claude Code; use Terminal if not applicable}
+    validations: {required: true}
+  - type: dropdown
+    id: instance
+    attributes:
+      label: Connection type
+      options: [Self-hosted, Contitext Cloud, Organizational or third-party instance]
+    validations: {required: true}
+  - type: textarea
+    id: steps
+    attributes: {label: Steps to reproduce}
+    validations: {required: true}
+  - type: textarea
+    id: expected
+    attributes: {label: Expected behavior}
+    validations: {required: true}
+  - type: textarea
+    id: actual
+    attributes: {label: Actual behavior, description: Include the error and relevant sanitized diagnostics.}
+    validations: {required: true}
