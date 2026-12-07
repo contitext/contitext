@@ -71,10 +71,6 @@ conversation. See [connections](docs/connections.md) for setup and `list --all`.
 
 ## Installation options
 
-An [alpha npm launcher](npm/README.md) is available for macOS/Linux users with
-Node.js and uv. That separately versioned alpha does not provide the current
-stable feature set. Use a stable installation path below.
-
 The stable options below run the same Contitext Core implementation and expose
 the same eight MCP tools.
 

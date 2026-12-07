@@ -326,9 +326,8 @@ installation evidence, never a command supplied by release metadata.
 | Source checkout or custom operator-managed environment | Follow the installation owner's deployment procedure |
 | Standard managed `client-current` environment (0.10.4+) | `contitext upgrade`; stage, verify, switch and retain the old environment |
 
-The separately versioned npm alpha pins an older Python release. Updating that
-launcher does not install 0.12.0; use a supported Python, Homebrew or OCI
-installation. Install-method detection covers standard layouts; unknown or custom
+The retired npm launcher pins an older Python release and is no longer
+maintained; use a supported Python, Homebrew or OCI installation. Install-method detection covers standard layouts; unknown or custom
 layouts receive documentation instead of a speculative command.
 
 Before upgrading a self-hosted server, take and verify a database backup. Upgrading
