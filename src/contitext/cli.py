@@ -458,7 +458,7 @@ def main(argv: list[str] | None = None) -> None:
         try:
             RemoteSettings.from_env()
         except (KeyError, ValueError):
-            parser.error("configure valid CONTITEXT_RESOURCE_URL, CONTITEXT_ISSUER_URL and optional introspection settings")
+            parser.error("configure a valid CONTITEXT_RESOURCE_URL ending in /mcp; CONTITEXT_ISSUER_URL and introspection are needed only for externally issued tokens")
         uvicorn.run("contitext.remote:app_from_env", factory=True, host=args.host, port=args.port,
                     access_log=False, proxy_headers=False)
     elif args.command == "mcp":

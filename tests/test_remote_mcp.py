@@ -278,3 +278,32 @@ def test_http_handshake_refusal_reaches_client_with_local_upgrade_command(remote
         assert errors and errors[0].details['upgrade_command'] == 'brew upgrade contitext'
         assert '0.11.0' in str(errors[0])
     asyncio.run(run())
+
+
+def test_database_credentials_work_without_an_external_issuer(migrated_database_url, monkeypatch):
+    """A self-hosted HTTP /mcp needs no authorization server for ctx_ credentials."""
+    monkeypatch.setenv('CONTITEXT_RESOURCE_URL', 'https://context.example/mcp')
+    monkeypatch.delenv('CONTITEXT_ISSUER_URL', raising=False)
+    assert RemoteSettings.from_env().issuer_url is None
+    with pytest.raises(ValueError, match='CONTITEXT_ISSUER_URL'):
+        RemoteSettings(resource_url='https://context.example/mcp', introspection_url='https://issuer.example/introspect',
+                       introspection_client_id='resource', introspection_client_secret='test-only')
+    engine = create_engine(migrated_database_url)
+    factory = create_session_factory(engine)
+    operator = OperatorV1(factory, allowed_actors=frozenset({'test-operator'}))
+    try:
+        with running_server(factory, issuer=None) as url:
+            _, token, _ = key(operator, 'solo', url)
+            with httpx.Client(trust_env=False) as http:
+                discovery = http.get(url.replace('/mcp', '/.well-known/oauth-protected-resource/mcp'))
+                assert discovery.status_code == 200 and 'authorization_servers' not in discovery.json()
+                assert http.post(url, json={}).status_code == 401
+            async def listed():
+                async with httpx.AsyncClient(headers={'Authorization': 'Bearer ' + token}, trust_env=False) as client:
+                    async with streamable_http_client(url, http_client=client) as (read, write, _):
+                        async with ClientSession(read, write) as session:
+                            await session.initialize()
+                            return (await session.call_tool('project_list', {})).isError
+            assert asyncio.run(listed()) is False
+    finally:
+        engine.dispose()

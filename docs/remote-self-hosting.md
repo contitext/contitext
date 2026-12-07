@@ -36,10 +36,10 @@ The following values are placeholders, not usable credentials:
 ```dotenv
 DATABASE_URL=postgresql+psycopg://core_runtime:REPLACE@database.internal:5432/contitext
 CONTITEXT_RESOURCE_URL=https://context.example/mcp
-CONTITEXT_ISSUER_URL=https://authorization.example
 ```
 
-For external tokens also configure `CONTITEXT_INTROSPECTION_URL`,
+Database-issued `ctx_` credentials need no authorization server. Only for
+externally issued tokens set `CONTITEXT_ISSUER_URL=https://authorization.example` and also configure `CONTITEXT_INTROSPECTION_URL`,
 `CONTITEXT_INTROSPECTION_CLIENT_ID` and `CONTITEXT_INTROSPECTION_CLIENT_SECRET`.
 The trusted introspection endpoint must implement the claims and revocation
 contract in [remote MCP](remote-mcp.md). No token-supplied URL is fetched.

@@ -17,7 +17,7 @@ Starting remote MCP is explicit. Installation does not start a listener. Existin
 | --- | --- |
 | `DATABASE_URL` | Runtime PostgreSQL connection, separate from migration/operator access |
 | `CONTITEXT_RESOURCE_URL` | Canonical HTTPS resource URL ending in `/mcp` |
-| `CONTITEXT_ISSUER_URL` | Trusted authorization server issuer |
+| `CONTITEXT_ISSUER_URL` | Optional: trusted authorization server issuer, required only with token introspection for externally issued tokens |
 | `CONTITEXT_INTROSPECTION_URL` | Explicit RFC 7662 endpoint; omit for Core credentials only |
 | `CONTITEXT_INTROSPECTION_CLIENT_ID` | Resource server's introspection client ID |
 | `CONTITEXT_INTROSPECTION_CLIENT_SECRET` | Private introspection credential |
