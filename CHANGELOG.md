@@ -15,6 +15,18 @@
   note, decision or question through a dedicated `terminal:<project>` scope, so
   chat bindings are untouched; an unconfirmed write prints a retry command that
   reuses its idempotency key.
+- Add the preview `GET /v1/management/workspaces/{workspace}/people?name=`
+  lookup: active human or agent accounts with exactly that name (at most 10),
+  with their role in the workspace. Only workspace owners with a management
+  credential may ask. Management member lists now include each member's name.
+- Add `contitext share list|add|remove|leave`, which names people by account
+  name (or account ID) and reads fresh revisions before every change. Adding
+  someone outside the project's workspace requires `--add-member`, because
+  workspace members can create projects there. `--workspace W` manages a
+  workspace's members with the same commands. The 0.12 `contitext sharing`
+  command is hidden and prints its replacement; it is removed in 0.14.
+- Email addresses are not looked up: Core stores no email. Contitext Cloud will
+  map them when its accounts exist.
 
 ## 0.12.0 — 2026-12-06
 

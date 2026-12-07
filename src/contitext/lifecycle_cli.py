@@ -49,7 +49,7 @@ class Remote:
         self.headers = {'Authorization': 'Bearer '+http_token(profile),
             'x-contitext-instance': pins['instance_id'], 'x-contitext-principal': pins['principal_id']}
 
-    def request(self, method, path, *, params=None, body=None):
+    def request(self, method, path, *, params=None, body=None, errors=None):
         from contitext.tunnel import TunnelError, base_url, endpoint
         try:
             with endpoint(self.profile) as (url, routing), \
@@ -71,6 +71,7 @@ class Remote:
                             'management_revision_or_operation_conflict':'review a fresh preview; do not change an uncertain saved request',
                             'invalid_management_request':'check the exact confirmation, revisions and server configuration',
                             'management_unavailable':'management is temporarily unavailable'}
+                        codes.update(errors or {})
                         raise LifecycleCLIError(codes.get(value.get('error'),'management request failed; preserve the operation ID and saved request'))
                     if not isinstance(value,dict):
                         raise ValueError

@@ -20,7 +20,7 @@ class SharingError(ResolutionError):
 
 
 def add_arguments(commands):
-    parser=commands.add_parser('sharing',help='Manage remote membership and project access with a verified human connection.')
+    parser=commands.add_parser('sharing')
     resources=parser.add_subparsers(dest='sharing_resource',required=True)
     for kind in ('workspace','project'):
         resource=resources.add_parser(kind)

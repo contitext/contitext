@@ -88,6 +88,20 @@ class Member(BaseModel):
     actor_kind: str
     role: str
     membership_generation: UUID
+    name: str | None = None
+
+
+class Person(BaseModel):
+    """An account found by exact name, for choosing whom to share with."""
+    principal_id: UUID
+    name: str
+    actor_kind: str
+    workspace_role: str | None
+
+
+class People(BaseModel):
+    workspace_id: UUID
+    people: list[Person]
 
 
 class Recipient(BaseModel):
@@ -147,12 +161,12 @@ def _page(rows, *, viewer, workspace, project, limit, cursor):
 
 
 def _state(session, identity, workspace, project, *, limit, cursor, recipient=None):
-    rows=select(Principal.id,Principal.actor_kind,WorkspaceMember.role,WorkspaceMember.generation).select_from(WorkspaceMember).join(Principal)
+    rows=select(Principal.id,Principal.actor_kind,WorkspaceMember.role,WorkspaceMember.generation,Principal.name).select_from(WorkspaceMember).join(Principal)
     rows=rows.where(WorkspaceMember.workspace_id==workspace.id,Principal.erased_at.is_(None))
     if project:
         rows=rows.join(ProjectACL,(ProjectACL.principal_id==Principal.id)&(ProjectACL.project_id==project.id)
             &(ProjectACL.membership_generation==WorkspaceMember.generation))
-        rows=rows.with_only_columns(Principal.id,Principal.actor_kind,ProjectACL.role,WorkspaceMember.generation)
+        rows=rows.with_only_columns(Principal.id,Principal.actor_kind,ProjectACL.role,WorkspaceMember.generation,Principal.name)
     statement,scope=_page(rows,viewer=identity.principal_id,workspace=workspace,project=project,limit=limit,cursor=cursor)
     values=session.execute(statement).all()
     next_cursor=None
@@ -160,7 +174,7 @@ def _state(session, identity, workspace, project, *, limit, cursor, recipient=No
         next_cursor=base64.urlsafe_b64encode(json.dumps({'scope':scope,'after':str(values[limit-1][0])}).encode()).decode().rstrip('=')
     return AccessState(workspace_id=workspace.id,project_id=project.id if project else None,
         membership_revision=workspace.membership_revision,access_revision=project.access_revision if project else None,
-        members=[Member(principal_id=p,actor_kind=k,role=r,membership_generation=g) for p,k,r,g in values[:limit]],
+        members=[Member(principal_id=p,actor_kind=k,role=r,membership_generation=g,name=n) for p,k,r,g,n in values[:limit]],
         recipient=recipient,next_cursor=next_cursor)
 
 
@@ -228,6 +242,23 @@ class ManagementV1:
                 if member is None: raise ManagementConflictError('recipient must be an active workspace member')
                 recipient=Recipient(principal_id=recipient_id,membership_generation=member.generation)
             return _state(session,identity,workspace,target,limit=limit,cursor=cursor,recipient=recipient)
+
+    @audited('management.people')
+    def people(self, identity, workspace, *, name):
+        """Active accounts with exactly this name; only workspace owners may ask."""
+        _strict(identity,'workspace_manage')
+        if not isinstance(name,str) or not name.strip() or len(name)>256 or '\n' in name:
+            raise ValueError('name must be a non-empty single line')
+        with transaction(self._session_factory,identity,'management.people') as session:
+            _lock_principals(session,identity)
+            target=self._workspace(session,identity,workspace,'workspace_manage')
+            rows=session.execute(select(Principal.id,Principal.name,Principal.actor_kind,WorkspaceMember.role)
+                .outerjoin(WorkspaceMember,(WorkspaceMember.principal_id==Principal.id)&(WorkspaceMember.workspace_id==target.id))
+                .where(Principal.name==name.strip(),Principal.erased_at.is_(None),Principal.deletion_requested_at.is_(None),
+                       Principal.actor_kind.in_(('human','agent')))
+                .order_by(Principal.id).limit(10)).all()
+            return People(workspace_id=target.id,people=[Person(principal_id=p,name=n,actor_kind=k,workspace_role=r)
+                                                        for p,n,k,r in rows])
 
     @audited('management.workspace_self')
     def workspace_self(self, identity, workspace):

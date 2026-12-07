@@ -12,7 +12,7 @@ from contitext.audit import AuditUnavailableError, denied
 from contitext.auth import AuthenticationError,GrantDeniedError,ProjectNotFoundError
 from contitext.limits import ResourceLimitError
 from contitext.management_v1 import (ManagementV1,MembershipChange,ProjectAccessChange,ProjectLeave,ProjectRename,Request,
-    ManagementConflictError,OwnershipDependencyError,Receipt,AccessState)
+    ManagementConflictError,OwnershipDependencyError,Receipt,AccessState,People)
 from contitext.models import CoreInstance
 from contitext.repository import IdempotencyConflictError
 from contitext.service import WriterFencedError
@@ -22,6 +22,7 @@ ROUTES=(
     ('GET',ROOT+'/workspaces/{workspace}/members','members',None),
     ('PUT',ROOT+'/workspaces/{workspace}/members','change_member',MembershipChange),
     ('GET',ROOT+'/workspaces/{workspace}/self','workspace_self',None),
+    ('GET',ROOT+'/workspaces/{workspace}/people','people',None),
     ('POST',ROOT+'/workspaces/{workspace}/leave','leave_workspace',Request),
     ('GET',ROOT+'/projects/{workspace}/{project}/access','access',None),
     ('PUT',ROOT+'/projects/{workspace}/{project}/access','change_access',ProjectAccessChange),
@@ -61,6 +62,9 @@ async def handle(request,identity,factory,action,model):
             if not set(request.query_params)<=allowed:raise ValueError('unexpected management arguments')
             arguments={'limit':int(request.query_params.get('limit','100')),'cursor':request.query_params.get('cursor')}
             if 'recipient_id' in request.query_params:arguments['recipient_id']=UUID(request.query_params['recipient_id'])
+        elif action=='people':
+            if set(request.query_params)!={'name'}:raise ValueError('unexpected management arguments')
+            arguments={'name':request.query_params['name']}
         elif request.query_params:raise ValueError('unexpected management arguments')
         method=getattr(ManagementV1(factory),action)
         result=await anyio.to_thread.run_sync(partial(method,identity,target,**arguments),abandon_on_cancel=True)
@@ -123,7 +127,8 @@ def install_rest(app,factory,principal):
         return call
     for method,path,action,model in ROUTES:
         extra={'requestBody':{'required':True,'content':{'application/json':{'schema':model.model_json_schema()}}}} if model else None
-        app.add_api_route(path,endpoint(action,model),methods=[method],response_model=Receipt if model else AccessState,openapi_extra=extra)
+        response=Receipt if model else People if action=='people' else AccessState
+        app.add_api_route(path,endpoint(action,model),methods=[method],response_model=response,openapi_extra=extra)
 
 
 def install_remote(server,factory):

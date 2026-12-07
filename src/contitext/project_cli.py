@@ -28,7 +28,7 @@ LIFECYCLE = {
     "purge": "Permanently delete a project that is in the trash.",
 }
 VERBS = {"rename": "Renaming", "archive": "Archiving", "unarchive": "Unarchiving", "delete": "Deleting", "restore": "Restoring",
-         "purge": "Purging", "trash": "Listing the trash"}
+         "purge": "Purging", "trash": "Listing the trash", "share": "Sharing"}
 CONNECTION_HELP = "Use this connection (default: the default connection, or the only one)."
 
 

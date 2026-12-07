@@ -620,6 +620,17 @@
             "title": "Membership Generation",
             "type": "string"
           },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
           "principal_id": {
             "format": "uuid",
             "title": "Principal Id",
@@ -637,6 +648,65 @@
           "membership_generation"
         ],
         "title": "Member",
+        "type": "object"
+      },
+      "People": {
+        "properties": {
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/Person"
+            },
+            "title": "People",
+            "type": "array"
+          },
+          "workspace_id": {
+            "format": "uuid",
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "people"
+        ],
+        "title": "People",
+        "type": "object"
+      },
+      "Person": {
+        "description": "An account found by exact name, for choosing whom to share with.",
+        "properties": {
+          "actor_kind": {
+            "title": "Actor Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "principal_id": {
+            "format": "uuid",
+            "title": "Principal Id",
+            "type": "string"
+          },
+          "workspace_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace Role"
+          }
+        },
+        "required": [
+          "principal_id",
+          "name",
+          "actor_kind",
+          "workspace_role"
+        ],
+        "title": "Person",
         "type": "object"
       },
       "Receipt": {
@@ -2444,6 +2514,29 @@
           }
         ],
         "summary": "Management Change Member"
+      }
+    },
+    "/v1/management/workspaces/{workspace}/people": {
+      "get": {
+        "operationId": "management_people_v1_management_workspaces__workspace__people_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/People"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Management People"
       }
     },
     "/v1/management/workspaces/{workspace}/purge": {

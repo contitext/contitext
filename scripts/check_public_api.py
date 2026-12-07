@@ -16,6 +16,7 @@ WORKSPACE_ROUTES={
     '/v1/management/workspaces/{workspace}/purge':{'post'},
     '/v1/management/workspaces/{workspace}/members':{'get','put'},
     '/v1/management/workspaces/{workspace}/self':{'get'},
+    '/v1/management/workspaces/{workspace}/people':{'get'},
     '/v1/management/workspaces/{workspace}/leave':{'post'},
 }
 

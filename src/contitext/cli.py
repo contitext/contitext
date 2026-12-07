@@ -108,8 +108,8 @@ def build_parser():
     add_projects(commands)
     from contitext.context_cli import add_arguments as add_context
     add_context(commands)
-    from contitext.sharing_cli import add_arguments as add_sharing
-    add_sharing(commands)
+    from contitext.share_cli import add_arguments as add_share
+    add_share(commands)
     from contitext.lifecycle_cli import add_arguments as add_lifecycle
     add_lifecycle(commands)
     from contitext.version_cli import arguments as version_arguments
@@ -121,6 +121,9 @@ def build_parser():
 
     # Agent integrations and internal entry points: intentionally not listed.
     add_internal(commands)
+    # 0.12 spelling with explicit revisions; hidden, kept for scripts until 0.14.
+    from contitext.sharing_cli import add_arguments as add_sharing
+    add_sharing(commands)
     return parser
 
 
@@ -269,9 +272,23 @@ def dispatch(parser, args) -> None:
         except (ResolutionError, ValueError, OSError) as error:
             parser.error(str(error))
         return
+    if command == "share":
+        from contitext.share_cli import run as run_share
+        from contitext.resolution import ResolutionError
+        from contitext.tunnel import TunnelError
+        try:
+            result = run_share(args)
+        except (ResolutionError, TunnelError, ValueError) as error:
+            parser.error(str(error))
+        except (EOFError, KeyboardInterrupt):
+            parser.error("nothing changed")
+        emit(args, result)
+        return
     if command == "sharing":
         from contitext.sharing_cli import run as run_sharing
         from contitext.resolution import ResolutionError
+        print("`contitext sharing` is now `contitext share`, which takes account names; "
+              "see: contitext share --help", file=sys.stderr)
         try:
             emit(args, run_sharing(args))
         except (ResolutionError, OSError, ValueError) as error:

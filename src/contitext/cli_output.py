@@ -542,6 +542,37 @@ def context_output(action, value, connection):
     return details(value)
 
 
+def share_output(action, value, connection):
+    where = (f"{text(connection)} · {text(value.get('project'))}" if value.get("project_id")
+             else f"workspace {text(value.get('workspace'))} on {text(connection)}")
+    user = text(value.get("user"))
+    was = f" (was {text(value['previous_role'])})" if value.get("previous_role") else ""
+    if action == "list":
+        members = value.get("members", [])
+        rows = [[(m.get("name") or m["principal_id"]) + (" (you)" if m.get("you") else ""), m.get("role", ""),
+                 m.get("actor_kind", "")] for m in members]
+        return [f"{where} — who has access", "", *table(["USER", "ROLE", "KIND"], rows, "people"), *notices(value)]
+    if action == "add":
+        lines = []
+        if value.get("added_to_workspace"):
+            lines.append(f"Added {user} to workspace {text(value.get('workspace'))}.")
+        if value.get("project_id"):
+            if value.get("previous_role") == value.get("role"):
+                lines.append(f"{user} already had {text(value['role'])} access to {where}; nothing changed.")
+            else:
+                lines.append(f"Shared {where} with {user} as {text(value['role'])}{was}.")
+        else:
+            lines.append(f"{user} is now {text(value['role'])} of {where}{was}.")
+        return [*lines, *notices(value)]
+    if action == "remove":
+        if not value.get("previous_role"):
+            return [f"{user} had no access to {where}; nothing changed.", *notices(value)]
+        return [f"Removed {user} from {where}{was}.", *notices(value)]
+    if action == "leave":
+        return [f"You left {where}{was}.", *notices(value)]
+    return details(value)
+
+
 def output_command(args) -> str:
     """The renderer for a command; `server ACTION` reuses the operator renderers."""
     command = getattr(args, "command", "") or ""
@@ -611,6 +642,8 @@ def render(args, value):
         return doctor(value, args)
     if command == "context":
         return context_output(action, value, connection)
+    if command == "share":
+        return share_output(action, value, connection)
     if "mcpServers" in value:
         lines = [
             "MCP client configuration: " + str(len(value["mcpServers"])) + " servers"
