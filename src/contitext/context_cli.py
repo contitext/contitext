@@ -172,7 +172,10 @@ def events(profile, project, *, limit=20, kinds=None, cursor=None) -> dict:
     if response.status_code != 200:
         raise ResolutionError({401: "the server did not accept the connection's credential",
                                403: "this credential cannot read the project",
-                               404: "project not found"}.get(response.status_code, "the server refused the request"))
+                               404: "project not found",
+                               409: "the server's identity did not match the connection; "
+                                    "check it with: contitext connection check",
+                               422: "the server refused the request; an older-entries cursor may have expired"}.get(response.status_code, "the server refused the request"))
     if any(response.headers.get(k) != v for k, v in headers.items() if k.startswith("x-contitext-")):
         raise ResolutionError("the server's identity did not match the connection; check it with: contitext connection check")
     try:

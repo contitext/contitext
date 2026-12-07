@@ -325,6 +325,42 @@ def create_remote_app(factory, settings: RemoteSettings, *, introspection_client
         except (SQLAlchemyError, AuditUnavailableError):
             return JSONResponse({'error':'storage_unavailable'},503)
 
+    @server.custom_route('/v1/projects/{project:path}/events', methods=['GET'])
+    async def events(request: Request):
+        # `contitext context log`: the timeline newest first, with the identity pins.
+        from functools import partial
+        from contitext.auth import GrantDeniedError, ProjectNotFoundError
+        from contitext.schemas import EventKind
+        token=get_access_token()
+        if not isinstance(token,CoreAccessToken):
+            return JSONResponse({'error':'authentication_required'},401)
+        if 'contitext' not in token.scopes or token.identity.purpose != 'context':
+            return JSONResponse({'error':'insufficient_scope'},403)
+        try:
+            limit=int(request.query_params.get('limit','20'))
+            kinds=[EventKind(k).value for k in request.query_params.getlist('kind')] or None
+            if not 1 <= limit <= 100:
+                raise ValueError('limit')
+        except ValueError:
+            return JSONResponse({'error':'invalid_events_request'},422)
+        try:
+            from contitext.management_http import _pins
+            from contitext.management_v1 import ManagementConflictError
+            pins = await anyio.to_thread.run_sync(partial(_pins, factory, token.identity, request.headers))
+            page=await anyio.to_thread.run_sync(partial(service.list_events,token.identity,request.path_params['project'],
+                limit=limit,cursor=request.query_params.get('cursor'),kinds=kinds),abandon_on_cancel=True)
+            return JSONResponse(page.model_dump(mode='json'), headers=pins)
+        except ManagementConflictError:
+            return JSONResponse({'error':'connection_identity_changed'},409)
+        except ProjectNotFoundError:
+            return JSONResponse({'error':'project_not_found'},404)
+        except GrantDeniedError:
+            return JSONResponse({'error':'insufficient_scope'},403)
+        except ValueError:
+            return JSONResponse({'error':'invalid_events_request'},422)
+        except (SQLAlchemyError, AuditUnavailableError):
+            return JSONResponse({'error':'storage_unavailable'},503)
+
     async def permission_audit(request, *, project):
         from functools import partial
         from contitext.auth import GrantDeniedError, ProjectNotFoundError

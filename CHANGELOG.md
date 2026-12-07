@@ -10,7 +10,8 @@
 - Add the preview read endpoint `GET /v1/projects/{project}/events`, a
   project's events newest first with `limit`, `cursor` and repeatable `kind`
   filters. It needs read access, returns the instance and account identity
-  headers like the management API, and backs `contitext context log`.
+  headers like the management API, and backs `contitext context log`. Both
+  the REST app and the deployed HTTP server (`contitext server run`) serve it.
 - Add terminal `contitext context show|log|search|record`. `record` writes a
   note, decision or question through a dedicated `terminal:<project>` scope, so
   chat bindings are untouched; an unconfirmed write prints a retry command that
