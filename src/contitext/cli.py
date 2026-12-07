@@ -86,8 +86,9 @@ def _only_global_options(argv):
 
 
 def build_parser():
+    from contitext.cli_output import program_name
     parser = ArgumentParser(
-        prog="contitext",
+        prog=program_name() or "contitext",
         description="Project continuity for AI agents.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
@@ -223,6 +224,20 @@ def add_internal(commands) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
+    from contitext.cli_output import ProgramName, program_name
+    name = program_name()
+    streams = sys.stdout, sys.stderr
+    if name:
+        commands = [*next(a for a in build_parser()._actions
+                          if isinstance(a, argparse._SubParsersAction)).choices, "COMMAND"]
+        sys.stdout, sys.stderr = (ProgramName(s, name, commands) for s in streams)
+    try:
+        _main(argv)
+    finally:
+        sys.stdout, sys.stderr = streams
+
+
+def _main(argv):
     argv = rewrite(list(sys.argv[1:] if argv is None else argv))
     if _only_global_options(argv):
         argv = [*argv, "setup"]

@@ -42,6 +42,10 @@
   Claude Code and Codex, whose configuration directories `CLAUDE_CONFIG_DIR`
   and `CODEX_HOME` can move. Install prints the command to start a sandboxed
   session; the real agent settings are never read or changed.
+- A `contitext-next` candidate names itself in usage lines and command hints
+  (`contitext-next project list`), so following a hint never runs the
+  installed release. `scripts/install-next.sh` sets `CONTITEXT_PROGRAM` for
+  this; chat syntax, paths and JSON field names are unchanged.
 - Chat: add `contitext: connections`. `contitext: status` now covers `current`
   and `get`, which still work after a notice until 0.14. Both reference parsers
   return `command: "status"` with `deprecated_alias` and `notice` for them, and

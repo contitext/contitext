@@ -47,7 +47,8 @@ cat > "$wrapper.tmp" <<EOF
 #!/bin/sh
 # Contitext candidate: separate installation and separate CONTITEXT_HOME.
 CONTITEXT_HOME='$next_home'
-export CONTITEXT_HOME
+CONTITEXT_PROGRAM=contitext-next
+export CONTITEXT_HOME CONTITEXT_PROGRAM
 exec '$prefix/bin/python' -m contitext.cli "\$@"
 EOF
 chmod 755 "$wrapper.tmp"

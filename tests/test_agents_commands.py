@@ -176,3 +176,21 @@ def test_a_candidate_installs_only_into_its_own_sandbox(registry, tmp_path, monk
     removed = main(registry, "agents", "remove", "--target", "claude", capsys=capsys)
     assert removed["changed"] and all(path.startswith(str(sandbox)) for path in removed["changed"])
     assert not any(real_home.rglob("*"))
+
+
+def test_a_candidate_names_itself_in_every_hint(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("CONTITEXT_PROGRAM", "contitext-next")
+    cli.main(["--connections-file", str(tmp_path / "none.json")])
+    out = capsys.readouterr().out
+    assert "  contitext-next connection add contitext-cloud --preset contitext-cloud" in out
+    assert "`contitext: list`, then `contitext: use PROJECT`" in out  # Chat syntax is unchanged.
+    assert "contitext-next COMMAND --help" in out and "\n  contitext " not in out
+    with pytest.raises(SystemExit):
+        cli.main(["--connections-file", str(tmp_path / "none.json"), "agents", "install", "--target", "claude"])
+    assert "contitext-next connection add --help" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        cli.main(["--help"])
+    assert "usage: contitext-next" in capsys.readouterr().out
+    monkeypatch.setenv("CONTITEXT_PROGRAM", "rm -rf /")  # Only a contitext-NAME is taken.
+    cli.main(["--connections-file", str(tmp_path / "none.json")])
+    assert "  contitext connection add" in capsys.readouterr().out

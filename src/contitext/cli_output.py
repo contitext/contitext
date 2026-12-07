@@ -12,6 +12,36 @@ import sys
 import unicodedata
 
 
+class ProgramName:
+    """Write `contitext COMMAND` hints as the command people actually type.
+
+    A side-by-side candidate runs as `contitext-next` (CONTITEXT_PROGRAM), so
+    its hints must name that, or following one would run the installed release.
+    Only `contitext` followed by one of its own commands changes; paths, chat
+    syntax (`contitext: list`) and prose stay as they are.
+    """
+
+    def __init__(self, stream, name, commands):
+        import re
+        self._stream, self._name = stream, name
+        words = "|".join(sorted((re.escape(c) for c in commands), key=len, reverse=True))
+        self._pattern = re.compile(rf"(?<![\w/.:-])contitext(?= (?:{words})(?![\w-]))")
+
+    def write(self, text):
+        return self._stream.write(self._pattern.sub(self._name, text))
+
+    def __getattr__(self, name):
+        return getattr(self._stream, name)
+
+
+def program_name():
+    """The candidate's command name from its wrapper, or None for the release."""
+    import os
+    import re
+    name = os.environ.get("CONTITEXT_PROGRAM", "")
+    return name if re.fullmatch(r"contitext-[a-z0-9]+", name) else None
+
+
 class ArgumentParser(argparse.ArgumentParser):
     """Share explicit output selection with nested parsers, including parse errors."""
 
