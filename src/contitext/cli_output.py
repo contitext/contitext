@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import argparse
 import json
+from pathlib import Path
 import shlex
 import sys
 import unicodedata
@@ -573,6 +574,52 @@ def share_output(action, value, connection):
     return details(value)
 
 
+def home_path(value):
+    """Paths under the home directory, shortened to ~ for reading."""
+    home = str(Path.home())
+    value = str(value)
+    return "~" + value[len(home):] if value == home or value.startswith(home + "/") else value
+
+
+def agents_output(action, value):
+    if action == "status":
+        agents = value.get("agents", [])
+        lines = []
+        if agents:
+            lines += table(["AGENT", "STATE", "CONNECTIONS"],
+                           [[a["agent"], a["state"], ", ".join(a["connections"]) or "—"] for a in agents], "agents")[:-1]
+            for agent in agents:
+                lines += [f"  {agent['agent']}: {text(problem)}" for problem in agent["problems"]]
+        else:
+            lines.append("No agent has Contitext yet.")
+        if value.get("not_installed") and agents:
+            lines += ["", "Not installed: " + ", ".join(value["not_installed"])]
+        return [*lines, *(["", *[text(step) for step in value["next_steps"]]] if value.get("next_steps") else [])]
+    targets = ", ".join(value.get("targets", []))
+    changed = value.get("changed", [])
+    dry = value.get("status") == "dry-run"
+    if action == "install":
+        if not changed:
+            lines = [f"{targets}: already up to date."]
+        else:
+            lines = [f"Would change {targets}:" if dry else f"Installed Contitext in {targets}."]
+    else:
+        if not changed:
+            lines = [f"{targets}: nothing of Contitext's to remove."]
+        else:
+            lines = [f"Would change {targets}:" if dry else f"Removed Contitext from {targets}."]
+    if changed:
+        if not dry:
+            lines.append("Changed:")
+        lines += ["  " + text(home_path(path)) for path in changed]
+    if value.get("backup"):
+        lines.append("Backup: " + text(home_path(value["backup"])))
+    lines += ["Kept: " + text(item) for item in value.get("kept", [])]
+    if changed and not dry and value.get("next_steps"):
+        lines += ["", "Next:", *("  " + text(step) for step in value["next_steps"])]
+    return lines
+
+
 def output_command(args) -> str:
     """The renderer for a command; `server ACTION` reuses the operator renderers."""
     command = getattr(args, "command", "") or ""
@@ -644,6 +691,11 @@ def render(args, value):
         return context_output(action, value, connection)
     if command == "share":
         return share_output(action, value, connection)
+    if command == "agents":
+        return agents_output(getattr(args, "agents_action", ""), value)
+    if command == "setup":
+        from contitext.setup_guide import render as render_setup
+        return render_setup(value)
     if "mcpServers" in value:
         lines = [
             "MCP client configuration: " + str(len(value["mcpServers"])) + " servers"

@@ -27,6 +27,15 @@
   command is hidden and prints its replacement; it is removed in 0.14.
 - Email addresses are not looked up: Core stores no email. Contitext Cloud will
   map them when its accounts exist.
+- Add `contitext agents install|status|remove`. The adapter installer now ships
+  in the package (scripts remain as compatibility entry points). `status`
+  compares each agent's MCP entries and instructions with this computer's
+  connections and reports when a refresh is needed. `remove` takes out only the
+  entries, launchers and instruction blocks Contitext wrote, keeps a backup, and
+  refuses if any other setting would change. Lifecycle hooks keep their
+  separate advanced commands.
+- Add `contitext setup` (also shown by plain `contitext`): an offline view of
+  what is set up on this computer and the next command to run.
 
 ## 0.12.0 — 2026-12-06
 

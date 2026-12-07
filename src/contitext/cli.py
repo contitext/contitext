@@ -77,6 +77,14 @@ def rewrite(argv: list[str]) -> list[str]:
     return argv
 
 
+def _only_global_options(argv):
+    """True when no command was given, as in plain `contitext`."""
+    index = 0
+    while index < len(argv) and argv[index] in {"--connections-file", "--env-file", "--json"}:
+        index += 1 if argv[index] == "--json" else 2
+    return index >= len(argv)
+
+
 def build_parser():
     parser = ArgumentParser(
         prog="contitext",
@@ -84,6 +92,7 @@ def build_parser():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Getting started:\n"
+            "  contitext setup                     what to do next on this computer\n"
             "  contitext connection list           where your projects live\n"
             "  contitext project list              your projects\n"
             "  contitext context show PROJECT      latest handoff, decisions and questions\n"
@@ -110,6 +119,9 @@ def build_parser():
     add_context(commands)
     from contitext.share_cli import add_arguments as add_share
     add_share(commands)
+    from contitext.agents_cli import arguments as add_agents
+    add_agents(commands)
+    commands.add_parser("setup", help="Where this computer stands, and the next command to run.")
     from contitext.lifecycle_cli import add_arguments as add_lifecycle
     add_lifecycle(commands)
     from contitext.version_cli import arguments as version_arguments
@@ -212,6 +224,8 @@ def add_internal(commands) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     argv = rewrite(list(sys.argv[1:] if argv is None else argv))
+    if _only_global_options(argv):
+        argv = [*argv, "setup"]
     parser = build_parser()
     output_arguments(parser, argv)
     args = parser.parse_args(argv)
@@ -271,6 +285,21 @@ def dispatch(parser, args) -> None:
             emit(args, run_lifecycle(args))
         except (ResolutionError, ValueError, OSError) as error:
             parser.error(str(error))
+        return
+    if command == "setup":
+        from contitext.setup_guide import document
+        emit(args, document(args.connections_file))
+        return
+    if command == "agents":
+        from contitext.agents_cli import run as run_agents
+        from contitext.agent_jsonc import InstallError
+        from contitext.resolution import ResolutionError
+        try:
+            result = run_agents(args)
+        except (InstallError, ResolutionError, ValueError, OSError) as error:
+            parser.error(str(error) if isinstance(error, (InstallError, ResolutionError, ValueError))
+                         else "cannot read or write an agent configuration file; nothing was changed")
+        emit(args, result)
         return
     if command == "share":
         from contitext.share_cli import run as run_share
