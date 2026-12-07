@@ -1,4 +1,6 @@
-CONNECTION  PROJECT      NAME                          STATUS  ROLE
-local       team/launch  Launch coordination and dep…  active
+local
+
+PROJECT  NAME                          STATUS  ROLE
+launch   Launch coordination and dep…  active
 1 project
-- 2 archived projects hidden. Show them: contitext project list --archived
+2 archived projects not shown; show them with: contitext project list --archived

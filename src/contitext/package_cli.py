@@ -21,7 +21,6 @@ from contitext.imports import BATCH_BYTES
 from contitext.packages import (bounded_lines, encoded, json_object,
     verified_package, verify_package, write_package)
 from contitext.resolution import ResolutionError, mapping_lock
-from contitext.user_paths import state_dir
 
 
 class PortabilityError(ResolutionError):
@@ -47,28 +46,6 @@ def remote_error(value):
         except ValueError:
             pass
     return 'request_rejected'
-
-
-def add_arguments(actions):
-    package = actions.add_parser('package', help='Write verified complete project history to a private .ctxpkg file.')
-    package.add_argument('project_id', nargs='?')
-    package.add_argument('--all', action='store_true', help='Write one package per accessible project to the output directory.')
-    package.add_argument('--output', type=Path, required=True)
-    verify = actions.add_parser('package-verify', help='Verify a package locally without network access.')
-    verify.add_argument('package', type=Path)
-    importing = actions.add_parser('import', help='Create a new project from a verified package; never merge or change bindings.')
-    importing.add_argument('packages', type=Path, nargs='*')
-    importing.add_argument('--to', dest='destination', help='Explicit new workspace/project.')
-    importing.add_argument('--name', help='Override the source display name.')
-    importing.add_argument('--mapping', type=Path, help='JSON object mapping exact source references to destination workspace/project references.')
-    importing.add_argument('--dry-run', action='store_true')
-    modes = importing.add_mutually_exclusive_group()
-    for name in ('resume', 'status', 'abort'):
-        modes.add_argument('--'+name, type=UUID)
-    importing.add_argument('--state-dir', type=Path, default=state_dir()/'imports')
-    importing.add_argument('--wait', type=float, default=600, help='Poll activation up to this many seconds; pending imports remain resumable.')
-    for action in (package, importing):
-        action.add_argument('--connection', help='Verified named HTTP connection.')
 
 
 async def _inspect(profile, *, projects=False):

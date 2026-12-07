@@ -283,3 +283,50 @@ def test_runtime_role_can_manage_only_through_explicit_api_checks(actors,migrate
         with engine.begin() as connection:
             connection.execute(text(f'DROP OWNED BY {role}'));connection.execute(text(f'DROP ROLE {role}'))
         engine.dispose()
+
+
+def test_owner_renames_a_project_and_only_its_display_name_changes(actors):
+    from contitext.management_v1 import ProjectRename
+    ids,factory,repo,credential,api,human,other=identities(actors)
+    renamed=api.rename_project(human,'team/project',ProjectRename(display_name='Launch plan'))
+    assert renamed.changed and renamed.project_id=='team/project' and renamed.display_name=='Launch plan'
+    again=api.rename_project(human,'team/project',ProjectRename(display_name='Launch plan'))
+    assert not again.changed and again.previous_display_name=='Launch plan'
+    reader,_,_=credential('reader',ops=MANAGE)
+    with pytest.raises((ProjectNotFoundError,GrantDeniedError)):
+        api.rename_project(reader,'team/project',ProjectRename(display_name='Taken over'))
+    with factory() as session:
+        project=session.get(Project,ids['project'])
+        assert (project.slug,project.display_name)==('project','Launch plan')
+        assert session.scalar(select(func.count()).select_from(OperationAudit).where(
+            OperationAudit.operation=='management.project_rename',OperationAudit.outcome=='success'))==1
+    with factory.begin() as session:
+        session.get(Project,ids['project']).lifecycle_state='archived'
+    with pytest.raises(ManagementConflictError,match='read-only'):
+        api.rename_project(human,'team/project',ProjectRename(display_name='Archived'))
+    for bad in ('   ','two\nlines','x'*257):
+        with pytest.raises(ValueError):
+            ProjectRename(display_name=bad)
+
+
+def test_rename_over_http_needs_a_management_credential(actors):
+    from datetime import datetime,timedelta,timezone
+    import httpx
+    from contitext.credentials import issue
+    from test_remote_mcp import running_server
+    ids,factory,repo,credential,api,human,other=identities(actors)
+    with running_server(factory) as url:
+        tokens={}
+        with factory.begin() as session:
+            for purpose,ops in (('management',MANAGE),('agent',OPS)):
+                _,tokens[purpose]=issue(session,ids['human'],purpose,expires_at=datetime.now(timezone.utc)+timedelta(hours=1),
+                    workspace_ids={ids['workspace']},operations=ops,resource=url,authorization_policy='collaboration-v1')
+        path='/v1/management/projects/team/project/name'
+        with httpx.Client(base_url=url.removesuffix('/mcp'),trust_env=False) as http:
+            denied=http.put(path,json={'display_name':'Nope'},headers={'Authorization':'Bearer '+tokens['agent']})
+            assert denied.status_code==403 and denied.json()=={'error':'insufficient_scope'}
+            result=http.put(path,json={'display_name':'Renamed'},headers={'Authorization':'Bearer '+tokens['management']})
+            assert result.status_code==200,result.text
+            assert result.json()=={'project_id':'team/project','display_name':'Renamed','previous_display_name':'project','changed':True}
+            assert http.put(path,json={'display_name':'Renamed','extra':1},
+                            headers={'Authorization':'Bearer '+tokens['management']}).status_code==422

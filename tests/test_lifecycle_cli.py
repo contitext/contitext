@@ -50,7 +50,7 @@ def test_terminal_and_route_helper_over_real_remote_mcp(actors,tmp_path):
             local_operator=False,dry_run=True,confirm=None,purge_confirm=None,operation_id=uuid4(),remove_members=False,resume_operation=None)
         assert run(delete)['lifecycle_state']=='archived'
         delete.dry_run=False
-        with pytest.raises(ResolutionError,match='non-interactive'):run(delete)
+        with pytest.raises(ResolutionError,match='without a question'):run(delete)
         delete.confirm='team/project'
         result=run(delete)
         assert result['lifecycle_state']=='deleted'

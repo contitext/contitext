@@ -7,7 +7,7 @@ import json
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select, text
 from sqlalchemy.orm import aliased
 
@@ -48,6 +48,26 @@ class ProjectAccessChange(Request):
 
 class ProjectLeave(Request):
     expected_access_revision: UUID
+
+
+class ProjectRename(BaseModel):
+    model_config = ConfigDict(extra='forbid', frozen=True)
+    display_name: str = Field(min_length=1, max_length=256)
+
+    @field_validator('display_name')
+    @classmethod
+    def nonblank(cls, value: str) -> str:
+        if not value.strip() or any(ord(c) < 32 for c in value):
+            raise ValueError('display_name must be a single non-blank line')
+        return value
+
+
+class ProjectRenamed(BaseModel):
+    """Setting the same name again is a no-op, so retries need no operation record."""
+    project_id: str
+    display_name: str
+    previous_display_name: str
+    changed: bool
 
 
 class Receipt(BaseModel):
@@ -368,3 +388,25 @@ class ManagementV1:
             member=session.get(WorkspaceMember,(w.id,target.id))
             return self._project_grant(session,w,p,target,None,member.generation)
         return self._run(identity,'project_leave',project,request,authorize,execute)
+
+    @audited('management.project_rename')
+    def rename_project(self, identity, project, request: ProjectRename):
+        """Change a project's display name; owners only, never its reference or history."""
+        _strict(identity,'project_manage')
+        if self._writer_fence_file is not None and self._writer_fence_file.exists():
+            from contitext.service import WriterFencedError
+            raise WriterFencedError('writers are fenced for database maintenance')
+        with self._session_factory.begin() as session:
+            _lock_principals(session,identity)
+            workspace,target=self._project(session,identity,project,'project_manage',mutate=True)
+            session.execute(select(Project.id).where(Project.id==target.id).with_for_update()).scalar_one()
+            session.refresh(target)
+            if target.lifecycle_state!='active':
+                raise ManagementConflictError('archived projects are read-only; unarchive the project first')
+            previous=target.display_name
+            if previous!=request.display_name:
+                target.display_name=request.display_name
+                success(session,identity,'management.project_rename',workspace_id=workspace.id,
+                        project_id=target.id,visibility='project')
+            return ProjectRenamed(project_id=f'{workspace.slug}/{target.slug}',display_name=request.display_name,
+                                  previous_display_name=previous,changed=previous!=request.display_name)

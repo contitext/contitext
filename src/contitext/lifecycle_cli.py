@@ -21,16 +21,19 @@ class LifecycleCLIError(ResolutionError):
     pass
 
 
-def confirm_exact(reference, supplied=None, *, label='Confirm', option='--confirm'):
+def confirm_exact(reference, supplied=None, *, label='Confirm', option='--confirm', typed=None):
+    """Require the name the person used (or the full reference) to be repeated exactly."""
+    shown = typed or reference
+    accepted = {reference, shown}
     if supplied is not None:
-        if supplied != reference:
-            raise LifecycleCLIError('confirmation must equal the exact reference')
+        if supplied not in accepted:
+            raise LifecycleCLIError(f'{option} must repeat the project name {shown}; nothing changed')
         return reference
     if not sys.stdin.isatty() or not sys.stdout.isatty():
-        raise LifecycleCLIError(f'non-interactive operation refused; pass {option} {reference} explicitly')
-    print(f'{label} by typing {reference}: ', end='', file=sys.stderr, flush=True)
-    if input() != reference:
-        raise LifecycleCLIError('confirmation did not match; nothing changed')
+        raise LifecycleCLIError(f'nothing changed. To confirm without a question, add: {option} {shown}')
+    print(f'{label} by typing {shown}: ', end='', file=sys.stderr, flush=True)
+    if input().strip() not in accepted:
+        raise LifecycleCLIError('the name did not match; nothing changed')
     return reference
 
 
@@ -76,24 +79,6 @@ class Remote:
             raise LifecycleCLIError(f'{error}; nothing was sent') from None
         except (httpx.HTTPError, ValueError):
             raise LifecycleCLIError('management response was not confirmed; preserve the exact saved request before retrying') from None
-
-
-def add_resource_arguments(actions, kind):
-    for action in (('archive','unarchive','delete','restore','purge') if kind=='project' else ('delete','restore','purge')):
-        parser=actions.add_parser(action,help='Manage lifecycle through the authenticated human management API.')
-        parser.set_defaults(lifecycle=True)
-        parser.add_argument('reference')
-        parser.add_argument('--connection')
-        parser.add_argument('--dry-run',action='store_true')
-        parser.add_argument('--confirm')
-        parser.add_argument('--purge-confirm',help='Second exact confirmation for permanent purge.')
-        parser.add_argument('--operation-id',type=UUID)
-        parser.add_argument('--resume-operation',type=UUID,help='Retry the exact previously confirmed and saved request.')
-        if kind=='workspace':parser.add_argument('--remove-members',action='store_true')
-    trash=actions.add_parser('trash',help='List owner-visible trash.')
-    sub=trash.add_subparsers(dest='trash_action',required=True)
-    listing=sub.add_parser('list');listing.set_defaults(lifecycle=True)
-    listing.add_argument('--connection');listing.add_argument('--cursor')
 
 
 def add_arguments(commands):
@@ -165,9 +150,15 @@ def run(args):
         state=remote.request('GET',path+'/lifecycle',params={'operation':operation_name})
         if args.dry_run:return {**prefix,**state}
         if destructive:
-            emit(args, {**prefix, **state}, preview=True)
-            confirm_exact(reference,args.confirm)
-            if args.action=='purge':confirm_exact(reference,args.purge_confirm,label='Permanently purge; confirm again',option='--purge-confirm')
+            describe=getattr(args,'describe',None)
+            if describe and not getattr(args,'json',False):
+                print('\n'.join(describe(state)),file=sys.stderr)
+            else:
+                emit(args, {**prefix, **state}, preview=True)
+            typed=getattr(args,'typed',None)
+            confirm_exact(reference,args.confirm,label='Confirm',typed=typed)
+            if args.action=='purge':confirm_exact(reference,args.purge_confirm,
+                label='Purging cannot be undone; confirm again',option='--purge-confirm',typed=typed)
         operation=args.operation_id or uuid4()
         body=Change(operation_id=operation,expected_revision=state['lifecycle_revision'],
             expected_membership_revision=state['membership_revision'],expected_access_revision=state['access_revision'],

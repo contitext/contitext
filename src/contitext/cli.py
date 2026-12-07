@@ -39,6 +39,9 @@ RENAMED = {
     ("credential", "list"): ("server", "credential", "list"),
     ("credential", "revoke"): ("server", "credential", "revoke"),
     ("credential", "import-config"): ("server", "credential", "import-config"),
+    ("project", "package"): ("project", "export"),
+    ("project", "package-verify"): ("project", "verify"),
+    ("project", "trash", "list"): ("project", "trash"),
 }
 # Removed commands: what to use instead.
 REMOVED = {
@@ -67,6 +70,8 @@ def rewrite(argv: list[str]) -> list[str]:
             rest = [a for a in head[len(old):] if a != "--local-operator"]
             prefix = [a for a in argv[:index] if a != "--local-operator"]
             return prefix + list(new) + rest
+    if head[:2] == ["project", "update"]:
+        raise SystemExit('contitext: `project update` was removed in 0.13. Use: contitext project rename PROJECT "New name"')
     if head and head[0] in REMOVED and not (head[0] == "credential" and len(head) > 1 and head[1] in {"list", "revoke", "import-config"}):
         raise SystemExit(f"contitext: `{head[0]}` was removed in 0.13. Use: {REMOVED[head[0]]}")
     return argv
@@ -99,8 +104,8 @@ def build_parser():
 
     from contitext.connections import add_arguments as add_connections
     add_connections(commands)
-    from contitext.admin import add_management_commands
-    add_management_commands(commands)
+    from contitext.project_cli import add_arguments as add_projects
+    add_projects(commands)
     from contitext.sharing_cli import add_arguments as add_sharing
     add_sharing(commands)
     from contitext.lifecycle_cli import add_arguments as add_lifecycle
@@ -262,19 +267,6 @@ def dispatch(parser, args) -> None:
         except (ResolutionError, ValueError, OSError) as error:
             parser.error(str(error))
         return
-    if command == "project" and args.action in {"package", "package-verify", "import"}:
-        from contitext.package_cli import run as run_portability
-        from contitext.resolution import ResolutionError
-        from contitext.auth import AuthenticationError, GrantDeniedError, ProjectNotFoundError
-        from contitext.limits import ResourceLimitError
-        try:
-            emit(args, run_portability(args))
-        except (ResolutionError, ValueError, AuthenticationError, GrantDeniedError, ProjectNotFoundError,
-                ResourceLimitError) as error:
-            parser.error(str(error))
-        except OSError:
-            parser.error("cannot access package or private resume state; check paths, ownership and free space")
-        return
     if command == "sharing":
         from contitext.sharing_cli import run as run_sharing
         from contitext.resolution import ResolutionError
@@ -298,21 +290,20 @@ def dispatch(parser, args) -> None:
             raise SystemExit(1)
         return
     if command == "project":
-        import asyncio
-        from contitext.connections import selected_for_cli, remote_project, all_projects, selection_metadata
+        from contitext.project_cli import run as run_project
         from contitext.resolution import ResolutionError
+        from contitext.auth import AuthenticationError, GrantDeniedError, ProjectNotFoundError
+        from contitext.limits import ResourceLimitError
         try:
-            if args.action == "list" and args.all:
-                emit(args, asyncio.run(all_projects(args)))
-                return
-            name, entry, profile = selected_for_cli(args)
-            result = asyncio.run(remote_project(args, profile))
-            metadata = selection_metadata(name, profile, args.connection_source, result.get("project_id"))
-            if "projects" in result:
-                result["projects"] = [{**p, "label": f"{name} · {p['project_id']}"} for p in result["projects"]]
-            emit(args, {**result, **metadata})
-        except (ResolutionError, OSError, ValueError) as error:
+            result = run_project(args)
+        except (ResolutionError, ValueError, AuthenticationError, GrantDeniedError, ProjectNotFoundError,
+                ResourceLimitError) as error:
             parser.error(str(error))
+        except (EOFError, KeyboardInterrupt):
+            parser.error("nothing changed")
+        except OSError:
+            parser.error("cannot access the file or private state; check paths, ownership and free space")
+        emit(args, result)
         return
     if command == "plugins":
         from contitext.plugin_export import export

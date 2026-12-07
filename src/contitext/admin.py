@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import argparse
 from typing import Literal
 from uuid import UUID, uuid4
 
@@ -208,46 +207,3 @@ def seed_database(database_url: str, document: SeedDocument, *, if_empty: bool =
         "principals": len(document.principals),
         "acls": len(document.acls),
     }
-
-
-def add_management_commands(commands) -> None:
-    """Operator commands with an explicit remote-user path for project list/create."""
-    project = commands.add_parser(
-        "project",
-        help="List, create, archive, delete, copy and export projects.",
-        description="Projects on your connections. Uses --connection, else the default connection, else the only one.",
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog=(
-            "Examples:\n"
-            "  contitext project list\n"
-            "  contitext project show WORKSPACE/PROJECT\n"
-            '  contitext project create WORKSPACE/PROJECT --name "My Project"\n'
-            "\n"
-            "Use 'contitext project ACTION --help' for action-specific options."
-        ),
-    )
-    actions = project.add_subparsers(dest="action", required=True, title="project commands", metavar="ACTION")
-    from contitext.package_cli import add_arguments as add_portability
-    add_portability(actions)
-    from contitext.lifecycle_cli import add_resource_arguments
-    add_resource_arguments(actions, "project")
-    listing = actions.add_parser(
-        "list", help="List projects.",
-        description="List accessible projects using an explicit, default or sole connection; --all groups every configured connection. With no connections, use the existing local database interface.",
-    )
-    listing.add_argument("--archived", action="store_true", help="Include read-only archived projects.")
-    choice = listing.add_mutually_exclusive_group()
-    choice.add_argument("--connection", help="Use this named remote connection with caller permissions.")
-    choice.add_argument("--all", action="store_true", help="Query every configured connection, grouped by connection; never change a conversation route.")
-    show = actions.add_parser("show", help="Show project metadata and access grants.")
-    show.add_argument("project_id")
-    show.add_argument("--connection")
-    create = actions.add_parser("create", help="Create a project and its first owner atomically.")
-    create.add_argument("project_id")
-    create.add_argument("--connection")
-    create.add_argument("--name", required=True)
-    update = actions.add_parser("update", help="Update project metadata without deleting history.")
-    update.add_argument("project_id")
-    update.add_argument("--connection")
-    update.add_argument("--name")
-    update.add_argument("--status")

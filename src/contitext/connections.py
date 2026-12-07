@@ -78,10 +78,13 @@ def load_registry(path):
     for name, entry in data['connections'].items():
         _name(name, existing=True)
         required = {'connection_id', 'instance_id', 'principal_id', 'profile', 'enrolled_at'}
-        if not isinstance(entry, dict) or not required <= set(entry) <= required | {'purpose', 'account_name'}:
+        if not isinstance(entry, dict) or not required <= set(entry) <= required | {'purpose', 'account_name', 'server_dir'}:
             raise ResolutionError('invalid connection registry entry')
         if 'account_name' in entry and (not isinstance(entry['account_name'], str) or len(entry['account_name']) > 256):
             raise ResolutionError('invalid connection account name')
+        if 'server_dir' in entry and (not isinstance(entry['server_dir'], str) or not entry['server_dir'].startswith('/')
+                                      or len(entry['server_dir']) > 4096):
+            raise ResolutionError('invalid connection server directory')
         if entry.get('purpose', 'context') not in ('context', 'human_management'):
             raise ResolutionError('invalid registered connection purpose')
         identifier = _uuid(entry['connection_id'])
@@ -211,7 +214,7 @@ async def enroll_ssh(path, name, host, server_dir, *, credential_file=None, mana
         if not identity.get('verified'):
             raise ResolutionError('server identity is not verified; connection was not enrolled')
         result = await enroll_transport(path, name, transport, identity['instance_id'], identity['principal_id'],
-                                        timeout=timeout, management=management)
+                                        timeout=timeout, management=management, server_dir=server_dir.rstrip('/') or '/')
     except BaseException:
         local.unlink(missing_ok=True)
         raise
@@ -263,7 +266,8 @@ async def enroll(path, name, source, expected_instance, expected_principal, *, t
     return await enroll_transport(path, name, load_connection(source), expected_instance, expected_principal, timeout=timeout, management=management)
 
 
-async def enroll_transport(path, name, transport, expected_instance, expected_principal, *, timeout=5, management=False):
+async def enroll_transport(path, name, transport, expected_instance, expected_principal, *, timeout=5, management=False,
+                           server_dir=None):
     _name(name)
     expected_instance, expected_principal = _uuid(expected_instance), _uuid(expected_principal)
     actual = await inspect_profile(transport, timeout, management=True) if management else await inspect_profile(transport, timeout)
@@ -290,6 +294,7 @@ async def enroll_transport(path, name, transport, expected_instance, expected_pr
         registry['connections'][name] = {**identity, 'profile': str(profile_path),
                                          **({'purpose': 'human_management'} if management else {}),
                                          **({'account_name': account_name[:256]} if account_name else {}),
+                                         **({'server_dir': server_dir} if server_dir else {}),
                                          'enrolled_at': datetime.now(timezone.utc).isoformat()}
         try:
             _write(path, registry)
@@ -502,10 +507,15 @@ async def all_projects(args):
                 group['status'] = 'ok'
             except Exception:  # Cancellation is a BaseException; preserve it.
                 group.pop('projects', None)
-                group.update(status='unavailable', error='connection_unavailable; check this connection and retry')
+                group.update(status='unavailable', error=f'connection failed. Check it with: contitext connection check {name}')
         return group
-    names = sorted(load_registry(args.connections_file)['connections'])
-    return {'connections': await asyncio.gather(*(query(name) for name in names))}
+    registry = load_registry(args.connections_file)
+    # Management connections reach the same projects as their agent connection.
+    names = sorted(n for n, e in registry['connections'].items() if e.get('purpose', 'context') == 'context')
+    groups = await asyncio.gather(*(query(name) for name in names))
+    for group in groups:
+        group['default'] = registry['connections'][group['connection']]['connection_id'] == registry['default']
+    return {'connections': groups}
 
 
 async def remote_project(args, profile):

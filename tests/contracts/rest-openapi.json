@@ -1454,6 +1454,52 @@
         "summary": "Lifecycle Preview"
       }
     },
+    "/v1/management/projects/{workspace}/{project}/name": {
+      "put": {
+        "operationId": "management_rename_project_v1_management_projects__workspace___project__name_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "display_name": {
+                    "maxLength": 256,
+                    "minLength": 1,
+                    "title": "Display Name",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "display_name"
+                ],
+                "title": "ProjectRename",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Management Rename Project"
+      }
+    },
     "/v1/management/projects/{workspace}/{project}/purge": {
       "post": {
         "operationId": "lifecycle_purge_v1_management_projects__workspace___project__purge_post",

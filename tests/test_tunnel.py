@@ -166,7 +166,7 @@ def test_ssh_enrollment_copies_the_credential_and_pins_the_reported_identity(fak
         return {"instance_id": "11111111-1111-4111-8111-111111111111",
                 "principal_id": "22222222-2222-4222-8222-222222222222", "verified": True}
 
-    async def enroll_transport(path, name, transport, instance, principal, *, timeout, management=False):
+    async def enroll_transport(path, name, transport, instance, principal, *, timeout, management=False, server_dir=None):
         seen["pins"] = (instance, principal)
         return {"name": name, "state": "enrolled"}
 

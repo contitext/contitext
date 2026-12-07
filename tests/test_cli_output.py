@@ -346,8 +346,8 @@ def test_human_snapshot_and_json_document_parity(name, capsys):
         ["--json", "version"],
         ["version", "--json"],
         ["--json", "upgrade", "--dry-run"],
-        ["--json", "project", "trash", "list"],
-        ["project", "trash", "list", "--json"],
+        ["--json", "project", "trash"],
+        ["project", "trash", "--json"],
     ],
 )
 def test_flag_positions(argv):
@@ -397,7 +397,8 @@ def test_no_terminal_detection_and_no_truncated_references(capsys):
     }
     emit(SimpleNamespace(command="project", action="list"), data)
     value = capsys.readouterr().out
-    assert reference in value and "…" in value and "\x1b" not in value
+    # The short name is shown whole; only display names are shortened.
+    assert reference.split("/", 1)[1] in value and "…" in value and "\x1b" not in value
     assert "\\u001b" in value and "\\n" in value
 
 

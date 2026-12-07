@@ -11,7 +11,7 @@ from starlette.responses import JSONResponse
 from contitext.audit import AuditUnavailableError, denied
 from contitext.auth import AuthenticationError,GrantDeniedError,ProjectNotFoundError
 from contitext.limits import ResourceLimitError
-from contitext.management_v1 import (ManagementV1,MembershipChange,ProjectAccessChange,ProjectLeave,Request,
+from contitext.management_v1 import (ManagementV1,MembershipChange,ProjectAccessChange,ProjectLeave,ProjectRename,Request,
     ManagementConflictError,OwnershipDependencyError,Receipt,AccessState)
 from contitext.models import CoreInstance
 from contitext.repository import IdempotencyConflictError
@@ -27,6 +27,7 @@ ROUTES=(
     ('PUT',ROOT+'/projects/{workspace}/{project}/access','change_access',ProjectAccessChange),
     ('GET',ROOT+'/projects/{workspace}/{project}/self','project_self',None),
     ('POST',ROOT+'/projects/{workspace}/{project}/leave','leave_project',ProjectLeave),
+    ('PUT',ROOT+'/projects/{workspace}/{project}/name','rename_project',ProjectRename),
 )
 
 

@@ -272,9 +272,13 @@ def project_reference(project):
     )
 
 
-def project_list(value, connection="local"):
+def project_list(value, connection="local", *, indent=""):
+    """One connection's projects under a title line; short names unless two workspaces share one."""
+    from contitext.project_refs import display_names
+    references = [project_reference(project) for project in value["projects"]]
+    names = display_names(references)
     rows = []
-    for project in value["projects"]:
+    for project, reference in zip(value["projects"], references):
         state = project.get("lifecycle_state")
         status = project.get("status", "active")
         if state in {"archived", "deleted"}:
@@ -284,20 +288,26 @@ def project_list(value, connection="local"):
             status = f"[{state}" + (f" {date}" if date else "") + "]"
         rows.append(
             [
-                connection,
-                project_reference(project),
+                names[reference],
                 display_name(project.get("display_name", project.get("name", ""))),
                 status,
                 project.get("role", ""),
             ]
         )
-    lines = table(["CONNECTION", "PROJECT", "NAME", "STATUS", "ROLE"], rows, "projects")
-    if value.get("archived_hidden"):
-        lines.append(
-            f"- {value['archived_hidden']} archived projects hidden. Show them: contitext project list --archived"
-        )
+    default = value.get("selection_source") == "default" or value.get("default") is True
+    lines = [text(connection) + (" (default connection)" if default else "")]
+    if not indent:
+        lines.append("")
+    if rows:
+        lines += [indent + line for line in table(["PROJECT", "NAME", "STATUS", "ROLE"], rows, "projects")]
+    else:
+        lines.append(indent + "No projects yet. Create one: contitext project create NAME --name \"Display name\"")
+    hidden = value.get("archived_hidden")
+    if hidden:
+        lines.append(indent + (f"{hidden} archived projects not shown; show them" if hidden != 1 else
+                               "1 archived project not shown; show it") + " with: contitext project list --archived")
     if value.get("next_cursor"):
-        lines.append("- More results available; use --json for next_cursor.")
+        lines.append(indent + "More results available; use --json for next_cursor.")
     return lines
 
 
@@ -539,15 +549,30 @@ def render(args, value):
         lines = []
         for group in groups:
             name = group.get("connection", group.get("name", "unknown"))
-            lines.append(text(name) + ":")
-            lines.extend(
-                project_list(group, name)
-                if "projects" in group
-                else details(group, include_ids=True)
-            )
-        return [*lines, f"{len(groups)} connections"]
+            if lines:
+                lines.append("")
+            if "projects" in group:
+                lines.extend(project_list(group, name, indent="  "))
+            else:
+                lines += [text(name), "  FAILED: " + text(group.get("error", "unavailable"))]
+        return lines
+    if command == "project" and action == "rename" and "display_name" in value:
+        if not value.get("changed"):
+            return [f"{text(value['project_id'])} is already named {display_name(value['display_name'])}."]
+        return [f"Renamed {text(value['project_id'])}: {display_name(value.get('previous_display_name', ''))} → "
+                f"{display_name(value['display_name'])}", *notices(value)]
+    if command == "project" and action == "show" and "project_id" in value:
+        default = " (default connection)" if value.get("selection_source") == "default" else ""
+        state = value.get("lifecycle_state")
+        status = state if state in {"archived", "deleted"} else value.get("status", "active")
+        return [f"{text(connection)} · {text(value.get('project'))}{default}",
+                f"Name        {display_name(value.get('display_name', ''))}",
+                f"Full name   {text(value['project_id'])}",
+                f"Status      {text(status)}",
+                f"Your role   {text(value.get('role', ''))}"]
     if isinstance(value.get("projects"), list):
-        return [*project_list(value, connection), *notices(value)]
+        return [*project_list(value, connection), *[line for line in notices(value)
+                                                    if "Using default connection" not in line]]
     if command == "connection" and action == "default":
         return [
             ("Default connection: " + text(value["default"]))

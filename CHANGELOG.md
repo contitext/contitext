@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased (0.13)
+
+- Add the preview management endpoint
+  `PUT /v1/management/projects/{workspace}/{project}/name` used by
+  `contitext project rename`. It needs a management credential with project
+  management rights, refuses archived projects and records an audit event only
+  when the name changes. The REST contract snapshot gains this route.
+
 ## 0.12.0 — 2026-12-06
 
 - Permit operator cancellation of blocked account deletions after the normal

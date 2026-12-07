@@ -1,9 +1,7 @@
-work:
-CONNECTION  PROJECT      NAME                          STATUS  ROLE
-work        team/launch  Launch coordination and dep…  active
-1 project
-personal:
-Connection: personal
-Status: unavailable
-Error: connection_unavailable; check this connection and retry
-2 connections
+work
+  PROJECT  NAME                          STATUS  ROLE
+  launch   Launch coordination and dep…  active
+  1 project
+
+personal
+  FAILED: connection_unavailable; check this connection and retry

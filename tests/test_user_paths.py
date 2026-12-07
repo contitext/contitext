@@ -30,9 +30,10 @@ def test_update_cache_and_import_state_use_contitext_home(monkeypatch, tmp_path)
     monkeypatch.delenv('CONTITEXT_UPDATE_CACHE_DIR', raising=False)
     from contitext.updates import cache_path
     assert cache_path() == tmp_path / 'cache/updates.json'
+    # Imports resolve their private state when they run, under CONTITEXT_HOME.
     from contitext.cli import build_parser
-    args = build_parser().parse_args(['project', 'import', 'package.ctxpkg'])
-    assert args.state_dir == tmp_path / 'state/imports'
+    assert build_parser().parse_args(['project', 'import', 'package.ctxpkg']).state_dir is None
+    assert user_paths.state_dir() / 'imports' == tmp_path / 'state/imports'
 
 
 def test_relative_contitext_home_is_rejected(monkeypatch):
