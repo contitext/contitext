@@ -10,7 +10,6 @@ SELF_HOSTED = "contitext connection add NAME --ssh SERVER_HOST --server-dir /pat
 def document(registry, home: Path | None = None) -> dict:
     from contitext.connections import load_registry
     from contitext.resolution import ResolutionError
-    home = home or Path.home()
     try:
         entries = load_registry(registry)["connections"]
     except (ResolutionError, OSError, ValueError):
@@ -19,8 +18,11 @@ def document(registry, home: Path | None = None) -> dict:
     agents, refresh = [], []
     if connections:
         try:
-            from contitext.agents_cli import status
-            report = status(home, registry)
+            from contitext.agents_cli import agent_home, status
+            sandbox = False
+            if home is None:
+                home, sandbox = agent_home()
+            report = status(home, registry, sandbox=sandbox)
             agents = [a["agent"] for a in report["agents"]]
             refresh = [a["agent"] for a in report["agents"] if a["state"] != "ok"]
         except Exception:  # A damaged agent file must not hide the guide.

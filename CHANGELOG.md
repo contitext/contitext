@@ -36,6 +36,11 @@
   separate advanced commands.
 - Add `contitext setup` (also shown by plain `contitext`): an offline view of
   what is set up on this computer and the next command to run.
+- With `CONTITEXT_HOME` set (a `contitext-next` candidate), `agents
+  install|status|remove` work in `$CONTITEXT_HOME/agents` and accept only
+  Claude Code and Codex, whose configuration directories `CLAUDE_CONFIG_DIR`
+  and `CODEX_HOME` can move. Install prints the command to start a sandboxed
+  session; the real agent settings are never read or changed.
 - Chat: add `contitext: connections`. `contitext: status` now covers `current`
   and `get`, which still work after a notice until 0.14. Both reference parsers
   return `command: "status"` with `deprecated_alias` and `notice` for them, and

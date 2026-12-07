@@ -34,8 +34,15 @@ def instruction_files(home):
             'opencode':home/'.config/opencode/AGENTS.md','gemini':home/'.gemini/GEMINI.md'}
 
 
-def config_files(home):
-    return {'codex':home/'.codex/config.toml','claude':home/'.claude.json','zed':home/'.config/zed/settings.json',
+# A candidate installation writes only agents whose configuration directory an
+# environment variable can move (CLAUDE_CONFIG_DIR, CODEX_HOME).
+SANDBOX_TARGETS = ('claude', 'codex')
+
+
+def config_files(home, sandbox=False):
+    # With CLAUDE_CONFIG_DIR, Claude Code keeps .claude.json inside that directory.
+    claude = home/'.claude/.claude.json' if sandbox else home/'.claude.json'
+    return {'codex':home/'.codex/config.toml','claude':claude,'zed':home/'.config/zed/settings.json',
             'hermes':home/'.hermes/config.yaml','openclaw':home/'.openclaw/openclaw.json',
             'copilot':home/'.copilot/mcp-config.json','cursor':home/'.cursor/mcp.json',
             'opencode':home/'.config/opencode/opencode.json','gemini':home/'.gemini/settings.json'}
@@ -244,6 +251,7 @@ def main(argv=None, *, raise_errors=False):
     parser.add_argument('--replace-skill',action='append',default=[])
     parser.add_argument('--yaml-python',help='Hermes Python interpreter with PyYAML; defaults to its installed venv when available.')
     parser.add_argument('--version-python', help='Absolute local Python with Contitext installed for chat version; defaults to the named helper or installer interpreter.')
+    parser.add_argument('--sandbox',action='store_true',help=argparse.SUPPRESS)
     parser.add_argument('--opencode-major',type=int,choices=[1,2],default=2,help='Explicit OpenCode configuration generation; defaults to current V2. Existing other layouts are never migrated implicitly.')
     args=parser.parse_args(argv)
     home=args.home.expanduser().absolute()
@@ -316,7 +324,9 @@ def main(argv=None, *, raise_errors=False):
                 read(wrapper)
                 plan[wrapper]=('#!/bin/sh\nset -eu\nexec '+shlex.join([config['command'],*config.get('args',[])])+'\n').encode()
         instruction_paths=instruction_files(home)
-        config_paths=config_files(home)
+        if args.sandbox and set(args.target)-set(SANDBOX_TARGETS):
+            raise InstallError('a candidate installation can install only claude and codex, in its own sandbox')
+        config_paths=config_files(home,args.sandbox)
         if 'opencode' in args.target:
             plain=config_paths['opencode'];commented=plain.with_suffix('.jsonc')
             safe_path(plain,home);safe_path(commented,home)

@@ -585,6 +585,8 @@ def agents_output(action, value):
     if action == "status":
         agents = value.get("agents", [])
         lines = []
+        if value.get("sandbox"):
+            lines += [f"Candidate sandbox: {text(home_path(value['sandbox']))} (your real agents are not read)", ""]
         if agents:
             lines += table(["AGENT", "STATE", "CONNECTIONS"],
                            [[a["agent"], a["state"], ", ".join(a["connections"]) or "—"] for a in agents], "agents")[:-1]

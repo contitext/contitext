@@ -19,8 +19,8 @@ import tempfile
 import tomllib
 
 from contitext.agent_jsonc import InstallError, document_value, member, parse_jsonc
-from contitext.install_agent_adapters import (BEGIN, END, JSON_SECTIONS, SKILL_TARGETS, TARGETS, atomic, config_files,
-                                              instruction_files, launcher, safe_path, yaml_document)
+from contitext.install_agent_adapters import (BEGIN, END, JSON_SECTIONS, SANDBOX_TARGETS, SKILL_TARGETS, TARGETS, atomic,
+                                              config_files, instruction_files, launcher, safe_path, yaml_document)
 
 LAUNCHER_PREFIX = b"#!/bin/sh\nset -eu\nexec "
 
@@ -42,35 +42,52 @@ def arguments(commands):
     install.add_argument("--target", choices=TARGETS, action="append", required=True, metavar="AGENT",
                          help="An agent to install; repeat for several.")
     install.add_argument("--dry-run", action="store_true", help="Only show which files would change.")
-    install.add_argument("--home", type=Path, default=Path.home(), help=argparse.SUPPRESS)
+    install.add_argument("--home", type=Path, help=argparse.SUPPRESS)
     install.add_argument("--config", type=Path, help=argparse.SUPPRESS)  # Legacy client-config JSON.
     install.add_argument("--replace-server", action="append", default=[], help=argparse.SUPPRESS)
     install.add_argument("--yaml-python", help="Hermes only: a Python interpreter with PyYAML.")
     install.add_argument("--opencode-major", choices=[1, 2], type=int, default=2, help=argparse.SUPPRESS)
 
     status = actions.add_parser("status", help="Which agents have Contitext, and whether they need a refresh.")
-    status.add_argument("--home", type=Path, default=Path.home(), help=argparse.SUPPRESS)
+    status.add_argument("--home", type=Path, help=argparse.SUPPRESS)
     status.add_argument("--yaml-python", help=argparse.SUPPRESS)
 
     remove = actions.add_parser("remove", help="Remove Contitext from agents; other settings stay as they are.")
     remove.add_argument("--target", choices=TARGETS, action="append", required=True, metavar="AGENT",
                         help="An agent to remove Contitext from; repeat for several.")
     remove.add_argument("--dry-run", action="store_true", help="Only show which files would change.")
-    remove.add_argument("--home", type=Path, default=Path.home(), help=argparse.SUPPRESS)
+    remove.add_argument("--home", type=Path, help=argparse.SUPPRESS)
     remove.add_argument("--yaml-python", help="Hermes only: a Python interpreter with PyYAML.")
+
+
+def agent_home(explicit=None):
+    """(home, sandboxed): a candidate (CONTITEXT_HOME) never touches the real agents."""
+    from contitext.user_paths import root
+    if explicit is not None:
+        return explicit.expanduser().absolute(), False
+    base = root()
+    if base is not None:
+        return base / "agents", True
+    return Path.home(), False
+
+
+def launch_commands(home):
+    """How to start a sandboxed agent session."""
+    return {"claude": f"CLAUDE_CONFIG_DIR={home / '.claude'} claude", "codex": f"CODEX_HOME={home / '.codex'} codex"}
 
 
 def run(args):
     action = args.agents_action
+    home, sandbox = agent_home(args.home)
     if action == "install":
-        return install(args)
-    home = args.home.expanduser().absolute()
+        return install(args, home, sandbox)
     if action == "status":
-        return status(home, args.connections_file, yaml_python=args.yaml_python)
-    return remove(home, list(dict.fromkeys(args.target)), dry_run=args.dry_run, yaml_python=args.yaml_python)
+        return status(home, args.connections_file, yaml_python=args.yaml_python, sandbox=sandbox)
+    return remove(home, list(dict.fromkeys(args.target)), dry_run=args.dry_run, yaml_python=args.yaml_python,
+                  sandbox=sandbox)
 
 
-def install(args):
+def install(args, home=None, sandbox=False):
     from contitext.connections import client_config
     from contitext.install_agent_adapters import main as installer
     from contitext.runtime_paths import integration_python
@@ -83,7 +100,12 @@ def install(args):
             config = Path(directory) / "client.json"
             config.write_text(json.dumps(document))
             config.chmod(0o600)
-        argv = ["--config", str(config), "--home", str(args.home),
+        if home is None:
+            home, sandbox = agent_home(args.home)
+        if sandbox and set(args.target) - set(SANDBOX_TARGETS):
+            raise ValueError("this candidate installation (CONTITEXT_HOME is set) installs only claude and codex, "
+                             "in its own sandbox; your real agent settings are never changed")
+        argv = ["--config", str(config), "--home", str(home),
                 "--connections-file", str(args.connections_file.absolute()),
                 "--version-python", integration_python(), "--opencode-major", str(args.opencode_major)]
         for target in args.target:
@@ -94,10 +116,19 @@ def install(args):
             argv.extend(["--yaml-python", args.yaml_python])
         if args.dry_run:
             argv.append("--dry-run")
+        if sandbox:
+            argv.append("--sandbox")
         output = io.StringIO()
         with redirect_stdout(output):
             installer(argv, raise_errors=True)
         result = json.loads(output.getvalue())
+    if sandbox:
+        commands = launch_commands(home)
+        result["sandbox"] = str(home)
+        result["next_steps"] = ["This candidate's agents are separate from your real ones. Start a test session with:",
+                                *(f"  {commands[t]}" for t in dict.fromkeys(args.target)),
+                                "Check afterwards with: contitext-next agents status"]
+        return result
     result["next_steps"] = [
         "Reload MCP in each agent, or start a new agent session.",
         "Chats keep the projects they use; there is no need to select them again.",
@@ -108,8 +139,8 @@ def install(args):
 
 # Reading what is installed.
 
-def _config_path(home, target):
-    path = config_files(home)[target]
+def _config_path(home, target, sandbox=False):
+    path = config_files(home, sandbox)[target]
     if target == "opencode" and not path.exists() and path.with_suffix(".jsonc").exists():
         return path.with_suffix(".jsonc")
     return path
@@ -181,14 +212,14 @@ def _yaml_python(home, explicit):
     return str(candidate) if candidate.is_file() else sys.executable
 
 
-def status(home, registry, *, yaml_python=None) -> dict:
+def status(home, registry, *, yaml_python=None, sandbox=False) -> dict:
     from contitext.connections import load_registry
     entries = load_registry(registry)["connections"]
     expected = sorted(name for name, entry in entries.items() if entry.get("purpose", "context") == "context")
     agents, absent = [], []
-    for target in TARGETS:
+    for target in (SANDBOX_TARGETS if sandbox else TARGETS):
         instructions = instruction_files(home)[target]
-        config = _config_path(home, target)
+        config = _config_path(home, target, sandbox)
         text = instructions.read_text() if instructions.is_file() else ""
         block = _block(text)
         problems, servers = [], {}
@@ -228,10 +259,14 @@ def status(home, registry, *, yaml_python=None) -> dict:
                        "problems": problems, "instructions": str(instructions), "config": str(config)})
     refresh = [a["agent"] for a in agents if a["state"] != "ok"]
     result = {"agents": agents, "not_installed": absent, "connections": expected}
+    if sandbox:
+        result["sandbox"] = str(home)
+    program = "contitext-next" if sandbox else "contitext"
     if refresh:
-        result["next_steps"] = ["Refresh: contitext agents install " + " ".join(f"--target {t}" for t in refresh)]
+        result["next_steps"] = [f"Refresh: {program} agents install " + " ".join(f"--target {t}" for t in refresh)]
     elif not agents:
-        result["next_steps"] = ["Install: contitext agents install --target claude   (or codex, cursor, …)"]
+        result["next_steps"] = [f"Install: {program} agents install --target claude" +
+                                ("   (or codex)" if sandbox else "   (or codex, cursor, …)")]
     return result
 
 
@@ -351,7 +386,7 @@ def _instructions_without(target, text):
     return rest + "\n" if rest else ""
 
 
-def remove(home, targets, *, dry_run=False, yaml_python=None) -> dict:
+def remove(home, targets, *, dry_run=False, yaml_python=None, sandbox=False) -> dict:
     plan, kept = {}, []
     for target in targets:
         instructions = instruction_files(home)[target]
@@ -361,7 +396,7 @@ def remove(home, targets, *, dry_run=False, yaml_python=None) -> dict:
             updated = _instructions_without(target, text)
             if updated != text:
                 plan[instructions] = (text.encode(), None if updated is None else updated.encode())
-        config = _config_path(home, target)
+        config = _config_path(home, target, sandbox)
         safe_path(config, home)
         if config.is_file():
             text = config.read_text()

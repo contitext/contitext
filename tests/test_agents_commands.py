@@ -151,3 +151,28 @@ def test_setup_points_to_the_next_step(registry, home, tmp_path):
 def test_no_arguments_shows_setup(tmp_path, capsys):
     cli.main(["--connections-file", str(tmp_path / "none.json")])
     assert capsys.readouterr().out.startswith("Contitext setup")
+
+
+def test_a_candidate_installs_only_into_its_own_sandbox(registry, tmp_path, monkeypatch, capsys):
+    real_home = tmp_path / "real-home"
+    real_home.mkdir()
+    monkeypatch.setenv("HOME", str(real_home))
+    candidate = tmp_path / "next-home"
+    monkeypatch.setenv("CONTITEXT_HOME", str(candidate))
+    sandbox = candidate / "agents"
+    result = main(registry, "agents", "install", "--target", "claude", "--target", "codex", capsys=capsys)
+    assert result["sandbox"] == str(sandbox)
+    assert (sandbox / ".claude/.claude.json").is_file() and (sandbox / ".claude/CLAUDE.md").is_file()
+    assert (sandbox / ".codex/config.toml").is_file() and (sandbox / ".codex/AGENTS.md").is_file()
+    assert not any(real_home.rglob("*"))  # The real agents are never touched.
+    assert f"  CLAUDE_CONFIG_DIR={sandbox / '.claude'} claude" in result["next_steps"]
+    assert f"  CODEX_HOME={sandbox / '.codex'} codex" in result["next_steps"]
+    report = main(registry, "agents", "status", capsys=capsys)
+    assert report["sandbox"] == str(sandbox)
+    assert {a["agent"]: a["state"] for a in report["agents"]} == {"claude": "ok", "codex": "ok"}
+    with pytest.raises(SystemExit):
+        cli.main(["--connections-file", str(registry), "agents", "install", "--target", "cursor"])
+    assert "installs only claude and codex" in capsys.readouterr().err
+    removed = main(registry, "agents", "remove", "--target", "claude", capsys=capsys)
+    assert removed["changed"] and all(path.startswith(str(sandbox)) for path in removed["changed"])
+    assert not any(real_home.rglob("*"))
