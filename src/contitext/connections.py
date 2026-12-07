@@ -19,7 +19,8 @@ IDENTITY_FIELDS = {'connection_id', 'instance_id', 'principal_id'}
 
 
 def default_registry():
-    return Path.home() / '.config' / 'contitext' / 'connections.json'
+    from contitext.user_paths import config_dir
+    return config_dir() / 'connections.json'
 
 
 def _name(value, *, existing=False):

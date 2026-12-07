@@ -85,7 +85,8 @@ def background_enabled():
 
 
 def cache_path():
-    directory = Path(os.environ.get('CONTITEXT_UPDATE_CACHE_DIR', str(Path.home() / '.cache/contitext')))
+    from contitext.user_paths import cache_dir
+    directory = Path(os.environ.get('CONTITEXT_UPDATE_CACHE_DIR', str(cache_dir())))
     if not directory.is_absolute():
         raise ValueError('update cache directory must be absolute')
     return directory / 'updates.json'

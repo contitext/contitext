@@ -16,13 +16,18 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture(autouse=True)
-def no_automatic_update_network(monkeypatch):
-    """Tests never query public release services; update tests opt in with a fake transport."""
+def no_automatic_update_network(monkeypatch, tmp_path_factory):
+    """Tests never query public release services; update tests opt in with a fake transport.
+
+    Per-user Contitext state is also isolated so a developer's own connections,
+    defaults and pending writes can never influence (or be changed by) a test.
+    """
     monkeypatch.setenv('CONTITEXT_UPDATE_CHECK', '0')
+    monkeypatch.setenv('CONTITEXT_HOME', str(tmp_path_factory.mktemp('contitext-home')))
     # SDK stdio children otherwise inherit only HOME/PATH and lose the test opt-out.
     import mcp.client.stdio as stdio
     monkeypatch.setattr(stdio, 'DEFAULT_INHERITED_ENV_VARS', [
-        *stdio.DEFAULT_INHERITED_ENV_VARS, 'CONTITEXT_UPDATE_CHECK'])
+        *stdio.DEFAULT_INHERITED_ENV_VARS, 'CONTITEXT_UPDATE_CHECK', 'CONTITEXT_HOME'])
 
 
 @pytest.fixture(scope="session")

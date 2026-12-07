@@ -22,6 +22,7 @@ from contitext.imports import BATCH_BYTES, ImportService
 from contitext.packages import (PackageError, bounded_lines, encoded, json_object,
     verified_package, verify_package, write_package)
 from contitext.resolution import ResolutionError, mapping_lock, read_local_json
+from contitext.user_paths import state_dir
 
 
 class PortabilityError(ResolutionError):
@@ -65,7 +66,7 @@ def add_arguments(actions):
     modes = importing.add_mutually_exclusive_group()
     for name in ('resume', 'status', 'abort'):
         modes.add_argument('--'+name, type=UUID)
-    importing.add_argument('--state-dir', type=Path, default=Path.home()/'.local/state/contitext/imports')
+    importing.add_argument('--state-dir', type=Path, default=state_dir()/'imports')
     importing.add_argument('--wait', type=float, default=600, help='Poll activation up to this many seconds; pending imports remain resumable.')
     maintenance = actions.add_parser('import-maintenance', help='Expire inactive staging imports; run regularly as a trusted database operator.')
     maintenance.add_argument('--limit', type=int, default=100)
