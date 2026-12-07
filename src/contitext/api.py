@@ -21,6 +21,8 @@ from contitext.db import create_database_engine, create_session_factory
 from contitext.repository import BindingConflictError, BindingNotFoundError, IdempotencyConflictError, ProjectCreationConflictError, Repository
 from contitext.projector import Projector
 from contitext.schemas import (
+    ContextEventPage,
+    EventKind,
     EventMetadata,
     BindProjectRequest,
     CreateProjectRequest,
@@ -302,6 +304,27 @@ def create_app(
         identity: PrincipalIdentity = Depends(context_principal),
     ):
         return service.search_context(identity, project_id, q, limit=limit, cursor=cursor)
+
+    @app.get("/v1/projects/{project_id:path}/events", response_model=ContextEventPage)
+    def events(
+        project_id: str,
+        request: Request,
+        limit: int = Query(default=20, ge=1, le=100),
+        cursor: str | None = None,
+        kind: list[EventKind] | None = Query(default=None),
+        identity: PrincipalIdentity = Depends(context_principal),
+    ):
+        # Preview: newest first, for `contitext context log`. Pins as management does.
+        page = service.list_events(identity, project_id, limit=limit, cursor=cursor,
+                                   kinds=[k.value for k in kind] if kind else None)
+        headers = {}
+        if audit_factory is not None:
+            from contitext.management_http import _pins, ManagementConflictError
+            try:
+                headers = _pins(audit_factory, identity, request.headers)
+            except ManagementConflictError as error:
+                return _json_error(409, str(error))
+        return JSONResponse(page.model_dump(mode="json"), headers=headers)
 
     @app.post("/v1/projects/{project_id:path}/events", status_code=201)
     def record(project_id: str, body: RecordBody, identity: PrincipalIdentity = Depends(context_principal)):

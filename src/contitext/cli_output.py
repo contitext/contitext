@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import argparse
 import json
+import shlex
 import sys
 import unicodedata
 
@@ -446,6 +447,101 @@ SERVER_OUTPUT = {"status": "doctor", "maintenance": "maintenance", "instance": "
                  "credential": "credential", "user": "principal"}
 
 
+TEXT_KEYS = ("text", "summary", "decision", "question", "note", "content", "message", "title")
+
+
+def event_text(payload, limit=96):
+    """One line for an event: its text, summary or first string, else its JSON."""
+    if not isinstance(payload, dict):
+        return display_name(payload, limit)
+    value = next((payload[k] for k in TEXT_KEYS if isinstance(payload.get(k), str) and payload[k].strip()), None)
+    if value is None:
+        value = next((v for v in payload.values() if isinstance(v, str) and v.strip()), None)
+    if value is None:
+        value = json.dumps(payload, ensure_ascii=False, sort_keys=True)
+    return display_name(" ".join(str(value).split()), limit)
+
+
+def when(value):
+    """An event time in the local time zone, to the minute."""
+    from datetime import datetime
+    try:
+        return datetime.fromisoformat(str(value)).astimezone().strftime("%Y-%m-%d %H:%M")
+    except ValueError:
+        return text(value)
+
+
+def context_heading(value, connection, suffix=""):
+    default = " (default connection)" if value.get("selection_source") == "default" else ""
+    return f"{text(connection)} · {text(value.get('project'))}{default}{suffix}"
+
+
+def event_rows(events):
+    return [[when(e.get("created_at")), e.get("event_kind", ""), e.get("agent_id", ""),
+             event_text(e.get("payload"))] for e in events]
+
+
+def context_output(action, value, connection):
+    project = text(value.get("project"))
+    if action == "record":
+        event = value.get("event", {})
+        return [f"Recorded {text(event.get('event_kind'))} in {text(connection)} · {project}.",
+                f"  {event_text(event.get('payload'), 200)}"]
+    if action == "show":
+        context = value.get("context", {})
+        overview = context.get("overview", {})
+        lines = [context_heading(value, connection),
+                 f"{display_name(overview.get('display_name', ''), 60)} · {text(overview.get('status', 'active'))}"]
+        handoff = context.get("latest_handoff")
+        if handoff:
+            payload = handoff.get("payload", {})
+            lines += ["", f"Latest handoff  {when(handoff.get('created_at'))}  by {text(handoff.get('agent_id'))}"]
+            for label, key in (("Summary", "summary"), ("Next", "next_action")):
+                if payload.get(key):
+                    lines.append(f"  {label:<9}{event_text(payload[key], 200)}")
+            for label, key in (("Done", "completed"), ("Current", "current"), ("Blockers", "blockers")):
+                items = payload.get(key)
+                if isinstance(items, list) and items:
+                    lines.append(f"  {label:<9}{event_text(items[0], 200)}")
+                    lines += [f"  {'':<9}{event_text(item, 200)}" for item in items[1:]]
+        else:
+            lines += ["", "No handoff yet."]
+        status = context.get("status")
+        if status:
+            lines += ["", f"Latest checkpoint  {when(status.get('created_at'))}  by {text(status.get('agent_id'))}",
+                      f"  {event_text(status.get('payload'), 200)}"]
+        for title, key in (("Open questions", "unresolved_questions"), ("Recent decisions", "recent_decisions")):
+            items = context.get(key) or []
+            if items:
+                lines += ["", f"{title} ({len(items)})"]
+                lines += [f"  {when(e.get('created_at'))[:10]}  {event_text(e.get('payload'))}" for e in items]
+        return [*lines, "", f"Timeline: contitext context log {project} --connection {text(connection)}"]
+    if action == "log":
+        events = value.get("events", [])
+        if not events:
+            return [context_heading(value, connection), "Nothing recorded yet."]
+        lines = [context_heading(value, connection, " — newest first"), ""]
+        lines += table(["WHEN", "KIND", "BY", "TEXT"], event_rows(events), "entries")
+        if value.get("next_cursor"):
+            lines.append(f"Older entries: contitext context log {project} --connection {text(connection)} "
+                         f"--limit {len(events)} --cursor {text(value['next_cursor'])}")
+        return lines
+    if action == "search":
+        results = value.get("results", [])
+        query = text(value.get("query", ""))
+        if not results:
+            return [context_heading(value, connection), f'Nothing matches "{query}".']
+        total = value.get("total_count", len(results))
+        lines = [context_heading(value, connection, f' — {counted(total, "results")} for "{query}"'), ""]
+        lines += table(["WHEN", "KIND", "BY", "TEXT"], event_rows([r.get("event", {}) for r in results]), "shown")
+        lines[-1] = f"{len(results)} shown"
+        if value.get("next_cursor"):
+            lines.append(f"More: contitext context search {project} {shlex.quote(text(value.get('query', '')))} "
+                         f"--connection {text(connection)} --cursor {text(value['next_cursor'])}")
+        return lines
+    return details(value)
+
+
 def output_command(args) -> str:
     """The renderer for a command; `server ACTION` reuses the operator renderers."""
     command = getattr(args, "command", "") or ""
@@ -513,6 +609,8 @@ def render(args, value):
         return upgrade_check(value)
     if command == "doctor":
         return doctor(value, args)
+    if command == "context":
+        return context_output(action, value, connection)
     if "mcpServers" in value:
         lines = [
             "MCP client configuration: " + str(len(value["mcpServers"])) + " servers"

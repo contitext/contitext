@@ -22,7 +22,9 @@ from contitext.schemas import (
     AccessibleProject,
     CreateProjectRequest,
     ProjectListPage,
+    ContextEventPage,
     ContextSearchPage,
+    EventKind,
     ContextSearchResult,
     ContextEventResult,
     ProjectContext,
@@ -347,6 +349,36 @@ class Repository:
             project = self.resolver.resolve(session, principal, project_id)
             self._check_interactive_size(session, project.id)
             return assemble(session, project, options)
+
+    @audited('context_get')
+    def list_events(self, principal: PrincipalIdentity, project_id: str, *, limit: int = 20,
+                    cursor: str | None = None, kinds: list[str] | None = None) -> ContextEventPage:
+        """Events newest first, for people reading a project's timeline."""
+        principal.require_operation("context_get")
+        if limit < 1 or limit > 100:
+            raise ValueError("event limit must be between 1 and 100")
+        selected = sorted({EventKind(kind).value for kind in kinds}) if kinds else None
+        with transaction(self._session_factory, principal, 'context_get') as session:
+            active_principal(session, principal.principal_id, required=False)
+            project = self.resolver.resolve(session, principal, project_id)
+            identity = [str(principal.principal_id), str(project.id), "events", ",".join(selected or [])]
+            statement = select(ContextEvent).where(ContextEvent.project_id == project.id)
+            if selected:
+                statement = statement.where(ContextEvent.event_kind.in_(selected))
+            if cursor:
+                try:
+                    _, created_at, event_id = self._decode_search_cursor(cursor, identity)
+                except ValueError:
+                    raise ValueError("invalid event cursor") from None
+                statement = statement.where(tuple_(ContextEvent.created_at, ContextEvent.event_id) < tuple_(created_at, event_id))
+            rows = list(session.scalars(statement.order_by(ContextEvent.created_at.desc(),
+                                                           ContextEvent.event_id.desc()).limit(limit + 1)))
+            events = [self._event_result(event, project.reference) for event in rows[:limit]]
+        next_cursor = None
+        if len(rows) > limit:
+            last = events[-1]
+            next_cursor = self._encode_search_cursor(0.0, last.created_at, last.event_id, identity)
+        return ContextEventPage(events=events, next_cursor=next_cursor)
 
     @staticmethod
     def _encode_search_cursor(rank: float, created_at: datetime, event_id: UUID, identity: list[str]) -> str:

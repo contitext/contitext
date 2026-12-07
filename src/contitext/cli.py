@@ -106,6 +106,8 @@ def build_parser():
     add_connections(commands)
     from contitext.project_cli import add_arguments as add_projects
     add_projects(commands)
+    from contitext.context_cli import add_arguments as add_context
+    add_context(commands)
     from contitext.sharing_cli import add_arguments as add_sharing
     add_sharing(commands)
     from contitext.lifecycle_cli import add_arguments as add_lifecycle
@@ -288,6 +290,18 @@ def dispatch(parser, args) -> None:
         emit(args, result)
         if args.connection_action == "check" and not result["ok"]:
             raise SystemExit(1)
+        return
+    if command == "context":
+        from contitext.context_cli import run as run_context
+        from contitext.resolution import ResolutionError
+        from contitext.tunnel import TunnelError
+        try:
+            result = run_context(args)
+        except (ResolutionError, TunnelError, ValueError) as error:
+            parser.error(str(error))
+        except KeyboardInterrupt:
+            parser.error("stopped")
+        emit(args, result)
         return
     if command == "project":
         from contitext.project_cli import run as run_project

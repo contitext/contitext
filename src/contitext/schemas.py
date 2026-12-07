@@ -231,6 +231,12 @@ class ContextSearchPage(BaseModel):
     next_cursor: str | None
 
 
+class ContextEventPage(BaseModel):
+    """A project's events, newest first."""
+    events: list[ContextEventResult]
+    next_cursor: str | None
+
+
 class ProjectionResult(BaseModel):
     project_id: str
     projected_event_ids: list[UUID]

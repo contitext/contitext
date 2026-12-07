@@ -126,3 +126,31 @@ def test_search_retains_native_authentication_and_ignores_payload_origin(migrate
         assert result.origin is None
     finally:
         engine.dispose()
+
+
+def test_event_timeline_is_newest_first_paged_filtered_and_isolated(migrated_database_url: str) -> None:
+    engine, principal, service = build_service(migrated_database_url)
+    try:
+        for index in range(3):
+            record(service, principal, "alpha", RecordEventKind.note, f"note {index}", f"n{index}")
+        record(service, principal, "alpha", RecordEventKind.decision, "chosen", "d")
+        record(service, principal, "beta", RecordEventKind.note, "beta only", "b")
+        first = service.list_events(principal, "alpha", limit=3)
+        assert [e.payload["text"] for e in first.events] == ["chosen", "note 2", "note 1"]
+        assert first.events[0].project_id == "alpha" and first.next_cursor
+        second = service.list_events(principal, "alpha", limit=3, cursor=first.next_cursor)
+        assert [e.payload["text"] for e in second.events] == ["note 0"] and second.next_cursor is None
+        decisions = service.list_events(principal, "alpha", kinds=["decision"])
+        assert [e.payload["text"] for e in decisions.events] == ["chosen"]
+        # A cursor belongs to its own listing.
+        with pytest.raises(ValueError, match="invalid event cursor"):
+            service.list_events(principal, "alpha", kinds=["note"], cursor=first.next_cursor)
+        with pytest.raises(ValueError, match="between 1 and 100"):
+            service.list_events(principal, "alpha", limit=101)
+        stranger = PrincipalIdentity(uuid4(), "Stranger")
+        with engine.begin() as connection:
+            connection.execute(text("INSERT INTO principals (id,name) VALUES (:id,'Stranger')"), {"id": stranger.principal_id})
+        with pytest.raises(ProjectNotFoundError):
+            service.list_events(stranger, "alpha")
+    finally:
+        engine.dispose()
