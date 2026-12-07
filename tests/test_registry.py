@@ -22,8 +22,8 @@ def test_registry_package_ownership_and_version_match_distribution():
     assert package["transport"] == {"type": "stdio"}
     assert "remotes" not in manifest
     required = {"DATABASE_URL", "CONTITEXT_MCP_TOKEN"}
-    secret = required | {"CONTITEXT_AUTH_TOKENS"}
-    assert {item["name"] for item in package["environmentVariables"]} == secret | {"CONTITEXT_AUTH_MODE", "CONTITEXT_COMPATIBILITY_WORKSPACE"}
+    secret = required
+    assert {item["name"] for item in package["environmentVariables"]} == secret | {"CONTITEXT_COMPATIBILITY_WORKSPACE"}
     for item in package["environmentVariables"]:
         assert item["isRequired"] == (item["name"] in required)
         assert item["isSecret"] == (item["name"] in secret)

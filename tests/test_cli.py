@@ -65,7 +65,6 @@ def test_migrate_and_admin_seed_use_the_configured_database(
         "acls": [{"project_id": "cli-demo", "principal_id": "55555555-5555-4555-8555-555555555555", "role": "owner"}],
     }
     monkeypatch.setenv("DATABASE_URL", migrated_database_url)
-    monkeypatch.setenv("CONTITEXT_AUTH_TOKENS", TEST_AUTH)
     monkeypatch.setenv("CONTITEXT_SEED_JSON", json.dumps(document))
     migrated = cli('--json', "migrate", cwd=tmp_path)
     assert migrated.returncode == 0, migrated.stderr
@@ -98,7 +97,6 @@ def test_serve_honors_port_and_preserves_ready_endpoint(
     entry, migrated_database_url, monkeypatch, tmp_path,
 ):
     monkeypatch.setenv("DATABASE_URL", migrated_database_url)
-    monkeypatch.setenv("CONTITEXT_AUTH_TOKENS", TEST_AUTH)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]

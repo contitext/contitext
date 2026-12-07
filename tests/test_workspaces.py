@@ -24,6 +24,7 @@ from contitext.schemas import BindProjectRequest, CreateProjectRequest, HandoffR
 from contitext.service import ContextService
 from contitext.workspaces import change_membership, create_workspace, WorkspaceNotFoundError
 from test_cli import cli
+from conftest import database_tokens
 
 
 @pytest.fixture
@@ -196,7 +197,7 @@ def test_namespace_projection_and_reader_do_not_collide(spaces, tmp_path):
 def test_workspace_cli_membership_requires_owner_and_preserves_last_owner(spaces, tmp_path, monkeypatch):
     engine, factory, owner, visitor, outsider, service, one, two = spaces
     monkeypatch.setenv("DATABASE_URL", str(engine.url.render_as_string(hide_password=False)))
-    monkeypatch.setenv("CONTITEXT_AUTH_TOKENS", json.dumps({"owner-token": {"principal_id": str(owner.principal_id), "name": owner.name}, "visitor-token": {"principal_id": str(visitor.principal_id), "name": visitor.name}}))
+    database_tokens(str(engine.url.render_as_string(hide_password=False)), ({"owner-token": {"principal_id": str(owner.principal_id), "name": owner.name}, "visitor-token": {"principal_id": str(visitor.principal_id), "name": visitor.name}}))
     monkeypatch.setenv("CONTITEXT_MCP_TOKEN", "visitor-token")
     denied = cli("workspace", "member", "grant", "one", str(outsider.principal_id), cwd=tmp_path)
     assert denied.returncode == 2 and "workspace not found" in denied.stderr

@@ -141,7 +141,7 @@ def test_import_is_idempotent_never_revives_or_reassigns(credentials, monkeypatc
     main(['--json', "credential", "import-config"])
     assert json.loads(capsys.readouterr().out) == {"imported": 0, "existing": 1}
     # Even though the old configuration still contains the secret, DB auth rejects it.
-    resolver = Settings.from_env().credential_resolver(factory)
+    resolver = Settings.from_env(allow_legacy_tokens=True).credential_resolver(factory)
     with pytest.raises(AuthenticationError):
         resolver.resolve("legacy-test-only")
     conflicting = json.dumps({"legacy-test-only": {"principal_id": str(other), "name": "Other"}})
@@ -181,10 +181,9 @@ def test_doctor_and_default_owner_creation_accept_database_credentials(credentia
     assert json.loads(capsys.readouterr().out)["ok"]
     main(['--json', "project", "create", "new-project", "--name", "New project"])
     assert json.loads(capsys.readouterr().out)["owner"] == str(owner)
-    monkeypatch.setenv("CONTITEXT_AUTH_MODE", "config")
     main(['--json', "credential", "revoke", str(item_id)])
     result = json.loads(capsys.readouterr().out)
-    assert "Config-mode services" in result["warning"] and result["changed"]
+    assert "warning" not in result and result["changed"]
 
 
 def test_import_failure_rolls_back_entire_batch(credentials):
@@ -297,14 +296,21 @@ def test_reader_reauthenticates_each_refresh(credentials, monkeypatch, tmp_path,
     assert token not in json.dumps(results)
 
 
-def test_authentication_modes_and_database_failure_fail_closed():
-    with pytest.raises(ConfigurationError, match="CONTITEXT_AUTH_TOKENS"):
-        Settings.from_env({"DATABASE_URL": "postgresql://u@localhost/db"})
-    with pytest.raises(ConfigurationError, match="AUTH_MODE"):
-        Settings.from_env({"DATABASE_URL": "postgresql://u@localhost/db", "CONTITEXT_AUTH_MODE": "both"})
-    settings = Settings.from_env({"DATABASE_URL": "postgresql://u@localhost/db", "CONTITEXT_AUTH_MODE": "database",
-                                  "CONTITEXT_AUTH_TOKENS": "invalid ignored legacy config"})
-    assert settings.token_store is None
+def test_legacy_configuration_tokens_are_refused_with_migration_steps():
+    url = {"DATABASE_URL": "postgresql://u@localhost/db"}
+    for legacy in ({"CONTITEXT_AUTH_TOKENS": '{"t":{}}'}, {"CONTITEXT_AUTH_MODE": "config"},
+                   {"CONTITEXT_AUTH_MODE": "both"},
+                   {"CONTITEXT_AUTH_MODE": "database", "CONTITEXT_AUTH_TOKENS": '{"t":{}}'}):
+        with pytest.raises(ConfigurationError, match="credential import-config") as error:
+            Settings.from_env({**url, **legacy})
+        assert "upgrading-to-0.13" in str(error.value) and '{"t"' not in str(error.value)
+    # The one-time import reads the old map; database mode remains accepted as a no-op.
+    assert Settings.from_env({**url, "CONTITEXT_AUTH_TOKENS": '{"t":{}}'}, allow_legacy_tokens=True)
+    assert Settings.from_env({**url, "CONTITEXT_AUTH_MODE": "database"}) == Settings.from_env(url)
+
+
+def test_database_failure_fails_closed():
+    settings = Settings.from_env({"DATABASE_URL": "postgresql://u@localhost/db"})
     def broken():
         raise OperationalError("private connection details", {}, Exception("secret"))
     with pytest.raises(AuthenticationError, match="unavailable") as error:

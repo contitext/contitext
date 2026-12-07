@@ -165,28 +165,35 @@ def rotate(session, credential_id: UUID, *, expires_at=None) -> tuple[Credential
     return replacement, token
 
 
+def import_hash(session, token_hash: str, principal_id: UUID, name: str) -> bool:
+    """Store one pre-hashed token; True when inserted, False when already present.
+
+    Never resets revocation or expiry of an existing row.
+    """
+    if active_principal(session, principal_id, required=False) is None:
+        raise ValueError("credential refers to an unprovisioned principal")
+    inserted = session.execute(insert(Credential).values(
+        id=uuid4(), principal_id=principal_id, name=name, token_hash=token_hash,
+    ).on_conflict_do_nothing(index_elements=[Credential.token_hash]).returning(Credential.id)).scalar_one_or_none()
+    if inserted:
+        audit(session, session.get(Credential, inserted), "imported")
+        permission_success(session, 'credential_import', subject_principal_id=principal_id,
+                           subject_credential_id=inserted, subject_credential_kind='database')
+        return True
+    item = session.scalar(select(Credential).where(Credential.token_hash == token_hash))
+    if item.principal_id != principal_id:
+        raise ValueError("credential is already assigned to another principal")
+    return False
+
+
 def import_config(session, raw: str) -> dict:
     # Parse through the existing validator; only hash/identity pairs leave it.
     store = TokenStore.from_json(raw)
     imported = existing = 0
     for token_hash, identity in store.hashed_credentials():
-        if active_principal(session, identity.principal_id, required=False) is None:
-            raise ValueError("configuration credential refers to an unprovisioned principal")
-        item_id = uuid4()
-        inserted = session.execute(insert(Credential).values(
-            id=item_id, principal_id=identity.principal_id,
-            name="Imported configuration credential", token_hash=token_hash.hex(),
-        ).on_conflict_do_nothing(index_elements=[Credential.token_hash]).returning(Credential.id)).scalar_one_or_none()
-        if inserted:
-            audit(session, session.get(Credential, inserted), "imported")
-            permission_success(session, 'credential_import', subject_principal_id=identity.principal_id,
-                               subject_credential_id=inserted, subject_credential_kind='database')
+        if import_hash(session, token_hash.hex(), identity.principal_id, "Imported configuration credential"):
             imported += 1
         else:
-            item = session.scalar(select(Credential).where(Credential.token_hash == token_hash.hex()))
-            if item.principal_id != identity.principal_id:
-                raise ValueError("credential is already assigned to another principal")
-            # In particular, never reset revoked_at or expiry on an existing row.
             existing += 1
     return {"imported": imported, "existing": existing}
 

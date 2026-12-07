@@ -21,6 +21,7 @@ from contitext.repository import BindingNotFoundError, ProjectCreationConflictEr
 from contitext.schemas import BindProjectRequest, CreateProjectRequest
 from contitext.service import ContextService, WriterFencedError
 from test_cli import cli
+from conftest import database_tokens
 
 
 def setup(url, **options):
@@ -170,7 +171,7 @@ def test_http_and_mcp_project_management_have_identical_identity_rules(migrated_
 def test_cli_create_defaults_to_authenticated_identity(migrated_database_url, monkeypatch, tmp_path):
     engine, caller, other, service = setup(migrated_database_url)
     monkeypatch.setenv('DATABASE_URL', migrated_database_url)
-    monkeypatch.setenv('CONTITEXT_AUTH_TOKENS', json.dumps({'test-token': {'principal_id': str(caller.principal_id), 'name': caller.name}}))
+    database_tokens(migrated_database_url, ({'test-token': {'principal_id': str(caller.principal_id), 'name': caller.name}}))
     monkeypatch.setenv('CONTITEXT_MCP_TOKEN', 'test-token')
     try:
         result = cli('--json', 'project', 'create', 'automatic', '--name', 'Automatic owner', cwd=tmp_path)

@@ -80,8 +80,7 @@ def test_shared_history_erasure_retry_and_no_personal_receipts(erasure):
     external = op.grant(GrantRequest(actor='test-operator', operation_id='external', identity_id=bob.identity_id,
         workspace_ids={alice.workspace_id}, operations={'context_get'}, expires_at=datetime.now(timezone.utc)+timedelta(hours=1)))
     before = DatabaseTokenStore(factory).resolve(token)
-    static = TokenStore.from_json(json.dumps({token:{'principal_id':str(b.principal_id),'name':'Bob private name'}}))
-    resolver = Settings(engine.url.render_as_string(hide_password=False), static).credential_resolver(factory)
+    resolver = Settings(engine.url.render_as_string(hide_password=False)).credential_resolver(factory)
     assert resolver.resolve(token).principal_id == b.principal_id
     detach(factory, b.principal_id)
     request = request_for(op, bob)
@@ -267,8 +266,7 @@ def test_additive_upgrade_preserves_snapshot_and_tombstone_blocks_downgrade(migr
         engine.dispose()
 
 
-@pytest.mark.parametrize('auth_mode',['config','database'])
-def test_open_stdio_and_http_sessions_reject_erased_identity(erasure,monkeypatch,auth_mode):
+def test_open_stdio_and_http_sessions_reject_erased_identity(erasure,monkeypatch):
     import asyncio
     import os
     import sys
@@ -279,8 +277,6 @@ def test_open_stdio_and_http_sessions_reject_erased_identity(erasure,monkeypatch
     engine,factory,op,alice,bob,a,b,repo,event=erasure
     with factory.begin() as session:_,token=issue(session,b.principal_id,'Session credential')
     monkeypatch.setenv('DATABASE_URL',engine.url.render_as_string(hide_password=False))
-    monkeypatch.setenv('CONTITEXT_AUTH_MODE',auth_mode)
-    monkeypatch.setenv('CONTITEXT_AUTH_TOKENS',json.dumps({token:{'principal_id':str(b.principal_id),'name':'Bob'}}))
     monkeypatch.setenv('CONTITEXT_MCP_TOKEN',token)
     app=create_app()
     async def scenario(http):
@@ -409,15 +405,12 @@ def test_existing_remote_http_client_rejects_erased_credential(erasure):
         asyncio.run(scenario())
 
 
-@pytest.mark.parametrize('auth_mode',['config','database'])
-def test_reader_marks_existing_copy_stale_after_erasure(erasure,monkeypatch,tmp_path,capsys,auth_mode):
+def test_reader_marks_existing_copy_stale_after_erasure(erasure,monkeypatch,tmp_path,capsys):
     from types import SimpleNamespace
     from contitext import reader
     engine,factory,op,alice,bob,a,b,repo,event=erasure
     with factory.begin() as session:_,token=issue(session,b.principal_id,'Reader')
     monkeypatch.setenv('DATABASE_URL',engine.url.render_as_string(hide_password=False))
-    monkeypatch.setenv('CONTITEXT_AUTH_MODE',auth_mode)
-    monkeypatch.setenv('CONTITEXT_AUTH_TOKENS',json.dumps({token:{'principal_id':str(b.principal_id),'name':'Bob'}}))
     monkeypatch.setenv('CONTITEXT_MCP_TOKEN',token)
     sleeps=[]
     def sleep(_):

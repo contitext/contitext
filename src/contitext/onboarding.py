@@ -31,7 +31,10 @@ def initialize(args) -> dict:
     principal = str(uuid4())
     password, token = secrets.token_hex(24), secrets.token_urlsafe(32)
     identity = {"principal_id": principal, "name": args.principal_name}
+    import hashlib
     seed = {
+        "credentials": [{"principal_id": principal, "name": "Initial local agent",
+                         "token_sha256": hashlib.sha256(token.encode()).hexdigest()}],
         "workspaces": [{"slug": args.workspace, "display_name": args.workspace_name or args.workspace}],
         "memberships": [{"workspace": args.workspace, "principal_id": principal, "role": "owner"}],
         "projects": [{"id": args.project, "display_name": args.name or args.project, "status": "active"}],
@@ -48,7 +51,6 @@ def initialize(args) -> dict:
         "POSTGRES_USER": "contitext", "POSTGRES_DB": "contitext", "POSTGRES_PASSWORD": password,
         "DATABASE_URL": database_url, "CONTITEXT_PORT": "18791",
         "CONTITEXT_COMPATIBILITY_WORKSPACE": args.workspace,
-        "CONTITEXT_AUTH_TOKENS": literal_json({token: identity}),
         "CONTITEXT_SEED_JSON": literal_json(seed),
         "CONTITEXT_MCP_TOKEN": token, "CONTITEXT_SMOKE_PROJECT_ID": args.project,
         "CONTITEXT_READER_UID": str(os.getuid()) if hasattr(os, "getuid") else "10001",

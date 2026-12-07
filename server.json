@@ -41,25 +41,11 @@
           "isSecret": true
         },
         {
-          "name": "CONTITEXT_AUTH_TOKENS",
-          "description": "Required only in config authentication mode: protected token-to-principal JSON mapping.",
-          "format": "string",
-          "isRequired": false,
-          "isSecret": true
-        },
-        {
           "name": "CONTITEXT_MCP_TOKEN",
-          "description": "This client credential, valid in the selected authentication mode. Membership and project ACLs are required.",
+          "description": "This client’s database-issued credential. Membership and project ACLs are required.",
           "format": "string",
           "isRequired": true,
           "isSecret": true
-        },
-        {
-          "name": "CONTITEXT_AUTH_MODE",
-          "description": "config (default) or database. Database mode accepts managed credentials only.",
-          "format": "string",
-          "isRequired": false,
-          "isSecret": false
         },
         {
           "name": "CONTITEXT_COMPATIBILITY_WORKSPACE",

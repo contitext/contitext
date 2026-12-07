@@ -416,12 +416,10 @@ def main(argv: list[str] | None = None) -> None:
                 from contitext.credentials import manage as manage_credentials
                 from contitext.config import Settings
                 from contitext.db import create_database_engine, create_session_factory
-                settings = Settings.from_env(require_auth=False)
+                settings = Settings.from_env(require_auth=False, allow_legacy_tokens=args.action == "import-config")
                 engine = create_database_engine(settings.database_url)
                 try:
                     result = manage_credentials(args, create_session_factory(engine))
-                    if settings.auth_mode == "config" and args.action in {"revoke", "rotate"}:
-                        result["warning"] = "Database credentials changed only. Config-mode services still require token removal from configuration and restart."
                 finally:
                     engine.dispose()
             else:

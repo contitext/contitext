@@ -54,8 +54,17 @@ class SeedMembership(BaseModel):
     role: Literal["member", "owner"]
 
 
+class SeedCredential(BaseModel):
+    """A context credential provisioned by hash; the plaintext never enters the seed."""
+    model_config = ConfigDict(extra="forbid")
+    principal_id: UUID
+    name: str = Field(min_length=1)
+    token_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
 class SeedDocument(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    credentials: list[SeedCredential] = Field(default_factory=list)
     workspaces: list[SeedWorkspace] = Field(default_factory=list)
     memberships: list[SeedMembership] = Field(default_factory=list)
     projects: list[SeedProject] = Field(default_factory=list)
@@ -74,6 +83,10 @@ def seed_database(database_url: str, document: SeedDocument, *, if_empty: bool =
         raise ValueError("every ACL project must appear in seed projects")
     if any(item.principal_id not in principal_ids for item in document.acls):
         raise ValueError("every ACL principal must appear in seed principals")
+    if any(item.principal_id not in principal_ids for item in document.credentials):
+        raise ValueError("every credential principal must appear in seed principals")
+    if len({item.token_sha256 for item in document.credentials}) != len(document.credentials):
+        raise ValueError("seed contains duplicate credentials")
 
     resolver = ProjectResolver()
     workspace_slugs = {item.slug for item in document.workspaces}
@@ -161,6 +174,10 @@ def seed_database(database_url: str, document: SeedDocument, *, if_empty: bool =
                 permission_success(session, 'project_grant', workspace_id=project.workspace_id,
                     project_id=project.id, visibility='project', subject_principal_id=item.principal_id,
                     previous_role=old_role, new_role=item.role)
+            if document.credentials:
+                from contitext.credentials import import_hash
+                for item in document.credentials:
+                    import_hash(session, item.token_sha256, item.principal_id, item.name)
     finally:
         engine.dispose()
     return {

@@ -44,9 +44,6 @@ def test_two_credentials_handoff_live_revocation_and_diagnostics(migrated_databa
         return json.loads(result.stdout)
 
     run("admin", "seed", "--if-empty")
-    run("credential", "import-config")
-    with config.open("a") as stream:
-        stream.write("CONTITEXT_AUTH_MODE=database\n")
     owner = run("principal", "list")["principals"][0]["id"]
     member = run("principal", "create", "Agent B")["id"]
     credential = tmp_path / "agent-b.env"

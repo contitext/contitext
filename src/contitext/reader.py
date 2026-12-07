@@ -236,8 +236,7 @@ def run(args) -> int:
         # Static identity only locates the caller-owned reading copy. Perform
         # live authentication inside the refresh loop so outages/erasure mark
         # existing files stale instead of bypassing the refresh error protocol.
-        initial_resolver = settings.token_store if settings.auth_mode == "config" else resolver
-        identity = initial_resolver.resolve(token)
+        identity = resolver.resolve(token)
         output = ReaderDirectory(args.output, str(identity.principal_id))
         while True:
             try:

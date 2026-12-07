@@ -18,39 +18,13 @@ grant database access or create a remote MCP transport. Continue to launch nativ
 or SSH stdio MCP within a trusted operator environment. Do not give untrusted
 users your database credentials or unrestricted server SSH access.
 
-## Authentication modes
+## Authentication
 
-| Setting | Behavior |
-| --- | --- |
-| `CONTITEXT_AUTH_MODE=config` (default) | Existing `CONTITEXT_AUTH_TOKENS` mapping; configuration changes require restart |
-| `CONTITEXT_AUTH_MODE=database` | Only database credential hashes are accepted; no fallback to configured tokens |
-
-The migration adds credential and audit tables without editing existing project,
-event, ACL, principal, binding or projection rows. It does not change the running
-authentication mode or automatically import any secret.
-
-In a disposable test deployment, migrate and import an existing protected token
-configuration before switching modes:
-
-```bash
-contitext --env-file /private/path/server.env migrate
-contitext --env-file /private/path/server.env credential import-config
-```
-
-Import retains principal IDs, stores hashes only, and is idempotent. Every
-principal must already exist. Reimporting a revoked/expired token never reactivates
-it. A token already assigned to another principal causes the entire import to fail.
-
-Set `CONTITEXT_AUTH_MODE=database` in the private server configuration and restart
-the test REST/MCP/reader processes once to select that mode. Verify access with the
-existing clients. Subsequent database credential changes need no process restart.
-Remove the legacy token mapping only after verifying replacement access. Merely
-changing an environment variable in another shell does not change running services.
-
-Revoking a database row cannot revoke the same secret in an independently running
-config-mode process. The CLI warns about this when rotating/revoking with config
-mode selected. Never switch back to an old token mapping as an access-recovery
-shortcut: it may contain revoked credentials.
+Since 0.13, Core accepts only credentials stored in its database (hashes only).
+Configuration-file tokens (`CONTITEXT_AUTH_TOKENS`, `CONTITEXT_AUTH_MODE=config`)
+are refused at startup; [upgrading to 0.13](upgrading-to-0.13.md) moves existing
+tokens into the database with `contitext credential import-config` without
+changing any agent's token. Credential changes take effect without a restart.
 
 ## Issue and inspect
 

@@ -27,8 +27,12 @@ def test_bootstrap_uses_fresh_credentials_and_preserves_existing_config(tmp_path
     assert config.stat().st_mode & 0o777 == 0o600
     values = dict(line.split("=", 1) for line in first.decode().splitlines() if line and not line.startswith("#"))
     token = values["CONTITEXT_MCP_TOKEN"].strip("'")
-    store = json.loads(values["CONTITEXT_AUTH_TOKENS"].strip("'"))
-    assert len(token) >= 32 and token in store
+    assert "CONTITEXT_AUTH_TOKENS" not in values and "CONTITEXT_AUTH_MODE" not in values
+    seed = json.loads(values["CONTITEXT_SEED_JSON"].strip("'"))
+    import hashlib
+    assert len(token) >= 32
+    assert seed["credentials"][0]["token_sha256"] == hashlib.sha256(token.encode()).hexdigest()
+    assert token not in values["CONTITEXT_SEED_JSON"]
     assert token not in run.stdout and token not in run.stderr
     repeated = subprocess.run([sys.executable, str(script)], capture_output=True)
     assert repeated.returncode != 0

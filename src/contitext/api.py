@@ -80,9 +80,8 @@ def create_app(
     owned_engine = None
     if service is None or token_store is None:
         settings = Settings.from_env()
-        if service is None or settings.auth_mode == "database":
-            owned_engine = create_database_engine(settings.database_url)
-            factory = create_session_factory(owned_engine)
+        owned_engine = create_database_engine(settings.database_url)
+        factory = create_session_factory(owned_engine)
         if service is None:
             configured_projector = None
             if projection is None:
@@ -94,7 +93,7 @@ def create_app(
                     ))
             service = ContextService(Repository(factory), configured_projector)
         if token_store is None:
-            token_store = settings.credential_resolver(factory if owned_engine is not None else None)
+            token_store = settings.credential_resolver(factory)
     if token_store is None:
         raise AuthenticationError("local bearer token resolver is required")
 

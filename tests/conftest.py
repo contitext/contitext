@@ -79,3 +79,29 @@ def migrated_database_url(
 def clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     for key in ("DATABASE_URL", "CONTITEXT_TEST_DATABASE_URL", "CONTITEXT_AUTH_TOKENS"):
         monkeypatch.delenv(key, raising=False)
+
+
+def database_tokens(database_url: str, tokens: dict | str) -> None:
+    """Register bearer tokens as database credentials for tests.
+
+    ``tokens`` uses the former token-map shape ``{token: {principal_id, name}}``.
+    Missing principals are provisioned first; existing principals keep their name.
+    """
+    import hashlib
+    import json
+    from uuid import UUID
+    from sqlalchemy.dialects.postgresql import insert
+    from contitext.credentials import import_hash
+    from contitext.db import create_database_engine, create_session_factory
+    from contitext.models import Principal
+    mapping = json.loads(tokens) if isinstance(tokens, str) else tokens
+    engine = create_database_engine(database_url)
+    try:
+        with create_session_factory(engine).begin() as session:
+            for token, details in mapping.items():
+                principal_id = UUID(str(details["principal_id"]))
+                session.execute(insert(Principal).values(id=principal_id, name=details["name"]).on_conflict_do_nothing())
+                session.flush()
+                import_hash(session, hashlib.sha256(token.encode()).hexdigest(), principal_id, "Test credential")
+    finally:
+        engine.dispose()
