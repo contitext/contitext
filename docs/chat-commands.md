@@ -126,7 +126,7 @@ old-project handoff, and publishes the new route only after successful target
 binding/read. Selection follows explicit connection > active route > shared
 default > sole connection > a request to choose. `connection default NAME` or
 `connection default --clear` changes that fallback without redirecting any bound
-conversation. The 0.11.x `connection use NAME` alias prints a deprecation notice.
+conversation.
 `contitext: list --all` explicitly lists all configured connections in separate
 groups, including per-connection failures, without selecting or changing a route.
 It cannot be combined with `--connection`. Results show `NAME · workspace/project`;

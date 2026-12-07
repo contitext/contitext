@@ -89,9 +89,10 @@ def test_defaults_route_metadata_and_all_listing_are_independent(pair,tmp_path,c
     groups=json.loads(capsys.readouterr().out)['connections']
     assert groups[0]['status']=='unavailable' and groups[1]['status']=='ok'
     assert groups[1]['projects'][0]['label']=='private · team/website'
-    main(['--json', '--connections-file',str(registry),'connection','use','private'])
-    result=capsys.readouterr();assert 'Deprecated in 0.11.x' in result.err
-    assert json.loads(result.out)['default']=='private'
+    main(['--json', '--connections-file',str(registry),'connection','default','private'])
+    assert json.loads(capsys.readouterr().out)['default']=='private'
+    with pytest.raises(SystemExit):
+        main(['--connections-file',str(registry),'connection','use','private'])
     main(['--json', '--connections-file',str(registry),'connection','default','--clear'])
     assert json.loads(capsys.readouterr().out)['default'] is None
     assert current(registry,'chat')['route']==route

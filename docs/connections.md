@@ -86,7 +86,6 @@ Terminal and chat selection share one registry default. For `list`, `create` and
 only) > default > sole configured connection > ask the user to choose**. An
 existing route always takes precedence over the default. Changing or clearing the
 default never binds a project, changes an existing route or redirects pending work.
-`connection use NAME` remains a deprecated alias in 0.11.x and prints a notice.
 
 When the default is used, output includes `Using default connection NAME`.
 Project lists and create/use/status/current results put the connection name

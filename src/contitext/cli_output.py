@@ -503,7 +503,7 @@ def render(args, value):
         return [*lines, f"{len(groups)} connections"]
     if isinstance(value.get("projects"), list):
         return [*project_list(value, connection), *notices(value)]
-    if command == "connection" and action in {"default", "use"}:
+    if command == "connection" and action == "default":
         return [
             ("Default connection: " + text(value["default"]))
             if value["default"]

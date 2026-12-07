@@ -159,8 +159,8 @@ for a matching scope. For `list`, `create` and `use`, run the installed helper's
 network access or changing state. Its order is explicit connection > active
 conversation route > shared default > sole configured connection > an error
 asking the user to choose. The terminal `connection default NAME` and
-`connection default --clear` set or clear that shared fallback; the deprecated
-`connection use NAME` alias has the same effect. Neither changes existing routes.
+`connection default --clear` set or clear that shared fallback. Neither changes
+existing routes.
 For every `list`, `create` and `use`, read the resolver's `selection_source`.
 When it is `default`, start the final response with the exact notice
 `Using default connection NAME`, replacing NAME with the returned name. Preserve

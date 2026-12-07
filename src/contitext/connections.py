@@ -11,7 +11,6 @@ import os
 from pathlib import Path
 import re
 import tempfile
-import sys
 from uuid import UUID, uuid4
 
 from contitext.resolution import ResolutionError, read_local_json, validate_transport, mapping_lock
@@ -390,7 +389,6 @@ def add_arguments(commands):
     default = actions.add_parser('default', help='Set or clear the fallback for terminal selection and new conversations.')
     default.add_argument('name', nargs='?')
     default.add_argument('--clear', action='store_true')
-    actions.add_parser('use', help='Deprecated 0.11.x alias for connection default NAME.').add_argument('name')
     renaming = actions.add_parser('rename', help='Rename an alias while preserving its immutable identity.')
     renaming.add_argument('name'); renaming.add_argument('new_name')
     actions.add_parser('client-config', help='Generate independently named persistent MCP entries.').add_argument('--name')
@@ -410,10 +408,8 @@ def manage(args):
     if action in {'add', 'inspect'} and not .1 <= args.timeout <= 30:
         raise ResolutionError('connection timeout must be between 0.1 and 30 seconds')
     if action == 'list': return list_connections(path)
-    if action in {'default', 'use'}:
-        if action == 'use':
-            print('Deprecated in 0.11.x: use contitext connection default NAME.', file=sys.stderr)
-        elif bool(args.name) == args.clear:
+    if action == 'default':
+        if bool(args.name) == args.clear:
             raise ResolutionError('provide a connection name or --clear')
         return select_default(path, args.name)
     if action == 'rename': return rename(path, args.name, args.new_name)
