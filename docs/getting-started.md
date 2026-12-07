@@ -62,6 +62,19 @@ contitext connection add personal --profile "$(pwd)/agent-connection.json" \
   --expect-instance INSTANCE_UUID --expect-principal ACCOUNT_UUID
 ```
 
+To connect **another machine** that can already `ssh` to the server, run this
+on that machine, with the deployment directory shown in the install summary:
+
+```sh
+contitext connection add personal --ssh SERVER_HOST --server-dir /absolute/path/to/contitext
+```
+
+It copies the agent credential over SSH into a private file next to the
+connection registry, then reaches the loopback-only service through an SSH
+port forward on every use; nothing else is exposed on the network. The SSH host
+key authenticates the server, so no instance or account IDs are needed.
+`SERVER_HOST` can be any `~/.ssh/config` alias; key-based login is required.
+
 Then install the MCP entries for the clients you use:
 
 ```sh

@@ -42,7 +42,7 @@ class Remote:
         from contitext.urls import secure_url
         resource = urlsplit(secure_url(profile.get('url', '')))
         if resource.path != '/mcp' or resource.query or resource.fragment:
-            raise LifecycleCLIError('lifecycle management requires an enrolled HTTPS /mcp connection')
+            raise LifecycleCLIError('lifecycle management requires an enrolled HTTP /mcp connection')
         self.profile = profile
         self.base = resource.scheme+'://'+resource.netloc
         pins = profile['_contitext']
@@ -50,9 +50,11 @@ class Remote:
             'x-contitext-instance': pins['instance_id'], 'x-contitext-principal': pins['principal_id']}
 
     def request(self, method, path, *, params=None, body=None):
+        from contitext.tunnel import TunnelError, base_url, endpoint
         try:
-            with httpx.Client(trust_env=False, follow_redirects=False, timeout=httpx.Timeout(30,connect=5)) as client:
-                with client.stream(method, self.base+path, headers=self.headers, params=params, json=body) as response:
+            with endpoint(self.profile) as (url, routing), \
+                    httpx.Client(trust_env=False, follow_redirects=False, timeout=httpx.Timeout(30,connect=5)) as client:
+                with client.stream(method, base_url(url)+path, headers={**self.headers, **routing}, params=params, json=body) as response:
                     data = bytearray()
                     for chunk in response.iter_bytes(chunk_size=16384):
                         data.extend(chunk)
@@ -73,6 +75,8 @@ class Remote:
                     if not isinstance(value,dict):
                         raise ValueError
                     return value
+        except TunnelError as error:
+            raise LifecycleCLIError(f'{error}; nothing was sent') from None
         except (httpx.HTTPError, ValueError):
             raise LifecycleCLIError('management response was not confirmed; preserve the exact saved request before retrying') from None
 

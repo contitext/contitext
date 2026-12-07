@@ -133,14 +133,16 @@ async def connect(connection: dict, *, startup_timeout: float = 5):
     if 'url' in connection:
         import httpx
         from mcp.client.streamable_http import streamable_http_client
-        async with httpx.AsyncClient(headers={'Authorization':'Bearer '+http_token(connection),
-                'Contitext-Client-Version': __version__, 'Contitext-Connection-Protocol': '1'},
-                timeout=httpx.Timeout(15,connect=5),trust_env=False,follow_redirects=False) as http:
-            async with streamable_http_client(connection['url'],http_client=http) as (read,write,_):
-                async with ClientSession(read,write,client_info=client_info) as client:
-                    async with asyncio.timeout(startup_timeout):
-                        await initialize(client)
-                    yield client
+        from contitext.tunnel import aendpoint
+        async with aendpoint(connection) as (url, routing):
+            async with httpx.AsyncClient(headers={'Authorization':'Bearer '+http_token(connection),
+                    'Contitext-Client-Version': __version__, 'Contitext-Connection-Protocol': '1', **routing},
+                    timeout=httpx.Timeout(15,connect=5),trust_env=False,follow_redirects=False) as http:
+                async with streamable_http_client(url,http_client=http) as (read,write,_):
+                    async with ClientSession(read,write,client_info=client_info) as client:
+                        async with asyncio.timeout(startup_timeout):
+                            await initialize(client)
+                        yield client
     else:
         # Drain stderr continuously, retaining only a bounded private in-memory
         # tail for fixed error classification. No raw diagnostic reaches stdout.

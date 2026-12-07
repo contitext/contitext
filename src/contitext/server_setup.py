@@ -230,6 +230,7 @@ def install(args) -> dict:
     summary["next"] = [
         f"Connect this machine: contitext connection add NAME --profile {profile} {pin} "
         f"--expect-principal {summary['principal_id']}",
+        f"Connect another machine over SSH: contitext connection add NAME --ssh THIS_HOST --server-dir {directory}",
     ]
     return summary
 

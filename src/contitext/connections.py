@@ -149,6 +149,48 @@ async def inspect_profile(profile, timeout=5, *, management=False):
         raise ResolutionError('cannot verify connection identity; check transport, credentials and server version') from None
 
 
+async def enroll_ssh(path, name, host, server_dir, *, timeout=15):
+    """Enroll an agent connection to a self-hosted Core reached over SSH.
+
+    Reads the profile and credential written by `contitext server install` on
+    the host. The SSH host key authenticates the server, so the identity it
+    reports through the tunnel is pinned.
+    """
+    from contitext.tunnel import TunnelError, read_remote_file
+    _name(name)
+    if not server_dir.startswith('/'):
+        raise ResolutionError('--server-dir must be the absolute deployment directory on the server')
+    try:
+        remote = json.loads(read_remote_file(host, server_dir.rstrip('/') + '/agent-connection.json'))
+        if not isinstance(remote, dict) or not isinstance(remote.get('url'), str) or not isinstance(remote.get('credential_file'), str):
+            raise ValueError
+        credential = json.loads(read_remote_file(host, remote['credential_file']))
+        if not isinstance(credential, dict) or set(credential) != {'token'} or not isinstance(credential['token'], str):
+            raise ValueError
+    except TunnelError:
+        raise
+    except ValueError:
+        raise ResolutionError('the server deployment files are not a valid agent profile and credential') from None
+    from urllib.parse import urlsplit
+    tunneled = urlsplit(remote['url']).scheme == 'http'
+    directory = path.parent / 'credentials'
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    local = directory / f'{name}-{uuid4()}.json'
+    fd = os.open(local, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, 'w', encoding='utf-8') as stream:
+        json.dump({'token': credential['token']}, stream)
+    try:
+        transport = validate_transport({'url': remote['url'], 'credential_file': str(local), **({'ssh': host} if tunneled else {})})
+        identity = await inspect_profile(transport, timeout)
+        if not identity.get('verified'):
+            raise ResolutionError('server identity is not verified; connection was not enrolled')
+        result = await enroll_transport(path, name, transport, identity['instance_id'], identity['principal_id'], timeout=timeout)
+    except BaseException:
+        local.unlink(missing_ok=True)
+        raise
+    return {**result, 'account': identity['principal_id'], 'ssh': host if tunneled else None, 'credential_file': str(local)}
+
+
 async def enroll(path, name, source, expected_instance, expected_principal, *, timeout=5, management=False):
     from contitext.resolution import load_connection
     return await enroll_transport(path, name, load_connection(source), expected_instance, expected_principal, timeout=timeout, management=management)
@@ -389,6 +431,8 @@ def add_arguments(commands):
     source = add.add_mutually_exclusive_group(required=True)
     source.add_argument('--profile', type=Path)
     source.add_argument('--preset', choices=['contitext-cloud'])
+    source.add_argument('--ssh', metavar='HOST', help='Self-hosted Core reached over SSH (host name or ~/.ssh/config alias); use with --server-dir.')
+    add.add_argument('--server-dir', help='Absolute deployment directory on the SSH host (where `contitext server install` ran).')
     add.add_argument('--credential-file', type=Path, help='Private JSON credential file for preset enrollment.')
     add.add_argument('--expect-instance'); add.add_argument('--expect-principal')
     add.add_argument('--management', action='store_true', help='Enroll a terminal-only human management credential (not an agent connection).')
@@ -426,6 +470,12 @@ def manage(args):
         return asyncio.run(inspect_profile(load_connection(args.profile), args.timeout, management=getattr(args, 'management', False)))
     if getattr(args, 'management', False) and args.preset:
         raise ResolutionError('management enrollment requires an explicit --profile')
+    if getattr(args, 'ssh', None):
+        if not args.server_dir or args.credential_file or args.expect_instance or args.expect_principal or getattr(args, 'management', False):
+            raise ResolutionError('--ssh enrollment takes --server-dir only; the SSH host key authenticates the server')
+        return asyncio.run(enroll_ssh(path, args.name, args.ssh, args.server_dir, timeout=max(args.timeout, 15)))
+    if getattr(args, 'server_dir', None):
+        raise ResolutionError('--server-dir requires --ssh')
     if args.preset:
         from contitext.connection_presets import enroll_preset
         return asyncio.run(enroll_preset(path, args))

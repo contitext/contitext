@@ -114,17 +114,26 @@ class Remote:
         asyncio.run(_inspect(profile))
         self.name, self.profile = name, profile
         self.identity = profile['_contitext']
-        self.base = parsed.scheme+'://'+parsed.netloc
+        from contextlib import ExitStack
+        from contitext.tunnel import TunnelError, base_url, endpoint
+        self._stack = ExitStack()
+        try:
+            url, routing = self._stack.enter_context(endpoint(profile))
+        except TunnelError as error:
+            raise PortabilityError(f'{error}; nothing was sent') from None
+        self.base = base_url(url)
         self.headers = {'Authorization': 'Bearer '+http_token(profile),
             'x-contitext-instance': self.identity['instance_id'], 'x-contitext-principal': self.identity['principal_id']}
+        self.routing = routing
         self.client = httpx.Client(trust_env=False, follow_redirects=False, timeout=httpx.Timeout(30, connect=5))
 
     def close(self):
         self.client.close()
+        self._stack.close()
 
     def request(self, method, path, *, body=None, params=None, headers=None, pins=True, timeout=30):
         try:
-            with self.client.stream(method, self.base+path, headers={**self.headers, **(headers or {})},
+            with self.client.stream(method, self.base+path, headers={**self.headers, **self.routing, **(headers or {})},
                                     content=body, params=params, timeout=timeout) as response:
                 data = bytearray()
                 for chunk in response.iter_bytes(chunk_size=16384):
