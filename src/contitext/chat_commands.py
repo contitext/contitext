@@ -11,8 +11,10 @@ import re
 import sys
 
 
-COMMANDS = ('help', 'version', 'upgrade', 'list', 'create', 'use', 'current', 'get', 'status',
+COMMANDS = ('help', 'connections', 'version', 'upgrade', 'list', 'create', 'use', 'status',
             'search', 'record', 'checkpoint', 'handoff', 'archive', 'unarchive')
+# 0.13 merged these into `status`; they still work, with a notice, until 0.14.
+ALIASES = {'current': 'status', 'get': 'status'}
 HELP = 'Contitext chat commands: ' + ', '.join(COMMANDS) + '. Use contitext: <command> [args].'
 UNKNOWN = 'Unknown Contitext command. ' + HELP
 SPACE = ' \t\u3000'
@@ -29,7 +31,7 @@ def selection_arguments(result):
         valid = not target or (len(target) <= 160 and re.fullmatch(r'(?:--dry-run|(?:latest|(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))(?:[ \t\u3000]+--connector-only)?(?:[ \t\u3000]+--dry-run)?)', target))
         return result if valid else {**result, 'action': 'error', 'message': 'Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target] [--dry-run].'}
     if command not in {'list','create','use','archive','unarchive'}:
-        if command in {'version','current','get','status'} and args.strip(SPACE):
+        if command in {'version','status','connections'} and args.strip(SPACE):
             return {**result,'action':'error','message':INVALID_SELECTION}
         return result
     if args.startswith('--connection'):
@@ -77,7 +79,10 @@ def parse_chat_command(text: object) -> dict:
     result = {'match': True, 'command': command, 'args': args}
     if not command or command == 'help':
         return {**result, 'action': 'help', 'message': HELP}
-    if command not in COMMANDS:
+    if command in ALIASES:
+        result = {**result, 'command': ALIASES[command], 'deprecated_alias': command,
+                  'notice': f'contitext: {command} is now contitext: {ALIASES[command]}.'}
+    elif command not in COMMANDS:
         return {**result, 'action': 'error', 'message': UNKNOWN}
     return selection_arguments({**result, 'action': 'dispatch'})
 

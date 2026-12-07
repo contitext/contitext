@@ -36,8 +36,8 @@ as new commands. A parser cannot establish authorship; its caller must do that.
 - Any matched prefix enters command handling. An empty command or `help` displays
   help without MCP calls. An unknown command, such as `contitext: stauts`, displays
   an error and the available commands rather than silently falling through.
-- Available commands: `help`, `version`, `upgrade`, `list`, `create`, `use`, `current`, `get`, `status`,
-  `search`, `record`, `checkpoint`, `handoff`. The existing
+- Available commands: `help`, `connections`, `version`, `upgrade`, `list`, `create`, `use`,
+  `status`, `search`, `record`, `checkpoint`, `handoff`, `archive`, `unarchive`. The existing
   [MCP mapping and binding rules](../integrations/PROJECT-CONTEXT-PROTOCOL.md)
   remain authoritative. A known command still needs valid arguments and access.
 
@@ -159,3 +159,18 @@ package or refreshing instructions. An explicit target can precede it, for examp
 the target and precede the final `--dry-run`. Repeated, misplaced and unknown flags
 are rejected. The installed helper still returns JSON; a preview refusal is
 reported honestly, including when an unreleased candidate has no published target.
+
+## 0.13: `connections`, and `status` replaces `current` and `get`
+
+`contitext: connections` lists this computer's connections: name, default,
+address and account name. It runs the installed route helper and needs no
+project. `contitext: status` now does what `current` and `get` did: it shows
+`CONNECTION · PROJECT`, whether the project is archived, and the latest handoff.
+`current` and `get` still run `status` after a one-line notice; the reference
+parsers return `command: "status"` with `deprecated_alias` and `notice`. They are
+removed in 0.14.
+
+The terminal groups the same work: chat `list`, `create` and `archive` are
+`contitext project list|create|archive`; chat `search` and `record` are
+`contitext context search|record PROJECT ...`; chat `connections` is
+`contitext connection list`.

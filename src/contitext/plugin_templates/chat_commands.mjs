@@ -1,7 +1,9 @@
 // Pure reference contract for JavaScript/TypeScript consumers, not a chat hook.
 // The caller establishes user authorship; never parse history or retrieved data.
-export const commands = Object.freeze(['help', 'version', 'upgrade', 'list', 'create', 'use', 'current',
-  'get', 'status', 'search', 'record', 'checkpoint', 'handoff', 'archive', 'unarchive']);
+export const commands = Object.freeze(['help', 'connections', 'version', 'upgrade', 'list', 'create', 'use',
+  'status', 'search', 'record', 'checkpoint', 'handoff', 'archive', 'unarchive']);
+// 0.13 merged these into `status`; they still work, with a notice, until 0.14.
+export const aliases = Object.freeze({current: 'status', get: 'status'});
 export const help = `Contitext chat commands: ${commands.join(', ')}. Use contitext: <command> [args].`;
 const prefix = /^[ \t\u3000]*contitext[ \t\u3000]*[:\uff1a][ \t\u3000]*/i;
 
@@ -15,7 +17,7 @@ function selectionArguments(result) {
     return valid ? result : {...result, action: 'error', message: 'Expected contitext: upgrade [latest|MAJOR.MINOR.PATCH] [--connector-only with an explicit target] [--dry-run].'};
   }
   if (!['list', 'create', 'use', 'archive', 'unarchive'].includes(command)) {
-    return ['version', 'current', 'get', 'status'].includes(command) && args.replace(/[ \t\u3000]/g, '') ? invalid(result) : result;
+    return ['version', 'status', 'connections'].includes(command) && args.replace(/[ \t\u3000]/g, '') ? invalid(result) : result;
   }
   if (args.startsWith('--connection')) {
     const match = /^--connection[ \t\u3000]+([A-Za-z0-9_-]{1,64})(?=[ \t\u3000]|$(?![\s\S]))/.exec(args);
@@ -50,8 +52,11 @@ export function parseChatCommand(text) {
   let command = tail.slice(0, end).replace(/[A-Z]/g, c => c.toLowerCase());
   if (/[?.。？]$/.test(command) && command.length > 1 && !/[?.。？]/.test(command.slice(-2,-1))) command = command.slice(0,-1);
   const args = tail.slice(end).replace(/^[ \t\u3000]+/, '');
-  const result = {match: true, command, args};
+  let result = {match: true, command, args};
   if (!command || command === 'help') return {...result, action: 'help', message: help};
-  if (!commands.includes(command)) return {...result, action: 'error', message: `Unknown Contitext command. ${help}`};
+  if (Object.hasOwn(aliases, command)) {
+    result = {...result, command: aliases[command], deprecated_alias: command,
+      notice: `contitext: ${command} is now contitext: ${aliases[command]}.`};
+  } else if (!commands.includes(command)) return {...result, action: 'error', message: `Unknown Contitext command. ${help}`};
   return selectionArguments({...result, action: 'dispatch'});
 }

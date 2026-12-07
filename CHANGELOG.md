@@ -36,6 +36,10 @@
   separate advanced commands.
 - Add `contitext setup` (also shown by plain `contitext`): an offline view of
   what is set up on this computer and the next command to run.
+- Chat: add `contitext: connections`. `contitext: status` now covers `current`
+  and `get`, which still work after a notice until 0.14. Both reference parsers
+  return `command: "status"` with `deprecated_alias` and `notice` for them, and
+  their help no longer lists them; the chat grammar snapshot records this.
 
 ## 0.12.0 — 2026-12-06
 
