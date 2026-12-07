@@ -4,7 +4,7 @@ A self-hosted deployment has exactly one shape:
 
 * PostgreSQL with two roles: an owner role for migrations and trusted operator
   commands, and a restricted runtime role for the service;
-* ``contitext mcp-http`` serving MCP, management, lifecycle, import and export
+* ``contitext server run`` serving MCP, management, lifecycle, import and export
   over HTTP, bound to loopback on the host;
 * database-issued credentials only.
 
@@ -37,6 +37,18 @@ PROFILE_FILE = "agent-connection.json"
 
 class SetupError(RuntimeError):
     pass
+
+
+def install_arguments(install) -> None:
+    """Options of `contitext server install`; also used by scripts/bootstrap.py."""
+    install.add_argument("--user", default="Local owner", help="Display name of the first human user.")
+    install.add_argument("--workspace", default="personal", help="Initial workspace slug.")
+    install.add_argument("--project", default="welcome", help="Initial project; never selected in a chat automatically.")
+    install.add_argument("--name", default=None, help="Initial project display name.")
+    install.add_argument("--port", type=int, default=DEFAULT_PORT, help="Loopback port for the service.")
+    install.add_argument("--url", default=None, help="Public https://…/mcp address when an HTTPS front end is used.")
+    install.add_argument("--no-start", action="store_true", help="Only write the configuration.")
+    install.add_argument("--verbose", action="store_true", help="Show Docker Compose output.")
 
 
 def _literal_json(value) -> str:
@@ -233,25 +245,3 @@ def install(args) -> dict:
         f"Connect another machine over SSH: contitext connection add NAME --ssh THIS_HOST --server-dir {directory}",
     ]
     return summary
-
-
-def add_arguments(commands) -> None:
-    server = commands.add_parser("server", help="Install and prepare a self-hosted Core (run on the server).")
-    actions = server.add_subparsers(dest="server_action", required=True, metavar="ACTION")
-    install_parser = actions.add_parser("install", help="Configure and start a new deployment from a source checkout.")
-    install_parser.add_argument("--directory", type=Path, default=Path.cwd(), help="Source checkout to deploy (default: current directory).")
-    install_parser.add_argument("--user", default="Local owner", help="Display name of the first human user.")
-    install_parser.add_argument("--workspace", default="personal", help="Initial workspace slug.")
-    install_parser.add_argument("--project", default="welcome", help="Initial project; never selected in a chat automatically.")
-    install_parser.add_argument("--name", default=None, help="Initial project display name.")
-    install_parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="Loopback port for the service.")
-    install_parser.add_argument("--url", default=None, help="Public https://…/mcp address when an HTTPS front end is used.")
-    install_parser.add_argument("--no-start", action="store_true", help="Only write the configuration.")
-    install_parser.add_argument("--verbose", action="store_true", help="Show Docker Compose output.")
-    actions.add_parser("prepare", help="Migrate, provision the runtime role and seed once (container entry point).")
-
-
-def run(args) -> dict:
-    if args.server_action == "prepare":
-        return prepare()
-    return install(args)

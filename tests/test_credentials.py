@@ -12,7 +12,6 @@ from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 from alembic import command
-from dotenv import dotenv_values
 from fastapi.testclient import TestClient
 from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
@@ -87,41 +86,43 @@ def test_independent_tokens_hash_only_revocation_expiry_and_audit(credentials):
     assert token not in repr(resolver)
 
 
-def test_cli_private_delivery_rotation_and_output_failure_are_atomic(credentials, tmp_path, capsys):
+def test_cli_private_delivery_rotation_and_output_failure_are_atomic(credentials, tmp_path, capsys, monkeypatch):
     engine, factory, owner, _ = credentials
-    output = tmp_path / "agent.env"
-    main(['--json', "credential", "issue", str(owner), "--name", "Agent", "--output", str(output), "--expires-in", "600"])
+    monkeypatch.setenv("CONTITEXT_RESOURCE_URL", "http://127.0.0.1:18791/mcp")
+    output = tmp_path / "agent.json"
+    token_of = lambda path: json.loads(path.read_text())["token"]
+    main(['--json', "server", "credential", "issue", str(owner), "--label", "Agent", "--days", "30", "--output", str(output)])
     result = json.loads(capsys.readouterr().out)
     credential_id = result["credential_id"]
-    token = dotenv_values(output)["CONTITEXT_MCP_TOKEN"]
+    token = token_of(output)
     assert output.stat().st_mode & 0o777 == 0o600
     assert token not in json.dumps(result) and digest(token) not in json.dumps(result)
     assert result["expires_at"] is not None
     original = output.read_bytes()
     with pytest.raises(SystemExit):
-        main(['--json', "credential", "rotate", credential_id, "--output", str(output)])
+        main(['--json', "server", "credential", "rotate", credential_id, "--output", str(output)])
     assert output.read_bytes() == original
     assert token not in capsys.readouterr().err
     assert DatabaseTokenStore(factory).resolve(token).principal_id == owner
     with factory() as session:
         assert session.scalar(select(func.count()).select_from(Credential)) == 1
         assert session.scalar(select(func.count()).select_from(CredentialAudit)) == 1
-    replacement = tmp_path / "replacement.env"
-    main(['--json', "credential", "rotate", credential_id, "--output", str(replacement)])
+    replacement = tmp_path / "replacement.json"
+    main(['--json', "server", "credential", "rotate", credential_id, "--output", str(replacement)])
     renewed = json.loads(capsys.readouterr().out)
-    new_token = dotenv_values(replacement)["CONTITEXT_MCP_TOKEN"]
+    new_token = token_of(replacement)
     assert renewed["expires_at"] == result["expires_at"]
     with pytest.raises(AuthenticationError):
         DatabaseTokenStore(factory).resolve(token)
     assert DatabaseTokenStore(factory).resolve(new_token).principal_id == owner
-    main(['--json', "credential", "list", "--principal", str(owner)])
+    main(['--json', "server", "credential", "list", "--user", str(owner)])
     listing = capsys.readouterr().out
     assert token not in listing and new_token not in listing and digest(token) not in listing
-    main(['--json', "credential", "audit", credential_id])
-    audit_rows = json.loads(capsys.readouterr().out)["audit"]
-    assert [row["action"] for row in audit_rows] == ["issued", "rotated"]
-    assert audit_rows[-1]["related_credential_id"] == renewed["credential_id"]
-    main(['--json', "credential", "revoke", renewed["credential_id"]])
+    with factory() as session:
+        actions = session.scalars(select(CredentialAudit.action).where(
+            CredentialAudit.credential_id == UUID(credential_id)).order_by(CredentialAudit.created_at)).all()
+    assert actions == ["issued", "rotated"]
+    main(['--json', "server", "credential", "revoke", renewed["credential_id"]])
     assert json.loads(capsys.readouterr().out)["changed"]
     with pytest.raises(AuthenticationError):
         DatabaseTokenStore(factory).resolve(new_token)
@@ -171,17 +172,15 @@ def test_failed_secret_write_rolls_back_rotation_and_cleans_only_new_file(creden
         assert session.scalar(select(func.count()).select_from(CredentialAudit)) == 1
 
 
-def test_doctor_and_default_owner_creation_accept_database_credentials(credentials, monkeypatch, capsys):
+def test_server_status_accepts_database_credentials(credentials, monkeypatch, capsys):
     _, factory, owner, _ = credentials
     with factory.begin() as session:
         item, token = issue(session, owner, "Agent")
         item_id = item.id
     monkeypatch.setenv("CONTITEXT_MCP_TOKEN", token)
-    main(['--json', "doctor"])
+    main(['--json', "server", "status"])
     assert json.loads(capsys.readouterr().out)["ok"]
-    main(['--json', "project", "create", "new-project", "--name", "New project"])
-    assert json.loads(capsys.readouterr().out)["owner"] == str(owner)
-    main(['--json', "credential", "revoke", str(item_id)])
+    main(['--json', "server", "credential", "revoke", str(item_id)])
     result = json.loads(capsys.readouterr().out)
     assert "warning" not in result and result["changed"]
 

@@ -38,6 +38,12 @@ async def inspect_management(profile, timeout=5):
                     for key in result:
                         if response.headers.get('x-contitext-'+key.removesuffix('_id')) != result[key] or (pins and pins[key] != result[key]):
                             raise ValueError
-                    return {**result, 'verified': True, 'purpose': value['purpose']}
+                    extra = {}
+                    if isinstance(value.get('name'), str):
+                        extra['name'] = value['name'][:256]
+                    if isinstance(value.get('workspaces'), list):
+                        extra['workspaces'] = [w for w in value['workspaces'][:100] if isinstance(w, dict)
+                                               and isinstance(w.get('workspace'), str) and isinstance(w.get('role'), str)]
+                    return {**result, 'verified': True, 'purpose': value['purpose'], **extra}
     except (httpx.HTTPError, ValueError, ResolutionError, TunnelError):
         raise ResolutionError('cannot verify management instance/account; check credentials and the management endpoint') from None

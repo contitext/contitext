@@ -43,8 +43,6 @@ Documentation = "https://github.com/contitext/contitext/blob/main/docs/installat
 
 [project.scripts]
 contitext = "contitext.cli:main"
-contitext-admin = "contitext.admin:main"
-contitext-api = "contitext.cli:serve"
 contitext-mcp = "contitext.mcp_server:main"
 contitext-mcp-smoke = "contitext.mcp_smoke:main"
 

@@ -1,18 +1,15 @@
 """Deliberate terminal lifecycle operations with identity-pinned requests."""
 from contitext.cli_output import emit
 
-import argparse
-from datetime import datetime, timezone
 import asyncio
 import json
 import sys
-from pathlib import Path
 from uuid import UUID, uuid4
 from urllib.parse import urlsplit
 
 import httpx
 
-from contitext.connections import inspect_profile, selected_for_cli, entry_for, selection_metadata
+from contitext.connections import selected_for_cli, selection_metadata
 from contitext.lifecycle import Change
 from contitext.namespaces import validate_slug
 from contitext.outbox import atomic_json
@@ -105,18 +102,6 @@ def add_arguments(commands):
     deletion=sub.add_parser('delete');deletion.set_defaults(lifecycle=True)
     deletion.add_argument('--connection');deletion.add_argument('--confirm');deletion.add_argument('--dry-run',action='store_true')
     deletion.add_argument('--operation-id',type=UUID)
-    for action in ('inspect-deletion', 'cancel-deletion', 'retry-deletion'):
-        operator = sub.add_parser(action, help='Trusted local operator inspection/recovery of a deletion request.')
-        operator.set_defaults(lifecycle=True)
-        operator.add_argument('--local-operator', action='store_true', default=argparse.SUPPRESS)
-        operator.add_argument('--principal', type=UUID, required=True)
-        operator.add_argument('--deletion-id', type=UUID, required=True)
-        operator.add_argument('--actor', required=True)
-        operator.add_argument('--operation-id', type=UUID, required=True)
-    maintenance=commands.add_parser('maintenance',help='Run bounded trash, account-deletion and import-expiry maintenance.')
-    maintenance.set_defaults(lifecycle=True)
-    maintenance.add_argument('--local-operator',action='store_true',default=argparse.SUPPRESS)
-    maintenance.add_argument('--limit',type=int,default=100)
 
 
 def saved_request(registry, identity, reference, action, operation, body):
@@ -142,31 +127,7 @@ def remote_list(profile, *, archived=False, trash=False, workspace=False, cursor
 
 
 def run(args):
-    operator_action = args.command == 'account' and args.action in {'inspect-deletion', 'cancel-deletion', 'retry-deletion'}
-    if args.command=='maintenance' or operator_action:
-        if not args.local_operator:raise LifecycleCLIError('maintenance requires --local-operator')
-        from contitext.config import Settings
-        from contitext.db import create_database_engine,create_session_factory,require_current_schema
-        from contitext.maintenance import maintain
-        config=Settings.from_env(require_auth=False);engine=create_database_engine(config.database_url)
-        try:
-            require_current_schema(engine)
-            factory = create_session_factory(engine)
-            if operator_action:
-                from contitext.operator_v1 import OperatorV1
-                from contitext.account_deletion import CancelAccountRequest, erasure_key
-                key = erasure_key() if args.action == 'retry-deletion' else None
-                operator = OperatorV1(factory, allowed_actors={args.actor}, erasure_key=key)
-                request = CancelAccountRequest(actor=args.actor, operation_id=str(args.operation_id),
-                    principal_id=args.principal, deletion_id=args.deletion_id)
-                method = getattr(operator, args.action.split('-')[0] + '_account_deletion')
-                return method(request)
-            return maintain(factory,limit=args.limit)
-        finally:engine.dispose()
-    if args.local_operator:raise LifecycleCLIError('lifecycle commands require a human management connection; operator purge remains separately available')
-    selected=selected_for_cli(args)
-    if selected is None:raise LifecycleCLIError('choose an enrolled connection')
-    name,entry,profile=selected
+    name,entry,profile=selected_for_cli(args)
     remote=Remote(profile)
     from contitext.management_identity import inspect_management
     asyncio.run(inspect_management(profile,timeout=5))

@@ -153,7 +153,7 @@ async def _migrate(registry, name, legacy_profile, directory, scope, expected_re
 
 
 def add_arguments(actions):
-    parser=actions.add_parser('migrate-state',help='Explicitly migrate legacy private pending state after identity and binding verification.')
+    parser=actions.add_parser('migrate-state',description='Explicitly migrate legacy private pending state after identity and binding verification.')
     parser.add_argument('name');parser.add_argument('--legacy-profile',type=Path,required=True)
     parser.add_argument('--state-dir',type=Path,required=True);parser.add_argument('--scope-id',required=True)
     parser.add_argument('--expect-binding-revision',required=True)

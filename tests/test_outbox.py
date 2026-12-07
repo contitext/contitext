@@ -17,14 +17,14 @@ from contitext.session_client import call
 from test_hooks import configured, invoke
 from test_cli import cli, BIN_DIR
 from test_assembly import setup, record
+from stdio_server import stdio_server
 
 
 @pytest.fixture
 def live(migrated_database_url, monkeypatch, tmp_path):
     monkeypatch.setenv('DATABASE_URL',migrated_database_url)
     server=tmp_path/'server.env'
-    assert cli('init','--project','demo','--output',str(server),cwd=tmp_path).returncode==0
-    assert cli('--env-file',str(server),'admin','seed','--if-empty',cwd=tmp_path).returncode==0
+    stdio_server(server, project='demo')
     runner=tmp_path/'runner.py'
     code=f'import os\nos.execv({str(BIN_DIR/"contitext")!r},{[str(BIN_DIR/"contitext"),"--env-file",str(server),"mcp"]!r})\n'
     runner.write_text(code)

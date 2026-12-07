@@ -87,14 +87,27 @@ async def handle(request,identity,factory,action,model):
     return JSONResponse({'error':code},status,headers=headers)
 
 
+def _workspaces(factory, identity):
+    """Workspaces this credential may act in, for choosing where new projects go."""
+    from sqlalchemy import select
+    from contitext.models import Workspace, WorkspaceMember
+    with factory() as session:
+        rows = session.execute(select(Workspace.id, Workspace.slug, WorkspaceMember.role)
+            .join(WorkspaceMember, WorkspaceMember.workspace_id == Workspace.id)
+            .where(WorkspaceMember.principal_id == identity.principal_id).order_by(Workspace.slug))
+        return [{'workspace': slug, 'role': role} for workspace_id, slug, role in rows
+                if identity.workspace_ids is None or workspace_id in identity.workspace_ids]
+
+
 async def identity_document(request, identity, factory):
     try:
         pins = await anyio.to_thread.run_sync(partial(_pins, factory, identity, request.headers))
+        workspaces = await anyio.to_thread.run_sync(partial(_workspaces, factory, identity))
     except ManagementConflictError:
         return JSONResponse({'error': 'connection_identity_changed'}, 409)
     return JSONResponse({'verified': True, 'connection_protocol': 1,
         'instance_id': pins['x-contitext-instance'], 'principal_id': pins['x-contitext-principal'],
-        'purpose': identity.purpose}, headers=pins)
+        'purpose': identity.purpose, 'name': identity.name, 'workspaces': workspaces}, headers=pins)
 
 
 def install_rest(app,factory,principal):

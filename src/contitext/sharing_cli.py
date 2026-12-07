@@ -75,10 +75,7 @@ def prepare(args):
 
 def run(args):
     method,path,params,body=prepare(args)
-    if args.local_operator:raise SharingError('sharing requires an explicitly enrolled remote human connection')
-    selected=selected_for_cli(args)
-    if selected is None:raise SharingError('select a named connection or set an explicit remote CLI default')
-    name,entry,profile=selected
+    name,entry,profile=selected_for_cli(args)
     if 'url' not in profile:raise SharingError('remote sharing requires an HTTP profile; this stdio connection has no management route')
     resource=urlsplit(profile['url'])
     if resource.path!='/mcp' or resource.query or resource.fragment:

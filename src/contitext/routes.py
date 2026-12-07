@@ -239,7 +239,8 @@ async def select(registry, name, scope, session, project, revision, *, handoff=N
 
 
 def add_arguments(actions):
-    parser=actions.add_parser('route',help='Inspect or select a conversation route; the default never overrides an active route.')
+    # Used by chat commands and agent integrations; not listed in help.
+    parser=actions.add_parser('route',description='Inspect or select a conversation route; the default never overrides an active route.')
     sub=parser.add_subparsers(dest='route_action',required=True)
     for action in ('archive', 'unarchive', 'projects', 'state'):
         parser = sub.add_parser(action)

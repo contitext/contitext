@@ -35,7 +35,7 @@ def seed(directory, version):
     assert __version__ == version
     engine = create_engine(os.environ['DATABASE_URL'])
     assert not inspect(engine).get_table_names(), 'Upgrade rehearsal requires an empty disposable database'
-    run(sys.executable, '-m', 'contitext.cli', 'migrate')
+    run(sys.executable, '-m', 'contitext.cli', 'server', 'upgrade')
     factory = create_session_factory(engine)
     op = OperatorV1(factory, allowed_actors={'upgrade-acceptance'})
     owner = op.provision(ProvisionRequest(actor='upgrade-acceptance', operation_id='provision',
@@ -92,7 +92,7 @@ def verify(directory):
     from contitext.namespaces import ProjectResolver
     from contitext.repository import Repository
     from contitext.upgrade import inspect_upgrade, compare_snapshot
-    run(sys.executable, '-m', 'contitext.cli', 'migrate')
+    run(sys.executable, '-m', 'contitext.cli', 'server', 'upgrade')
     after = inspect_upgrade(os.environ['DATABASE_URL'])
     compare_snapshot(after, directory/'before.json')
     assert after['ok'] and after['comparison']['matches'], after['comparison']
@@ -129,7 +129,7 @@ def verify(directory):
             assert not history.isError and history.structuredContent['latest_handoff']['event_id'] == state['events'][-1]
     asyncio.run(single_profile())
     # The second migration is idempotent and does not opt anyone into collaboration.
-    run(sys.executable, '-m', 'contitext.cli', 'migrate')
+    run(sys.executable, '-m', 'contitext.cli', 'server', 'upgrade')
     repeated = inspect_upgrade(os.environ['DATABASE_URL'])
     compare_snapshot(repeated, directory/'before.json')
     assert repeated['ok'] and repeated['comparison']['matches']

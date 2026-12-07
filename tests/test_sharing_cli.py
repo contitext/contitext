@@ -62,8 +62,6 @@ def test_named_sharing_cli_uses_exact_account_and_never_local_database(actors,tm
         main(['--json', *command]);receipt=json.loads(capsys.readouterr().out)['result']
         main(['--json', *command]);assert json.loads(capsys.readouterr().out)['result']==receipt
         with factory() as session:assert session.get(ProjectACL,(ids['project'],ids['reader'])).role=='writer'
-        with pytest.raises(SystemExit):main(['--json', '--local-operator',*prefix,'project','list','team/project'])
-        assert 'remote human connection' in json.loads(capsys.readouterr().out)['error']
 
 
 @pytest.mark.parametrize('fault',['lost_ack','wrong_response_identity'])

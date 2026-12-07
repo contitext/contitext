@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-import shlex
 
 from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -45,7 +44,7 @@ def doctor(*, connections_file=None) -> dict:
             revision = session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
             check("schema", revision == HEAD_REVISION, "Expected schema: " + HEAD_REVISION)
             if revision != HEAD_REVISION:
-                check("upgrade", False, "Back up and rehearse the upgrade before running contitext migrate; see docs/upgrading-to-0.8.md")
+                check("upgrade", False, "Rehearse the upgrade, then run contitext server upgrade (it backs up first); see docs/upgrading-to-0.8.md")
                 return {**runtime, "ok": False, "checks": checks}
             from contitext.credentials import configured_token
             token = configured_token()
@@ -76,7 +75,7 @@ def doctor(*, connections_file=None) -> dict:
             except AuthenticationError:
                 check("mcp_identity", False, "The configured credential is not valid, unexpired and non-revoked")
     except SQLAlchemyError:
-        check("database", False, "Cannot check database; verify connectivity and run contitext migrate")
+        check("database", False, "Cannot check database; verify connectivity and run contitext server upgrade")
     finally:
         engine.dispose()
     return {**runtime, "ok": all(item["ok"] for item in checks), "checks": checks}
@@ -89,37 +88,22 @@ def client_config(args) -> dict:
         from contitext.runtime_paths import integration_python
         if not Path(connection).is_absolute() or not getattr(args, 'bridge', False):
             raise ValueError('--connection requires an absolute path and --bridge')
-        if any(getattr(args, key, None) for key in ('ssh', 'credential_file', 'compose_project')):
+        if getattr(args, 'credential_file', None):
             raise ValueError('connection profiles cannot be combined with server configuration flags')
         load_connection(Path(connection))
         return {'mcpServers': {'contitext': {'command': integration_python(),
             'args': ['-I', '-m', 'contitext.cli', 'connect', '--connection', str(connection)]}}}
     if getattr(args, 'bridge', False):
         raise ValueError('--bridge requires --connection')
+    # A self-run stdio server on this machine; secrets stay in the private dotenv files.
     credential_file = getattr(args, "credential_file", None)
     if credential_file and not Path(credential_file).is_absolute():
-        raise ValueError("--credential-file must be an absolute path on the server")
-    if args.compose:
-        directory = Path(args.compose)
-        if not directory.is_absolute():
-            raise ValueError("--compose must be an absolute directory on the server")
-        command = ["docker", "compose", "--project-directory", str(directory), "--env-file", str(directory / ".env"), "-f", str(directory / "compose.yaml"), "run", "--rm", "--no-deps", "-T"]
-        if credential_file:
-            command += ["--env-from-file", credential_file]
-        command += ["app", "contitext", "mcp"]
-        if getattr(args, "compose_project", None):
-            command[2:2] = ["--project-name", args.compose_project]
-    else:
-        if getattr(args, "compose_project", None):
-            raise ValueError("--compose-project requires --compose")
-        if not args.config_file or not Path(args.config_file).is_absolute():
-            raise ValueError("provide an absolute --config-file path on the server")
-        command = [args.executable, "--env-file", args.config_file]
-        if credential_file:
-            command += ["--env-file", credential_file]
-        command += ["mcp"]
-    if args.ssh:
-        if args.ssh.startswith("-") or any(char.isspace() for char in args.ssh):
-            raise ValueError("--ssh must be a host alias or user@host without whitespace")
-        command = ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", args.ssh, shlex.join(command)]
+        raise ValueError("--credential-file must be an absolute path")
+    config_file = getattr(args, "config_file", None)
+    if not config_file or not Path(config_file).is_absolute():
+        raise ValueError("provide an absolute --config-file path")
+    command = [getattr(args, "executable", None) or "contitext", "--env-file", config_file]
+    if credential_file:
+        command += ["--env-file", credential_file]
+    command += ["mcp"]
     return {"mcpServers": {"contitext": {"command": command[0], "args": command[1:]}}}

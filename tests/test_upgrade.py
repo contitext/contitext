@@ -129,13 +129,11 @@ def test_preflight_rejects_invalid_historical_ids_without_writing(test_database_
 def test_new_install_has_one_owned_workspace_and_no_binding(migrated_database_url, monkeypatch, tmp_path, workspace):
     monkeypatch.setenv("DATABASE_URL", migrated_database_url)
     config = tmp_path / "new.env"
-    args = [] if workspace == "personal" else ["--workspace", workspace, "--workspace-name", "Team workspace"]
-    result = cli('--json', "init", *args, "--project", "research", "--output", str(config), cwd=tmp_path)
-    assert result.returncode == 0, result.stderr
+    from contitext.admin import SeedDocument, seed_database
+    from stdio_server import stdio_server
+    stdio_server(config, workspace=workspace, project="research")
     values = dotenv_values(config, interpolate=False)
     assert values["CONTITEXT_COMPATIBILITY_WORKSPACE"] == workspace
-    seeded = cli('--json', "--env-file", str(config), "admin", "seed", "--if-empty", cwd=tmp_path)
-    assert seeded.returncode == 0, seeded.stderr
     engine = create_engine(migrated_database_url)
     try:
         with engine.connect() as c:
@@ -144,18 +142,18 @@ def test_new_install_has_one_owned_workspace_and_no_binding(migrated_database_ur
             assert c.execute(text("SELECT count(*) FROM scope_bindings")).scalar_one() == 0
             assert c.execute(text("SELECT count(*) FROM context_events")).scalar_one() == 0
         path = tmp_path / "inventory.json"
-        report = cli('--json', "--env-file", str(config), "upgrade-check", "--snapshot", str(path), cwd=tmp_path)
+        report = cli('--json', "--env-file", str(config), "server", "upgrade", "--check", "--snapshot", str(path), cwd=tmp_path)
         assert report.returncode == 0, report.stderr
         assert values["CONTITEXT_MCP_TOKEN"] not in path.read_text() + report.stdout + report.stderr
-        checked = cli('--json', "--env-file", str(config), "upgrade-check", "--compare", str(path), cwd=tmp_path)
+        checked = cli('--json', "--env-file", str(config), "server", "upgrade", "--check", "--compare", str(path), cwd=tmp_path)
         assert checked.returncode == 0 and json.loads(checked.stdout)["comparison"]["matches"]
         # Re-running bootstrap cannot restore revoked project grants.
         with engine.begin() as c:
             c.execute(text("DELETE FROM project_acl"))
-        assert cli('--json', "--env-file", str(config), "admin", "seed", "--if-empty", cwd=tmp_path).returncode == 0
+        seed_database(migrated_database_url, SeedDocument.model_validate_json(values["CONTITEXT_SEED_JSON"]), if_empty=True)
         with engine.connect() as c:
             assert c.execute(text("SELECT count(*) FROM project_acl")).scalar_one() == 0
-        mismatch = cli('--json', "--env-file", str(config), "upgrade-check", "--compare", str(path), cwd=tmp_path)
+        mismatch = cli('--json', "--env-file", str(config), "server", "upgrade", "--check", "--compare", str(path), cwd=tmp_path)
         assert mismatch.returncode == 1
         assert "effective_project_access" in json.loads(mismatch.stdout)["comparison"]["different"]
     finally:

@@ -4,4 +4,4 @@ Build commit  abc123
 Installation  pip
 Update check  disabled
 OK Database: Database reachable
-! 3 undeliverable writes. Inspect: contitext doctor --undeliverable
+! 3 undeliverable writes. Inspect: contitext connection check

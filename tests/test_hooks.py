@@ -18,6 +18,7 @@ from contitext.resolution import ResolutionError, edit_mapping
 from contitext.session_client import call
 from contitext.hook_transport import hook_connection
 from test_cli import cli, BIN_DIR
+from stdio_server import stdio_server
 
 
 def configured(tmp_path, command=None):
@@ -114,8 +115,7 @@ def test_context_output_is_bounded_and_data_is_escaped():
 def test_real_mcp_start_resume_and_manual_selection(migrated_database_url, monkeypatch, tmp_path):
     monkeypatch.setenv('DATABASE_URL', migrated_database_url)
     server = tmp_path/'server.env'
-    assert cli('init','--project','demo','--output',str(server),cwd=tmp_path).returncode == 0
-    assert cli('--env-file',str(server),'admin','seed','--if-empty',cwd=tmp_path).returncode == 0
+    stdio_server(server, project='demo')
     command = {'command':str(BIN_DIR/'contitext'),'args':['--env-file',str(server),'mcp']}
     args = configured(tmp_path,command)
     event = {'hook_event_name':'SessionStart','session_id':'chat','cwd':str(tmp_path),'source':'startup'}

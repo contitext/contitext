@@ -193,10 +193,9 @@ jobs:
         python -m venv "$RUNNER_TEMP/native"
         "$RUNNER_TEMP/native/bin/python" -m pip install dist/*.whl
         cd "$RUNNER_TEMP"
-        native/bin/contitext init --project demo --output native.env
-        native/bin/contitext --env-file native.env migrate
-        native/bin/contitext --env-file native.env admin seed --if-empty
-        native/bin/contitext --env-file native.env doctor
+        native/bin/contitext server upgrade
+        native/bin/python -I "$GITHUB_WORKSPACE/tests/stdio_server.py" native.env --project demo
+        native/bin/contitext --env-file native.env server status
         native/bin/contitext --env-file native.env mcp-smoke
         native/bin/contitext --env-file native.env export --output native-reader
         native/bin/contitext --json client-config --config-file "$RUNNER_TEMP/native.env" --executable "$RUNNER_TEMP/native/bin/contitext" > "$RUNNER_TEMP/client.json"
@@ -215,15 +214,15 @@ jobs:
         docker compose -p contitext-ci-install config --format json | python -c 'import json,sys; s=json.load(sys.stdin)["services"]; assert not s["postgres"].get("ports"); assert all(p["host_ip"] == "127.0.0.1" for p in s["app"]["ports"])'
         test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:18791/v1/projects)" = 401
         python scripts/check_public_api.py http://127.0.0.1:18791
-        docker compose -p contitext-ci-install exec -T app contitext doctor
+        docker compose -p contitext-ci-install exec -T app contitext server status
         docker compose -p contitext-ci-install exec -T app contitext mcp-smoke
         docker compose -p contitext-ci-install restart app
         docker compose -p contitext-ci-install up -d --wait
-        docker compose -p contitext-ci-install exec -T app contitext doctor
+        docker compose -p contitext-ci-install exec -T app contitext server status
         mkdir reader-vault
         docker compose -p contitext-ci-install --profile reader up --build -d --wait
         test -f reader-vault/README.md
-        "$RUNNER_TEMP/native/bin/contitext" --json client-config --compose "$release_dir" --compose-project contitext-ci-install > "$RUNNER_TEMP/docker-client.json"
+        "$RUNNER_TEMP/native/bin/contitext" --json client-config --bridge --connection "$release_dir/agent-connection.json" > "$RUNNER_TEMP/docker-client.json"
         cd "$RUNNER_TEMP"
         native/bin/python "$GITHUB_WORKSPACE/scripts/check_hook_installation.py" --connection "$RUNNER_TEMP/docker-client.json" --project personal/demo --directory "$RUNNER_TEMP/docker-hooks"
     - name: Remove only this disposable CI stack

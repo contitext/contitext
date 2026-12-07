@@ -161,12 +161,12 @@ def test_ssh_enrollment_copies_the_credential_and_pins_the_reported_identity(fak
         {"url": "http://127.0.0.1:18791/mcp", "credential_file": str(server / "agent-credential.json")}))
     seen = {}
 
-    async def inspect(transport, timeout):
-        seen["transport"] = transport
+    async def inspect(transport, timeout, *, management=False):
+        seen["transport"], seen["management"] = transport, management
         return {"instance_id": "11111111-1111-4111-8111-111111111111",
                 "principal_id": "22222222-2222-4222-8222-222222222222", "verified": True}
 
-    async def enroll_transport(path, name, transport, instance, principal, *, timeout):
+    async def enroll_transport(path, name, transport, instance, principal, *, timeout, management=False):
         seen["pins"] = (instance, principal)
         return {"name": name, "state": "enrolled"}
 
@@ -181,10 +181,19 @@ def test_ssh_enrollment_copies_the_credential_and_pins_the_reported_identity(fak
     assert seen["transport"] == {"url": "http://127.0.0.1:18791/mcp", "ssh": "hub-2", "credential_file": str(local)}
     assert seen["pins"] == ("11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222")
 
-    async def unverified(transport, timeout):
+    # A credential issued later with `server credential issue … --management`.
+    (server / "admin.json").write_text('{"token": "ctx_ssh_management_test_only_00000"}')
+    admin = asyncio.run(connections.enroll_ssh(registry, "hub-admin", "hub-2", str(server),
+                                               credential_file=str(server / "admin.json"), management=True))
+    assert seen["management"] is True
+    assert json.loads(Path(admin["credential_file"]).read_text()) == {"token": "ctx_ssh_management_test_only_00000"}
+    with pytest.raises(ResolutionError, match="absolute path of the file on the server"):
+        asyncio.run(connections.enroll_ssh(registry, "x", "hub-2", str(server), credential_file="admin.json"))
+
+    async def unverified(transport, timeout, *, management=False):
         return {"verified": False}
     monkeypatch.setattr(connections, "inspect_profile", unverified)
     with pytest.raises(ResolutionError, match="not verified"):
         asyncio.run(connections.enroll_ssh(registry, "hub2", "hub-2", str(server)))
     # A failed enrollment leaves no copied credential behind.
-    assert sorted(p.name for p in local.parent.iterdir()) == [local.name]
+    assert sorted(p.name for p in local.parent.iterdir()) == sorted([local.name, Path(admin["credential_file"]).name])

@@ -33,12 +33,12 @@ def require_current_schema(engine: Engine) -> None:
             exists = connection.execute(text("SELECT to_regclass('alembic_version')")).scalar_one()
             revisions = connection.execute(text('SELECT version_num FROM alembic_version')).scalars().all() if exists else []
     except SQLAlchemyError:
-        raise SchemaCheckError('Cannot verify database schema; check connectivity and run contitext doctor.') from None
+        raise SchemaCheckError('Cannot verify database schema; check connectivity and run contitext server status.') from None
     if revisions == [expected]:
         return
     known = {path.stem for path in (Path(migrations.__file__).parent / 'versions').glob('*.py')}
     if not revisions or len(revisions) == 1 and revisions[0] in known:
-        raise SchemaCheckError('Database schema is behind; back up and run contitext migrate before restarting MCP. See the upgrade guide for this Core version.')
+        raise SchemaCheckError('Database schema is behind; run contitext server upgrade (it backs up first) before restarting MCP. See the upgrade guide for this Core version.')
     raise SchemaCheckError('Database schema does not match this Core version; use a compatible Core release and its upgrade guide. Do not downgrade the database.')
 
 

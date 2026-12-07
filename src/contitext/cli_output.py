@@ -343,7 +343,7 @@ def upgrade_check(value):
     if value.get("comparison"):
         lines.extend(details({"comparison": value["comparison"]}))
     lines.extend(notices(value))
-    lines.append("Full snapshot with hashes: contitext upgrade-check --json")
+    lines.append("Full snapshot with hashes: contitext server upgrade --check --json")
     return lines
 
 
@@ -389,7 +389,7 @@ def doctor(value, args):
         unavailable = any(item.get("unavailable") for item in undeliverable)
         if count:
             lines.append(
-                f"! {count} undeliverable writes. Inspect: contitext doctor --undeliverable"
+                f"! {count} undeliverable writes. Inspect: contitext connection check"
             )
         if unavailable:
             lines.append("! Some undeliverable directories could not be inspected.")
@@ -432,13 +432,52 @@ def package_report(value):
     return lines
 
 
+SERVER_OUTPUT = {"status": "doctor", "maintenance": "maintenance", "instance": "instance",
+                 "credential": "credential", "user": "principal"}
+
+
+def output_command(args) -> str:
+    """The renderer for a command; `server ACTION` reuses the operator renderers."""
+    command = getattr(args, "command", "") or ""
+    if command != "server":
+        return command
+    action = getattr(args, "server_action", "")
+    if action == "upgrade":
+        return "upgrade-check" if getattr(args, "check", False) else "migrate"
+    return SERVER_OUTPUT.get(action, command)
+
+
 def maintenance_failed(args, value):
-    return (getattr(args, 'command', None) == 'maintenance' or
+    return (output_command(args) == 'maintenance' or
         (getattr(args, 'command', None) == 'project' and getattr(args, 'action', None) == 'import-maintenance')) and bool(value.get('errors') or value.get('accounts_blocked', 0))
 
 
+def connection_check(value):
+    lines = []
+    for item in value["connections"]:
+        if item.get("status") == "ok":
+            account = item.get("account_name") or item.get("principal_id")
+            lines.append(f"OK      {text(item['name'])}  {text(item.get('address', ''))}  account {text(account)}  "
+                         f"{item.get('milliseconds', 0)} ms")
+            lines.append(f"        server {text(item.get('instance_id'))}  account ID {text(item.get('principal_id'))}")
+        else:
+            lines.append(f"FAILED  {text(item['name'])}  {text(item.get('address', ''))}")
+            lines.append(f"        {text(item.get('error', 'no response'))}")
+    undeliverable = value.get("undeliverable")
+    if isinstance(undeliverable, list):
+        count = sum(entry.get("count", 0) for entry in undeliverable)
+        if count:
+            lines.append(f"! {count} writes on this computer could not be delivered:")
+            lines.extend(details({"undeliverable": undeliverable}))
+        if any(entry.get("unavailable") for entry in undeliverable):
+            lines.append("! Some undeliverable directories could not be inspected.")
+    elif undeliverable:
+        lines.append("! Undeliverable writes could not be inspected.")
+    return [*lines, counted(len(value["connections"]), "connections")]
+
+
 def render(args, value):
-    command = getattr(args, "command", "")
+    command = output_command(args)
     action = next(
         (
             getattr(args, k)
@@ -477,20 +516,26 @@ def render(args, value):
     if "connections" in value:
         groups = value["connections"]
         if action == "list" and command == "connection":
+            if not groups:
+                return ["No connections yet. Add one, for example:",
+                        "  contitext connection add contitext-cloud --preset contitext-cloud --credential-file FILE",
+                        "  contitext connection add NAME --ssh SERVER_HOST --server-dir /path/to/deployment"]
             return table(
-                ["NAME", "DEFAULT", "INSTANCE", "ACCOUNT", "OFFICIAL"],
+                ["NAME", "DEFAULT", "ADDRESS", "ACCOUNT"],
                 [
                     [
                         v["name"],
                         "yes" if v.get("default") else "",
-                        v.get("instance_id"),
-                        v.get("account", v.get("principal_id")),
-                        "official" if v.get("official") else "",
+                        v.get("address", ""),
+                        (v.get("account_name") or v.get("account", v.get("principal_id")))
+                        + (" (management)" if v.get("purpose") == "human_management" else ""),
                     ]
                     for v in groups
                 ],
                 "connections",
             )
+        if action == "check" and command == "connection":
+            return connection_check(value)
         lines = []
         for group in groups:
             name = group.get("connection", group.get("name", "unknown"))

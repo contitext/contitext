@@ -116,30 +116,6 @@ def test_deterministic_large_event_batches(tmp_path):
         assert ''.join(json.loads(body)['text'] for body, _ in first).encode() == archive.read('events.jsonl')
 
 
-def test_terminal_local_package_import_and_maintenance(destination, tmp_path, monkeypatch, capsys, migrated_database_url):
-    from contitext.cli import main
-    from test_imports import stage
-    service, owner, factory, _ = destination
-    monkeypatch.setenv('DATABASE_URL', migrated_database_url)
-    path, _ = package(tmp_path)
-    identifier, _ = stage(service, owner, path)
-    service.finalize(owner, identifier)
-    service.activate(owner, identifier)
-    source = tmp_path/'terminal.ctxpkg'
-    principal = str(owner.principal_id)
-    main(['--json', 'project','package','target/launch','--local-operator','--principal',principal,'--output',str(source)])
-    assert json.loads(capsys.readouterr().out)['packages'][0]['verified']
-    main(['--json', 'project','import',str(source),'--local-operator','--principal',principal,'--to','target/terminal',
-          '--state-dir',str(tmp_path/'receipts')])
-    result = json.loads(capsys.readouterr().out)
-    assert result['imports'][0]['state']=='completed'
-    main(['--json', 'project','import-maintenance','--local-operator'])
-    maintenance = json.loads(capsys.readouterr().out)
-    assert maintenance['expired'] == maintenance['imports_expired'] == 0
-    assert maintenance['projects_purged'] == maintenance['accounts_deleted'] == 0
-    assert maintenance['deprecated_alias'] == 'Use contitext maintenance --local-operator'
-
-
 def test_remote_event_limit_diagnostic_keeps_ids_but_never_arbitrary_prose():
     from contitext.package_cli import remote_error
     message = 'destination per-event limit exceeded (1 events; first 100 IDs): '+str(UUID(int=1))

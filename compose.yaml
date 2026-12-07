@@ -46,7 +46,7 @@ services:
         condition: service_completed_successfully
     ports:
       - "127.0.0.1:${CONTITEXT_PORT:-18791}:8000"
-    command: ["contitext", "mcp-http", "--host", "0.0.0.0", "--port", "8000"]
+    command: ["contitext", "server", "run", "--host", "0.0.0.0", "--port", "8000"]
     init: true
     read_only: true
     tmpfs: [/tmp]

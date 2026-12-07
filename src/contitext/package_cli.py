@@ -4,7 +4,6 @@ from __future__ import annotations
 import asyncio
 from contextlib import contextmanager
 import hashlib
-import json
 import os
 from pathlib import Path
 import re
@@ -18,10 +17,10 @@ from uuid import UUID, uuid4
 import httpx
 
 from contitext.connections import selected_for_cli
-from contitext.imports import BATCH_BYTES, ImportService
-from contitext.packages import (PackageError, bounded_lines, encoded, json_object,
+from contitext.imports import BATCH_BYTES
+from contitext.packages import (bounded_lines, encoded, json_object,
     verified_package, verify_package, write_package)
-from contitext.resolution import ResolutionError, mapping_lock, read_local_json
+from contitext.resolution import ResolutionError, mapping_lock
 from contitext.user_paths import state_dir
 
 
@@ -68,12 +67,8 @@ def add_arguments(actions):
         modes.add_argument('--'+name, type=UUID)
     importing.add_argument('--state-dir', type=Path, default=state_dir()/'imports')
     importing.add_argument('--wait', type=float, default=600, help='Poll activation up to this many seconds; pending imports remain resumable.')
-    maintenance = actions.add_parser('import-maintenance', help='Expire inactive staging imports; run regularly as a trusted database operator.')
-    maintenance.add_argument('--limit', type=int, default=100)
-    for action in (package, importing, maintenance):
-        action.add_argument('--local-operator', action='store_true', default=__import__('argparse').SUPPRESS)
+    for action in (package, importing):
         action.add_argument('--connection', help='Verified named HTTP connection.')
-        action.add_argument('--principal', type=UUID, help='Explicit local principal; requires --local-operator.')
 
 
 async def _inspect(profile, *, projects=False):
@@ -107,7 +102,7 @@ class Remote:
     def __init__(self, name, profile):
         from contitext.session_client import http_token
         if 'url' not in profile:
-            raise PortabilityError('packages/import require a named HTTP connection; on a stdio-only source run package --local-operator on its Core host')
+            raise PortabilityError('packages and imports need an HTTP connection; upgrade the server to 0.13 first')
         parsed = urlsplit(profile['url'])
         if parsed.path != '/mcp' or parsed.query or parsed.fragment:
             raise PortabilityError('portability requires a verified HTTP /mcp resource')
@@ -181,74 +176,10 @@ class Remote:
         return self.request(method, path, timeout=600 if action == 'finalize' else 30)
 
 
-class Local:
-    def __init__(self, args):
-        from contitext.config import Settings
-        from contitext.db import create_database_engine, create_session_factory, require_current_schema
-        from contitext.auth import PrincipalIdentity, active_principal
-        from contitext.models import CoreInstance
-        settings = Settings.from_env(require_auth=False)
-        self.engine = create_database_engine(settings.database_url)
-        try:
-            require_current_schema(self.engine)
-            self.factory = create_session_factory(self.engine)
-            with self.factory() as session:
-                if args.principal is None:
-                    raise PortabilityError('--local-operator requires --principal UUID for package/import')
-                principal = active_principal(session, args.principal)
-                self.caller = PrincipalIdentity(principal.id, principal.name)
-                self.identity = {'instance_id': str(session.get(CoreInstance, 1).instance_id), 'principal_id': str(principal.id)}
-            self.service = ImportService(self.factory, local_operator=True)
-            self.name = None
-        except Exception:
-            self.engine.dispose()
-            raise
-
-    def close(self):
-        self.engine.dispose()
-
-    def export(self, reference, cursor):
-        from contitext.portable import export_project
-        return export_project(self.factory, self.caller, reference, cursor=cursor, local_operator=True)
-
-    def projects(self):
-        from sqlalchemy import select
-        from contitext.models import Project, ProjectACL, Workspace, WorkspaceMember, WorkspacePolicy
-        from contitext.authority import generation_matches
-        from contitext.auth import active_principal
-        with self.factory() as session:
-            active_principal(session, self.caller.principal_id)
-            query = select(Workspace.slug, Project.slug).select_from(Project).join(Workspace).join(
-                WorkspaceMember, (WorkspaceMember.workspace_id == Workspace.id) & (WorkspaceMember.principal_id == self.caller.principal_id)).join(
-                ProjectACL, (ProjectACL.project_id == Project.id) & (ProjectACL.principal_id == self.caller.principal_id)).outerjoin(
-                WorkspacePolicy, WorkspacePolicy.workspace_id == Workspace.id).where(WorkspacePolicy.suspended_at.is_(None),
-                    generation_matches(ProjectACL, WorkspaceMember)).order_by(Workspace.slug, Project.slug)
-            return [{'project_id': f'{workspace}/{project}'} for workspace, project in session.execute(query)]
-
-    def confirm(self):
-        return None
-
-    def create(self, identifier, destination, manifest, *, name=None, dry_run=False):
-        return self.service.create(self.caller, identifier, destination, manifest, display_name=name, dry_run=dry_run)
-
-    def upload(self, identifier, sequence, body, encoding):
-        return self.service.upload(self.caller, identifier, sequence, body, hashlib.sha256(body).hexdigest(), encoding=encoding)
-
-    def action(self, identifier, action):
-        return getattr(self.service, action)(self.caller, identifier)
-
-
 @contextmanager
 def backend(args):
-    selected = selected_for_cli(args)
-    if args.local_operator:
-        target = Local(args)
-    elif selected is None:
-        raise PortabilityError('select a verified --connection or explicitly use --local-operator')
-    else:
-        if args.principal is not None:
-            raise PortabilityError('--principal is a trusted local operator option only')
-        target = Remote(selected[0], selected[2])
+    name, _, profile = selected_for_cli(args)
+    target = Remote(name, profile)
     try:
         yield target
     finally:
@@ -381,19 +312,6 @@ def import_one(target, path, args, destination=None):
 def run(args):
     if args.action == 'package-verify':
         return verify_package(args.package)
-    if args.action == 'import-maintenance':
-        if not args.local_operator or args.connection or not 1 <= args.limit <= 1000:
-            raise PortabilityError('maintenance requires --local-operator and a limit from 1 to 1000')
-        from contitext.config import Settings
-        from contitext.db import create_database_engine, create_session_factory, require_current_schema
-        from contitext.maintenance import maintain
-        engine = create_database_engine(Settings.from_env(require_auth=False).database_url)
-        try:
-            require_current_schema(engine)
-            result = maintain(create_session_factory(engine), limit=args.limit)
-            return {**result, 'expired': result['imports_expired'], 'deprecated_alias': 'Use contitext maintenance --local-operator'}
-        finally:
-            engine.dispose()
     if args.action == 'import':
         if not 0 <= args.wait <= 86400:
             raise PortabilityError('--wait must be between 0 and 86400 seconds')

@@ -37,7 +37,7 @@ def test_selection_precedence_matrix(tmp_path,monkeypatch,count,explicit,route,d
     if default:select_default(registry,names[-1])
     old={'identity':entry_for(registry,names[0])[2]['_contitext']} if route else None
     if count==0 or (count==2 and not(explicit or route or default)):
-        with pytest.raises(ResolutionError,match='choose'):resolve_selection(registry)
+        with pytest.raises(ResolutionError,match='no connections yet' if count==0 else 'no default'):resolve_selection(registry)
         return
     chosen,source=resolve_selection(registry,names[-1] if explicit else None,old)
     expected='explicit' if explicit else 'route' if route else 'default' if default else 'sole'

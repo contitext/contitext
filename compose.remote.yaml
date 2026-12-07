@@ -2,7 +2,7 @@
 services:
   remote:
     image: ${CONTITEXT_IMAGE:?Select an immutable candidate or released image digest}
-    command: ["--env-file", "/run/secrets/remote_env", "mcp-http", "--host", "0.0.0.0", "--port", "8000"]
+    command: ["--env-file", "/run/secrets/remote_env", "server", "run", "--host", "0.0.0.0", "--port", "8000"]
     ports:
       - "127.0.0.1:8000:8000"
     secrets:

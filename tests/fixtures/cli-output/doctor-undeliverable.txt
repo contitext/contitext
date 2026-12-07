@@ -4,7 +4,7 @@ Build commit  —
 Installation  —
 Update check  unknown
 ! Schema: Expected schema: 0013
-! 3 undeliverable writes. Inspect: contitext doctor --undeliverable
+! 3 undeliverable writes. Inspect: contitext connection check
 Undeliverable:
 COUNT  DIRECTORY
 3      /private/outbox/undeliverable

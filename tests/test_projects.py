@@ -20,8 +20,6 @@ from contitext.mcp_server import create_mcp_server
 from contitext.repository import BindingNotFoundError, ProjectCreationConflictError, Repository
 from contitext.schemas import BindProjectRequest, CreateProjectRequest
 from contitext.service import ContextService, WriterFencedError
-from test_cli import cli
-from conftest import database_tokens
 
 
 def setup(url, **options):
@@ -164,26 +162,5 @@ def test_http_and_mcp_project_management_have_identical_identity_rules(migrated_
         assert client.post('/v1/projects', headers=headers, json={'project_id': 'first', 'display_name': 'Overwrite'}).status_code == 409
         with pytest.raises(ToolError, match='unavailable'):
             asyncio.run(server.call_tool('project_create', {'project_id': 'second', 'display_name': 'Overwrite'}))
-    finally:
-        engine.dispose()
-
-
-def test_cli_create_defaults_to_authenticated_identity(migrated_database_url, monkeypatch, tmp_path):
-    engine, caller, other, service = setup(migrated_database_url)
-    monkeypatch.setenv('DATABASE_URL', migrated_database_url)
-    database_tokens(migrated_database_url, ({'test-token': {'principal_id': str(caller.principal_id), 'name': caller.name}}))
-    monkeypatch.setenv('CONTITEXT_MCP_TOKEN', 'test-token')
-    try:
-        result = cli('--json', 'project', 'create', 'automatic', '--name', 'Automatic owner', cwd=tmp_path)
-        assert result.returncode == 0, result.stderr
-        assert json.loads(result.stdout)['owner'] == str(caller.principal_id)
-        assert service.list_projects(caller).projects[0].project_id == 'automatic'
-        monkeypatch.delenv('CONTITEXT_MCP_TOKEN')
-        result = cli('--json', 'project', 'create', 'missing-token', '--name', 'Must fail', cwd=tmp_path)
-        assert result.returncode == 2 and 'Traceback' not in result.stderr
-        assert service.list_projects(other).projects == []
-        result = cli('--json', 'project', 'create', 'explicit', '--name', 'Explicit owner', '--owner', str(other.principal_id), cwd=tmp_path)
-        assert result.returncode == 0, result.stderr
-        assert service.list_projects(other).projects[0].project_id == 'explicit'
     finally:
         engine.dispose()

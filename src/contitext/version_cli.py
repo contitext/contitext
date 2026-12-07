@@ -14,8 +14,6 @@ def arguments(commands):
     remote.add_argument('--connection', help='Probe this enrolled connection; never select or change a route.')
     remote.add_argument('--profile', type=Path, help='Probe this explicit MCP launch profile without binding a project.')
     parser.add_argument('--timeout', type=float, default=5)
-    update = commands.add_parser('update-check', help='Check public stable releases using the shared 24-hour cache; never install.')
-    update.add_argument('--json', action='store_true', help='Emit only a JSON document.')
 
 
 async def probe(args):
@@ -46,7 +44,7 @@ async def probe(args):
 
 def run(args):
     from contitext import updates
-    if args.command == 'update-check':
+    if args.command == 'upgrade':
         value = updates.check()
         if args.json:
             print(json.dumps(value, sort_keys=True))

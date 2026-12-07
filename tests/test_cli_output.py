@@ -177,6 +177,7 @@ CASES = {
                     "name": "personal",
                     "instance_id": UUID,
                     "account": "jessy",
+                    "address": "ssh hub",
                     "default": True,
                     "official": False,
                 }
@@ -415,6 +416,7 @@ def test_failed_upgrade_check_keeps_exit_code_and_document(
         config.Settings, "from_env", lambda **kw: SimpleNamespace(database_url="unused")
     )
     monkeypatch.setattr(upgrade, "inspect_upgrade", lambda url: document)
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://unused@127.0.0.1:1/unused")
     for machine in (False, True):
         with pytest.raises(SystemExit) as stopped:
             main(
@@ -422,7 +424,7 @@ def test_failed_upgrade_check_keeps_exit_code_and_document(
                     "--connections-file",
                     str(tmp_path / "connections.json"),
                     *(["--json"] if machine else []),
-                    "upgrade-check",
+                    "server", "upgrade", "--check",
                 ]
             )
         assert stopped.value.code == 1
@@ -518,14 +520,15 @@ def test_json_confirmation_preview_never_pollutes_stdout(capsys):
     assert not result.out and json.loads(result.err) == document
 
 
-@pytest.mark.parametrize("command", ["migrate", "mcp-smoke"])
+@pytest.mark.parametrize("command", ["server upgrade", "mcp-smoke"])
 @pytest.mark.parametrize("machine", [False, True])
 def test_operational_completion_obeys_output_flag(
     command, machine, monkeypatch, capsys, tmp_path
 ):
     from contitext import cli, mcp_smoke
 
-    if command == "migrate":
+    if command == "server upgrade":
+        monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://unused@127.0.0.1:1/unused")
         monkeypatch.setattr(cli, "migrate", lambda: None)
     else:
 
@@ -538,7 +541,7 @@ def test_operational_completion_obeys_output_flag(
             "--connections-file",
             str(tmp_path / "connections.json"),
             *(["--json"] if machine else []),
-            command,
+            *command.split(),
         ]
     )
     value = capsys.readouterr()
@@ -548,7 +551,7 @@ def test_operational_completion_obeys_output_flag(
     else:
         assert value.out.strip() == (
             "Database migrations applied."
-            if command == "migrate"
+            if command == "server upgrade"
             else "contitext mcp smoke: ok"
         )
 
@@ -563,13 +566,14 @@ def test_migration_failure_is_sanitized_and_preserves_exit_one(
         raise RuntimeError("private-database-password")
 
     monkeypatch.setattr(cli, "migrate", failed)
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://unused@127.0.0.1:1/unused")
     with pytest.raises(SystemExit) as stopped:
         main(
             [
                 "--connections-file",
                 str(tmp_path / "connections.json"),
                 *(["--json"] if machine else []),
-                "migrate",
+                "server", "upgrade",
             ]
         )
     assert stopped.value.code == 1

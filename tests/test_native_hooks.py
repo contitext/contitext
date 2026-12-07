@@ -14,6 +14,7 @@ from contitext.hook_transport import hook_connection
 from contitext.session_client import call
 from test_hooks import configured
 from test_cli import cli, BIN_DIR
+from stdio_server import stdio_server
 
 
 def events(client, cwd):
@@ -88,8 +89,7 @@ def test_native_identity_rejects_conflicts_and_does_not_capture_transcripts():
 def test_native_start_capture_and_manual_binding_real_mcp(migrated_database_url, monkeypatch, tmp_path, client):
     monkeypatch.setenv('DATABASE_URL', migrated_database_url)
     server = tmp_path/'server.env'
-    assert cli('init','--project','demo','--output',str(server),cwd=tmp_path).returncode == 0
-    assert cli('--env-file',str(server),'admin','seed','--if-empty',cwd=tmp_path).returncode == 0
+    stdio_server(server, project='demo')
     command = {'command': str(BIN_DIR/'contitext'), 'args': ['--env-file',str(server),'mcp']}
     args = configured(tmp_path, command); args.client = client; args.checkpoints = True
     args.state_dir = tmp_path/'private'
