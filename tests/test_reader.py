@@ -191,3 +191,17 @@ def test_watcher_recovers_and_refreshes_without_writing_events(migrated_database
             assert c.execute(text('SELECT count(*) FROM projection_offsets')).scalar_one() == 0
     finally:
         engine.dispose()
+
+
+def test_reader_token_prefers_environment_then_private_file(monkeypatch, tmp_path):
+    from contitext.credentials import configured_token as reader_token
+    credential = tmp_path / "credential.json"
+    credential.write_text('{"token": "ctx_from_file_test_only"}')
+    monkeypatch.delenv("CONTITEXT_MCP_TOKEN", raising=False)
+    monkeypatch.setenv("CONTITEXT_CREDENTIAL_FILE", str(credential))
+    assert reader_token() == "ctx_from_file_test_only"
+    monkeypatch.setenv("CONTITEXT_MCP_TOKEN", "ctx_from_environment")
+    assert reader_token() == "ctx_from_environment"
+    monkeypatch.delenv("CONTITEXT_MCP_TOKEN")
+    credential.write_text("not json")
+    assert reader_token() == ""

@@ -34,47 +34,51 @@ project-package/import contract, subject to the instance's authorization and lim
 ```sh
 git clone --branch v0.12.0 --depth 1 https://github.com/contitext/contitext.git
 cd contitext
-python3 scripts/bootstrap.py --project welcome --name "Welcome"
-docker compose up --build -d --wait
-docker compose exec -T app contitext doctor
+python3 scripts/bootstrap.py --user "Your Name"
 ```
 
-Expected: the containers become healthy and `doctor` prints `"ok": true`.
-Bootstrap creates a private `.env` with credentials and an initial project.
+With the `contitext` package installed, `contitext server install` in the
+checkout does the same. Expected: PostgreSQL and the service become healthy, the
+one-off `operator` step exits successfully, and the summary shows
+`"started": true` and `"project_reference": "personal/welcome"`.
+
+The installer creates, in the checkout:
+
+- `.env`: private service configuration, including database passwords. It is
+  not a shell script; never commit or share it.
+- `agent-credential.json`: a private agent credential, valid for one year,
+  bound to this service and the `personal` workspace.
+- `agent-connection.json`: a connection profile that uses that credential.
+
 Neither creating `welcome` nor starting the service selects a project in a chat.
-The initial workspace is `personal`; short IDs resolve only there through explicit
-configuration. Use `personal/welcome` to make the namespace visible. Keep `.env` private; it is not a shell script. Re-running bootstrap preserves an
-existing configuration by refusing to overwrite it.
 
 ## 2. Connect the first agent
 
-From the same checkout, generate a connection file for this local Compose stack:
+Run the `connection add` command from the install summary. It names the
+connection and pins the server's instance and your account, for example:
 
 ```sh
-docker compose exec -T app contitext --json client-config --compose "$(pwd)" > client.json
-sh scripts/install-agent-adapters.sh --config client.json --target codex --dry-run
-sh scripts/install-agent-adapters.sh --config client.json --target codex
+contitext connection add personal --profile "$(pwd)/agent-connection.json" \
+  --expect-instance INSTANCE_UUID --expect-principal ACCOUNT_UUID
 ```
 
-For Claude Code, use `--target claude` instead. The other supported targets are
-`zed`, `hermes`, and `openclaw`; see [agent installation](agent-installation.md).
-Install only the clients you use. The installer backs up changed settings and
-preserves unrelated settings. It also installs the protocol that explains the
-chat commands to the agent.
-
-For the native path, generate `client.json` with your actual absolute paths, then
-run the same installer from the public checkout:
+Then install the MCP entries for the clients you use:
 
 ```sh
-contitext --json client-config --config-file /absolute/private.env \
-  --executable /absolute/venv/bin/contitext > client.json
+contitext --json connection client-config > named-client.json
+sh scripts/install-agent-adapters.sh --config named-client.json \
+  --connections-file ~/.config/contitext/connections.json --target claude --dry-run
+sh scripts/install-agent-adapters.sh --config named-client.json \
+  --connections-file ~/.config/contitext/connections.json --target claude
 ```
+
+The other supported targets are `codex`, `zed`, `hermes`, and `openclaw`; see
+[agent installation](agent-installation.md). The installer backs up changed
+settings, preserves unrelated settings, and installs the protocol that explains
+the chat commands to the agent.
 
 Reload MCP or start a new agent session. Expected: the client reports a connected
-`contitext` server with eight tools. If the GUI client cannot find `docker`, use
-its absolute executable path in `client.json` and rerun the installer. For a
-server on another machine, use the [SSH connection instructions](agent-installation.md)
-instead of a local Docker path.
+`contitext-personal` server with eight tools.
 
 ## 3. Create and select your first project
 
@@ -84,23 +88,24 @@ Send each instruction as a separate message to the agent:
 contitext: list
 ```
 
-Expected: `welcome` appears with its display name, status, and your role.
-Create a separate project for this walkthrough:
+Expected: `personal/welcome` appears with its display name, status, and your
+role. Create a separate project for this walkthrough:
 
 ```text
-contitext: create first-project --name "My First Project"
+contitext: create personal/first-project --name "My First Project"
 ```
 
-Expected: creation succeeds with you as owner, without an owner UUID. If the ID
-already exists, use an available ID and substitute it in the following steps.
-Creation does not switch the conversation. Select it explicitly:
+Expected: creation succeeds with you as owner. Projects always use a
+`workspace/project` reference. If the ID already exists, use an available ID and
+substitute it in the following steps. Creation does not switch the conversation.
+Select it explicitly:
 
 ```text
-contitext: use first-project
+contitext: use personal/first-project
 ```
 
-Expected: the agent confirms `first-project` and reads its context. Project IDs
-and names do not need to match a Git repository.
+Expected: the agent confirms `personal/first-project` and reads its context.
+Project IDs and names do not need to match a Git repository.
 
 ## 4. Record a decision and hand off
 
@@ -166,7 +171,7 @@ existing-install permissions, remote copies, supervision, and refresh failures.
 ## Finish or troubleshoot
 
 - **Unknown chat command or only six tools:** update the adapter and reload MCP.
-- **No selected project:** send an explicit `contitext: use first-project`.
+- **No selected project:** send an explicit `contitext: use personal/first-project`.
 - **Project not found:** use `workspace/project` and check both workspace membership and project ACL. Run `doctor` with that client's credential file.
 - **Empty or stale reader:** check `SYNC-STATUS.md`, its timestamp, and
   `docker compose --profile reader logs --tail 30 reader`.

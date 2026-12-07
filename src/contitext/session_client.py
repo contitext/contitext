@@ -37,10 +37,20 @@ async def call(client, name: str, args: dict) -> dict:
             for item in result.content
         ):
             raise UnboundScope('scope is not bound')
-        raise ResolutionError('Contitext request failed; check server version, access and configuration')
+        detail = ' '.join(getattr(item, 'text', '') for item in result.content).strip()
+        prefix = f'Error executing tool {name}: '
+        if detail.startswith(prefix): detail = detail[len(prefix):]
+        detail = ''.join(c if c.isprintable() else ' ' for c in detail)[:300]
+        # A tool error is a definite answer: the server processed and refused it.
+        raise ToolRejected(f'{name} was refused: {detail}' if detail else
+                           'Contitext request failed; check server version, access and configuration')
     if not isinstance(result.structuredContent, dict):
         raise ResolutionError('Contitext returned an unsupported response')
     return result.structuredContent
+
+
+class ToolRejected(ResolutionError):
+    """The server answered with a tool error; the request had no effect."""
 
 
 class ConnectionAuthenticationError(ResolutionError):

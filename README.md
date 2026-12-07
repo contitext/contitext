@@ -96,34 +96,23 @@ Requires Docker with Compose, Git, and standard CPython 3.11–3.14.
 ```sh
 git clone --branch v0.12.0 --depth 1 https://github.com/contitext/contitext.git
 cd contitext
-python3 scripts/bootstrap.py
-docker compose up --build -d --wait
-curl --fail http://127.0.0.1:18791/health/ready
-docker compose exec -T app python -m contitext.demo
+python3 scripts/bootstrap.py --user "Your Name"
 ```
 
-The bootstrap script creates fresh local credentials in a private `.env`, seeds a
-`demo` project, and preserves existing configuration. The demo **writes synthetic
-events to that project** and demonstrates two agents handing work over through
-the real HTTP API. Its final output includes:
+`scripts/bootstrap.py` is the dependency-free form of `contitext server install`.
+It writes a private `.env`, a private agent credential and a connection profile,
+then starts three services: PostgreSQL, a one-off `operator` step that applies
+migrations, provisions a restricted runtime database role and creates your
+account, a `personal` workspace and a `personal/welcome` project, and the
+service itself on `http://127.0.0.1:18791/mcp`. It prints the exact
+`contitext connection add` command that connects this machine. Re-running it
+refuses to overwrite an existing configuration.
 
-```json
-{
-  "agent_b_resumed": "demo",
-  "next_action": "Implement and test the first endpoint.",
-  "idempotent_retry": "passed"
-}
-```
-
-The API listens on localhost. PostgreSQL has no published host port. Data persists
-in a Compose volume; `docker compose down` stops the service and preserves it.
-See [installation](https://github.com/contitext/contitext/blob/main/docs/installation.md) for Python-package setup, administration,
-backup, and remote access.
-
-For a real project, use `python3 scripts/bootstrap.py --project research --name "Research"`
-and skip the synthetic demo. The [self-hosting workflow](https://github.com/contitext/contitext/blob/main/docs/self-hosting.md)
-covers project creation, access management, client setup, and backup recovery.
-These commands are included in both the PyPI package and the Compose release.
+The service listens on localhost only and PostgreSQL has no published port.
+Other machines reach it through an SSH tunnel or an HTTPS front end. Data
+persists in a Compose volume; `docker compose down` stops the service and keeps
+it. The [getting started guide](https://github.com/contitext/contitext/blob/main/docs/getting-started.md)
+continues with connecting agents and a first project.
 
 ## Connect an MCP client
 

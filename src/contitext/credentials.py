@@ -54,6 +54,26 @@ class DatabaseTokenStore:
         return "DatabaseTokenStore(plaintext=redacted, cache=disabled)"
 
 
+def configured_token(environ=None) -> str:
+    """This process's own credential: CONTITEXT_MCP_TOKEN, or a private JSON file.
+
+    ``CONTITEXT_CREDENTIAL_FILE`` names a ``{"token": ...}`` file, such as the
+    agent credential written by ``contitext server install``. Empty when
+    neither is configured or the file is unreadable.
+    """
+    values = os.environ if environ is None else environ
+    token = values.get("CONTITEXT_MCP_TOKEN", "")
+    path = values.get("CONTITEXT_CREDENTIAL_FILE", "")
+    if token or not path:
+        return token
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        value = data.get("token") if isinstance(data, dict) else None
+        return value if isinstance(value, str) else ""
+    except (OSError, ValueError):
+        return ""
+
+
 def validate_grant(session, principal_id, workspace_ids, operations, expires_at):
     if (not workspace_ids or len(workspace_ids) > 100 or not operations
             or not set(operations) <= GRANT_OPERATIONS or expires_at is None
@@ -165,15 +185,24 @@ def rotate(session, credential_id: UUID, *, expires_at=None) -> tuple[Credential
     return replacement, token
 
 
-def import_hash(session, token_hash: str, principal_id: UUID, name: str) -> bool:
+def import_hash(session, token_hash: str, principal_id: UUID, name: str, *,
+                workspace_ids=None, operations=None, resource=None, expires_at=None) -> bool:
     """Store one pre-hashed token; True when inserted, False when already present.
 
-    Never resets revocation or expiry of an existing row.
+    Optional bounds follow the same rules as ``credential issue``. Never resets
+    revocation, expiry or bounds of an existing row.
     """
     if active_principal(session, principal_id, required=False) is None:
         raise ValueError("credential refers to an unprovisioned principal")
+    bounds = {}
+    if any(v is not None for v in (workspace_ids, operations, resource, expires_at)):
+        validate_grant(session, principal_id, workspace_ids, operations, expires_at)
+        if not resource:
+            raise ValueError("a bounded credential needs its service resource")
+        bounds = {"workspace_ids": sorted(str(v) for v in workspace_ids), "operations": sorted(operations),
+                  "resource": resource, "expires_at": expires_at}
     inserted = session.execute(insert(Credential).values(
-        id=uuid4(), principal_id=principal_id, name=name, token_hash=token_hash,
+        id=uuid4(), principal_id=principal_id, name=name, token_hash=token_hash, **bounds,
     ).on_conflict_do_nothing(index_elements=[Credential.token_hash]).returning(Credential.id)).scalar_one_or_none()
     if inserted:
         audit(session, session.get(Credential, inserted), "imported")

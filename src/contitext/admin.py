@@ -32,6 +32,8 @@ class SeedPrincipal(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: UUID
     name: str = Field(min_length=1)
+    # Applied only when the seed creates the principal; never reclassifies.
+    actor_kind: Literal["human", "agent", "service_account"] | None = None
 
 
 class SeedACL(BaseModel):
@@ -60,6 +62,12 @@ class SeedCredential(BaseModel):
     principal_id: UUID
     name: str = Field(min_length=1)
     token_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    # Optional HTTP bounds. A credential used over mcp-http must be bound to
+    # the service resource, named workspaces and operations, and must expire.
+    resource: str | None = None
+    workspaces: list[str] | None = None
+    operations: list[str] | None = None
+    expires_in_days: int | None = Field(default=None, ge=1, le=3650)
 
 
 class SeedDocument(BaseModel):
@@ -87,6 +95,10 @@ def seed_database(database_url: str, document: SeedDocument, *, if_empty: bool =
         raise ValueError("every credential principal must appear in seed principals")
     if len({item.token_sha256 for item in document.credentials}) != len(document.credentials):
         raise ValueError("seed contains duplicate credentials")
+    for item in document.credentials:
+        bounds = (item.resource, item.workspaces, item.operations, item.expires_in_days)
+        if any(v is not None for v in bounds) and any(v is None for v in bounds):
+            raise ValueError("a bounded seed credential needs resource, workspaces, operations and expires_in_days")
 
     resolver = ProjectResolver()
     workspace_slugs = {item.slug for item in document.workspaces}
@@ -125,7 +137,10 @@ def seed_database(database_url: str, document: SeedDocument, *, if_empty: bool =
                 existing = session.scalar(select(Principal).where(Principal.id == item.id).with_for_update())
                 if existing is not None and existing.erased_at is not None:
                     raise AuthenticationError("principal is erased")
-                session.execute(insert(Principal).values(id=item.id, name=item.name).on_conflict_do_update(
+                values = {"id": item.id, "name": item.name}
+                if item.actor_kind is not None and existing is None:
+                    values["actor_kind"] = item.actor_kind
+                session.execute(insert(Principal).values(**values).on_conflict_do_update(
                     index_elements=[Principal.id], set_={"name": item.name}))
                 permission_success(session, 'principal_seed', subject_principal_id=item.id)
             for item in document.workspaces:
@@ -176,8 +191,19 @@ def seed_database(database_url: str, document: SeedDocument, *, if_empty: bool =
                     previous_role=old_role, new_role=item.role)
             if document.credentials:
                 from contitext.credentials import import_hash
+                from datetime import datetime, timedelta, timezone
                 for item in document.credentials:
-                    import_hash(session, item.token_sha256, item.principal_id, item.name)
+                    bounds = {}
+                    if item.resource is not None:
+                        ids = []
+                        for slug in item.workspaces:
+                            workspace = session.scalar(select(Workspace).where(Workspace.slug == slug))
+                            if workspace is None:
+                                raise ValueError("credential workspaces must appear in the seed")
+                            ids.append(workspace.id)
+                        bounds = {"resource": item.resource, "workspace_ids": ids, "operations": item.operations,
+                                  "expires_at": datetime.now(timezone.utc) + timedelta(days=item.expires_in_days)}
+                    import_hash(session, item.token_sha256, item.principal_id, item.name, **bounds)
     finally:
         engine.dispose()
     return {

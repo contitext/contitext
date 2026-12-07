@@ -355,6 +355,12 @@ async def remote_project(args, profile):
                         raise ResolutionError('project listing exceeded its supported limit')
                     seen.add(cursor)
     except Exception as error:
+        from contitext.session_client import ToolRejected
+        rejected = error
+        while isinstance(rejected, BaseExceptionGroup) and len(rejected.exceptions) == 1:
+            rejected = rejected.exceptions[0]
+        if isinstance(rejected, ToolRejected):
+            raise rejected from None
         if creating:
             raise ResolutionError('remote creation did not return success; its outcome may be unknown, so inspect the original project before retrying') from None
         if isinstance(error, ResolutionError):

@@ -64,6 +64,8 @@ def build_parser():
     add_arguments(commands.add_parser("init", help="Create private configuration and an initial project seed."))
     from contitext.admin import add_management_commands
     add_management_commands(commands)
+    from contitext.server_setup import add_arguments as add_server
+    add_server(commands)
     from contitext.connections import add_arguments as add_connections
     add_connections(commands)
     from contitext.sharing_cli import add_arguments as add_sharing
@@ -366,6 +368,18 @@ def main(argv: list[str] | None = None) -> None:
         emit(args, result)
         if args.command == "resolve" and result["status"] in {"unmatched", "ambiguous"}:
             raise SystemExit(1)
+        return
+    if args.command == "server":
+        from contitext.server_setup import SetupError, run as run_server
+        from contitext.config import ConfigurationError
+        from sqlalchemy.exc import SQLAlchemyError
+        try:
+            result = run_server(args)
+        except (SetupError, ConfigurationError, FileExistsError) as exc:
+            parser.error(str(exc))
+        except SQLAlchemyError:
+            parser.error("database preparation failed; check the owner database URL and that PostgreSQL is reachable")
+        emit(args, result)
         return
     if args.command == "export":
         from contitext.reader import run

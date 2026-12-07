@@ -47,8 +47,14 @@ def doctor(*, connections_file=None) -> dict:
             if revision != HEAD_REVISION:
                 check("upgrade", False, "Back up and rehearse the upgrade before running contitext migrate; see docs/upgrading-to-0.8.md")
                 return {**runtime, "ok": False, "checks": checks}
+            from contitext.credentials import configured_token
+            token = configured_token()
+            if not token:
+                check("mcp_identity", True, "No credential configured in this process; check an agent with "
+                      "contitext connection inspect --profile FILE")
+                return {**runtime, "ok": all(item["ok"] for item in checks), "checks": checks}
             try:
-                identity = settings.credential_resolver(create_session_factory(engine)).resolve(os.environ.get("CONTITEXT_MCP_TOKEN", ""))
+                identity = settings.credential_resolver(create_session_factory(engine)).resolve(token)
                 exists = session.get(Principal, identity.principal_id) is not None
                 check("mcp_identity", exists, "Configured MCP credential must refer to a provisioned principal")
                 if not exists:
@@ -68,7 +74,7 @@ def doctor(*, connections_file=None) -> dict:
                 check("project_access", bool(grants), [{"project_id": p.project_id, "role": p.role.value} for p in grants] or
                       "Membership alone grants no project access. Ask for a project ACL or create your own project in an accessible workspace")
             except AuthenticationError:
-                check("mcp_identity", False, "Set CONTITEXT_MCP_TOKEN to a valid, unexpired, non-revoked credential in the selected authentication mode")
+                check("mcp_identity", False, "The configured credential is not valid, unexpired and non-revoked")
     except SQLAlchemyError:
         check("database", False, "Cannot check database; verify connectivity and run contitext migrate")
     finally:
