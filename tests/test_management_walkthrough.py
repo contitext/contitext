@@ -153,3 +153,37 @@ def test_a_workspace_from_before_sharing_is_switched_on_the_server_and_connectio
     assert run("context", "record", "project", "note", "still connected")[0] == 0
     again = workspace_upgrade(upgrade_workspaces(run.factory, Namespace(workspace="team", confirm=None)))
     assert again == ["Workspace team already uses collaboration permissions."]
+
+
+def test_sharing_with_another_person_is_what_they_see(terminal, tmp_path):
+    from datetime import datetime, timedelta, timezone
+    from contitext.credentials import issue
+    from contitext.instance import instance_id
+    from contitext.server_setup import AGENT_OPERATIONS
+    run = terminal
+    run(*run.admin)
+    url = next(a for a in run.admin if a.startswith("http"))
+    with run.factory.begin() as session:
+        _, token = issue(session, run.ids["reader"], "Agent", workspace_ids={run.ids["workspace"]},
+                         expires_at=datetime.now(timezone.utc) + timedelta(hours=1), operations=AGENT_OPERATIONS,
+                         resource=url, authorization_policy="collaboration-v1")
+    (tmp_path / "reader.json").write_text(json.dumps({"token": token}))
+    (tmp_path / "reader.json").chmod(0o600)
+    assert run("project", "create", "notes", "--name", "Notes")[0] == 0
+    assert run("context", "record", "notes", "decision", "Ship on Fridays")[0] == 0
+    code, out, err = run("connection", "add", "guest", "--url", url, "--credential-file", str(tmp_path / "reader.json"),
+                         "--expect-instance", str(instance_id(run.factory)), "--expect-principal", str(run.ids["reader"]))
+    assert code == 0, err
+    assert run("connection", "default", "hub")[0] == 0
+    assert "notes" not in run("project", "list", "--connection", "guest")[1]
+    assert run("share", "add", "notes", "reader", "--role", "reader")[1].startswith("Shared hub · notes with reader as reader.")
+    assert "notes    Notes    active  reader" in run("project", "list", "--connection", "guest")[1]
+    assert "Ship on Fridays" in run("context", "log", "notes", "--connection", "guest")[1]
+    code, _, err = run("context", "record", "notes", "note", "from the guest", "--connection", "guest")
+    assert code == 2 and "you can read notes on guest but not write to it; nothing was recorded" in err
+    assert "(was reader)" in run("share", "add", "notes", "reader", "--role", "writer")[1]
+    assert run("context", "record", "notes", "note", "from the guest", "--connection", "guest")[0] == 0
+    assert "from the guest" in run("context", "log", "notes")[1]
+    assert run("share", "remove", "notes", "reader")[1].startswith("Removed reader from hub · notes")
+    code, _, err = run("context", "log", "notes", "--connection", "guest")
+    assert code == 2 and "guest has no project named notes" in err

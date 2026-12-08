@@ -20,6 +20,9 @@
   temporarily unavailable": the server's database role was not allowed to
   change a project's name. The real-server management test now runs as that
   role, and covers sharing.
+- Recording to a project you can only read says so before sending anything,
+  instead of "the server did not confirm the record". A server's definite
+  refusal is no longer reported as an uncertain write.
 - `account delete` uses the management connection paired with the chosen
   connection, like the project commands, and says how to add one.
 - `project import` and `copy` stop before exporting or uploading anything when

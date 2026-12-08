@@ -88,6 +88,10 @@ def run(args) -> dict:
     if args.action == "log":
         return {**base, **events(profile, full, limit=args.limit, kinds=args.kind, cursor=args.cursor)}
     if args.action == "record":
+        role = next((p.get("role") for p in projects if p["project_id"] == full), None)
+        if role == "reader":
+            raise ResolutionError(f"you can read {args.project} on {name} but not write to it; nothing was recorded. "
+                                  "Ask an owner for writer access: contitext share add PROJECT PERSON --role writer")
         return {**base, "event": record(profile, full, args)}
     raise ResolutionError(f"unknown context action {args.action}")
 
@@ -125,13 +129,17 @@ def record(profile, project, args):
                  "source_kind": "terminal", "source_id": key, "event_kind": args.kind,
                  "payload": {"text": args.text}, "idempotency_key": key}
     binding = {"project_id": project, "scope_id": scope, "session_id": "terminal"}
-    from contitext.session_client import ToolRejected
+    from contitext.session_client import TargetUnavailable, ToolRejected
     try:
         return asyncio.run(_write(profile, binding, arguments))
     except Exception as error:
         rejected = error
         while isinstance(rejected, BaseExceptionGroup) and len(rejected.exceptions) == 1:
             rejected = rejected.exceptions[0]
+        if isinstance(rejected, TargetUnavailable):
+            # A definite answer: the server refuses writes it does not permit as "not found".
+            raise ResolutionError(f"{args.project} cannot be written with this connection; nothing was recorded. "
+                                  "Check your access: contitext project list") from None
         if isinstance(rejected, ToolRejected):
             if "is archived and read-only" in str(rejected):
                 short = args.project
