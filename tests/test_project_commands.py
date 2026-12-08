@@ -1,6 +1,7 @@
 """`contitext project …` with short names, management pairing and copy; servers are stand-ins."""
 from __future__ import annotations
 
+import re
 import asyncio
 
 import pytest
@@ -205,7 +206,8 @@ def test_project_help_lists_the_spec_actions(capsys):
     listed = capsys.readouterr().out
     for action in ("list", "show", "create", "archive", "unarchive", "delete", "restore", "purge", "trash",
                    "copy", "export", "import", "verify"):
-        assert f"    {action} " in listed
+        # Python 3.11 puts a long action name on its own line before its help.
+        assert re.search(rf"^    {action}(?: |$)", listed, re.M), action
     assert "package" not in listed and "update" not in listed
 
 
