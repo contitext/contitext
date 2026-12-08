@@ -35,7 +35,8 @@ def seed(directory, version):
     assert __version__ == version
     engine = create_engine(os.environ['DATABASE_URL'])
     assert not inspect(engine).get_table_names(), 'Upgrade rehearsal requires an empty disposable database'
-    run(sys.executable, '-m', 'contitext.cli', 'server', 'upgrade')
+    # The seed runs under the published baseline, whose CLI spells it `migrate`.
+    run(sys.executable, '-m', 'contitext.cli', 'migrate')
     factory = create_session_factory(engine)
     op = OperatorV1(factory, allowed_actors={'upgrade-acceptance'})
     owner = op.provision(ProvisionRequest(actor='upgrade-acceptance', operation_id='provision',

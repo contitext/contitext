@@ -61,7 +61,7 @@ async def verify():
                     {'scope_id':scope, 'session_id':scope, 'project_id':args.project})).isError
                 assert not (await client.call_tool('context_get',
                     {'project_id':bound['project_id'],'route_scope_id':scope})).isError
-                cli('connection', 'use', 'second')
+                cli('connection', 'default', 'second')
                 cli('connection', 'rename', 'first', 'renamed')
                 renamed = cli('connection', 'client-config')['mcpServers']['contitext-renamed']
                 assert renamed == config['contitext-first']
