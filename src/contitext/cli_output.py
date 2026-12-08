@@ -27,6 +27,10 @@ class ProgramName:
         words = "|".join(sorted((re.escape(c) for c in commands), key=len, reverse=True))
         self._pattern = re.compile(rf"(?<![\w/.:-])contitext(?= (?:{words})(?![\w-]))")
 
+    def rename(self, text):
+        text = self._pattern.sub(self._name, text)
+        return self._name + text[len("contitext"):] if text.startswith("contitext: ") else text
+
     def write(self, text):
         return self._stream.write(self._pattern.sub(self._name, text))
 

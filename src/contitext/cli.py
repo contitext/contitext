@@ -229,10 +229,16 @@ def main(argv: list[str] | None = None) -> None:
     streams = sys.stdout, sys.stderr
     if name:
         commands = [*next(a for a in build_parser()._actions
-                          if isinstance(a, argparse._SubParsersAction)).choices, "COMMAND"]
+                          if isinstance(a, argparse._SubParsersAction)).choices,
+                    *(old[0] for old in RENAMED), *REMOVED, "COMMAND"]
         sys.stdout, sys.stderr = (ProgramName(s, name, commands) for s in streams)
     try:
         _main(argv)
+    except SystemExit as exit:
+        # A message given to SystemExit is printed after main returns, past the renaming streams.
+        if name and isinstance(exit.code, str):
+            exit.code = sys.stderr.rename(exit.code)
+        raise
     finally:
         sys.stdout, sys.stderr = streams
 

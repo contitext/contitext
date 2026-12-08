@@ -191,6 +191,12 @@ def test_a_candidate_names_itself_in_every_hint(tmp_path, monkeypatch, capsys):
     with pytest.raises(SystemExit):
         cli.main(["--help"])
     assert "usage: contitext-next" in capsys.readouterr().out
+    with pytest.raises(SystemExit) as removed:
+        cli.main(["init"])
+    assert removed.value.code == "contitext-next: `init` was removed in 0.13. Use: contitext-next server install"
+    with pytest.raises(SystemExit):
+        cli.main(["doctor", "--directory", str(tmp_path)])
+    assert "Note: `contitext-next doctor` is now `contitext-next server status`." in capsys.readouterr().err
     monkeypatch.setenv("CONTITEXT_PROGRAM", "rm -rf /")  # Only a contitext-NAME is taken.
     cli.main(["--connections-file", str(tmp_path / "none.json")])
     assert "  contitext connection add" in capsys.readouterr().out
