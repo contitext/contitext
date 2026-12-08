@@ -10,7 +10,33 @@ from test_management import identities
 
 
 @pytest.fixture
-def terminal(actors, tmp_path, monkeypatch, capsys):  # noqa: F811
+def runtime_factory(actors, migrated_database_url):  # noqa: F811
+    """The server's sessions as a deployment's restricted runtime role, so missing grants fail here."""
+    from uuid import uuid4
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.engine import make_url
+    from contitext.database_roles import grant_runtime_access, require_runtime_role
+    from contitext.db import create_session_factory
+    admin = create_engine(migrated_database_url)
+    role = "walkthrough_runtime_" + uuid4().hex[:12]
+    with admin.begin() as connection:
+        connection.execute(text(f"CREATE ROLE {role} LOGIN PASSWORD 'synthetic-test-only' "
+                                "NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT"))
+        grant_runtime_access(connection, role)
+    runtime = create_engine(make_url(migrated_database_url).set(username=role, password="synthetic-test-only"))
+    try:
+        require_runtime_role(runtime)
+        yield create_session_factory(runtime)
+    finally:
+        runtime.dispose()
+        with admin.begin() as connection:
+            connection.execute(text(f"DROP OWNED BY {role}"))
+            connection.execute(text(f"DROP ROLE {role}"))
+        admin.dispose()
+
+
+@pytest.fixture
+def terminal(actors, runtime_factory, tmp_path, monkeypatch, capsys):  # noqa: F811
     from contitext import cli
     from contitext.actors import COLLABORATION_OPERATIONS
     from contitext.credentials import issue
@@ -20,7 +46,7 @@ def terminal(actors, tmp_path, monkeypatch, capsys):  # noqa: F811
     ids, factory, *_ = identities(actors)
     monkeypatch.setenv("CONTITEXT_HOME", str(tmp_path / "home"))
     registry = tmp_path / "home" / "config" / "connections.json"
-    with running_server(factory) as url:
+    with running_server(runtime_factory) as url:
         expires = datetime.now(timezone.utc) + timedelta(hours=1)
         with factory.begin() as session:
             _, agent = issue(session, ids["human"], "Agent", expires_at=expires, workspace_ids={ids["workspace"]},
@@ -83,6 +109,9 @@ def test_management_commands_work_and_explain_themselves(terminal, tmp_path):
     assert out.startswith("Permanently deleted hub · demo-copy.")
     assert run("project", "trash")[1].startswith("The trash is empty.")
     assert "1 person" in run("share", "list", "demo")[1]
+    assert run("share", "add", "demo", "reader", "--role", "writer")[0] == 0
+    assert "reader" in run("share", "list", "demo")[1]
+    assert run("share", "remove", "demo", "reader")[0] == 0
 
 
 def test_a_server_refusal_is_reported_as_the_server_said_it(terminal):

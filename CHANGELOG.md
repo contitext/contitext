@@ -16,6 +16,10 @@
   credentials for people are issued for them, and the refusal names the fix:
   the new `server workspace upgrade` switches an existing workspace after a
   preview, keeping people's bounded credentials (same tokens) working.
+- `project rename` failed on every self-hosted server with "management is
+  temporarily unavailable": the server's database role was not allowed to
+  change a project's name. The real-server management test now runs as that
+  role, and covers sharing.
 - `account delete` uses the management connection paired with the chosen
   connection, like the project commands, and says how to add one.
 - `project import` and `copy` stop before exporting or uploading anything when
