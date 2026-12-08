@@ -11,7 +11,7 @@ jobs:
       run_id: ${{ steps.gate.outputs.run_id }}
       attempt: ${{ steps.gate.outputs.attempt }}
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
     - name: Verify dated release metadata before publication
       run: python3 scripts/check_release_metadata.py --tag "$GITHUB_REF_NAME"
     - id: version
@@ -31,22 +31,22 @@ jobs:
     needs: release-inputs
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
       with:
         persist-credentials: false
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         name: distributions
         path: dist/
         github-token: ${{ github.token }}
         run-id: ${{ needs.release-inputs.outputs.run_id }}
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         name: oci-candidate
         path: candidate/
         github-token: ${{ github.token }}
         run-id: ${{ needs.release-inputs.outputs.run_id }}
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         name: full-matrix-gate
         path: .
@@ -57,13 +57,13 @@ jobs:
         VERIFIED_RUN: ${{ needs.release-inputs.outputs.run_id }}
         VERIFIED_ATTEMPT: ${{ needs.release-inputs.outputs.attempt }}
       run: python3 scripts/release_gate.py verify --run "$VERIFIED_RUN" --attempt "$VERIFIED_ATTEMPT"
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       with:
         name: distributions
         path: dist/
         retention-days: 14
         compression-level: 6
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       with:
         name: oci-candidate
         path: candidate/
@@ -78,7 +78,7 @@ jobs:
     permissions:
       id-token: write
     steps:
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         name: distributions
         path: dist/
@@ -103,10 +103,10 @@ jobs:
       contents: read
       packages: write
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
       with:
         persist-credentials: false
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         name: oci-candidate
         path: candidate/
