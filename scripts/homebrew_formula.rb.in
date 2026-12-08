@@ -24,8 +24,9 @@ class Contitext < Formula
 
   test do
     assert_match version.to_s, shell_output("#{bin}/contitext --version")
-    system bin/"contitext", "init", "--project", "demo", "--output", testpath/"private.env"
-    assert_path_exists testpath/"private.env"
+    # The formula installs the client; a fresh home has no connections yet.
+    ENV["HOME"] = testpath
+    assert_match "No connections yet", shell_output("#{bin}/contitext connection list")
     assert_match "project", shell_output("#{bin}/contitext --help")
   end
 end

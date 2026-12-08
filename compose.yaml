@@ -1,12 +1,14 @@
 services:
   postgres:
-    image: postgres:16
+    # PostgreSQL 18 keeps its data under /var/lib/postgresql/18; earlier Contitext
+    # installers used 18 too, so their backups restore here (server install --restore).
+    image: postgres:18
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:?run python3 scripts/bootstrap.py}
-      POSTGRES_DB: ${POSTGRES_DB:?run python3 scripts/bootstrap.py}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run python3 scripts/bootstrap.py}
+      POSTGRES_USER: ${POSTGRES_USER:?run contitext server install}
+      POSTGRES_DB: ${POSTGRES_DB:?run contitext server install}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run contitext server install}
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - postgres18-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 2s
@@ -14,22 +16,46 @@ services:
       retries: 30
     restart: unless-stopped
 
-  app:
+  # One-off owner-role step on every start: migrate, provision the restricted
+  # runtime role and apply the first-run seed. Also runs trusted operator
+  # commands, for example: docker compose run --rm operator contitext credential list
+  operator:
     build: .
     env_file: .env
+    environment:
+      DATABASE_URL: ${CONTITEXT_OWNER_DATABASE_URL:?run contitext server install}
     depends_on:
       postgres:
         condition: service_healthy
+    command: ["contitext", "server", "prepare"]
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+
+  # Serves MCP, management, lifecycle, import and export over HTTP with the
+  # restricted runtime role. Bound to loopback; reach it through an SSH tunnel
+  # or an HTTPS front end.
+  app:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: ${CONTITEXT_RUNTIME_DATABASE_URL:?run contitext server install}
+    depends_on:
+      operator:
+        condition: service_completed_successfully
     ports:
       - "127.0.0.1:${CONTITEXT_PORT:-18791}:8000"
-    command: ["sh", "-ec", "contitext migrate && contitext admin seed --if-empty && exec contitext serve --host 0.0.0.0"]
+    command: ["contitext", "server", "run", "--host", "0.0.0.0", "--port", "8000"]
     init: true
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+      test: ["CMD", "python", "-c", "import os,urllib.request; r=urllib.request.Request('http://127.0.0.1:8000/health/ready', headers={'Host': '127.0.0.1:' + os.environ.get('CONTITEXT_PORT', '18791')}); urllib.request.urlopen(r, timeout=3)"]
       interval: 5s
       timeout: 5s
       retries: 30
@@ -39,12 +65,16 @@ services:
     profiles: [reader]
     build: .
     env_file: .env
+    environment:
+      DATABASE_URL: ${CONTITEXT_RUNTIME_DATABASE_URL:?run contitext server install}
+      CONTITEXT_CREDENTIAL_FILE: /run/contitext/credential.json
     user: "${CONTITEXT_READER_UID:-10001}:${CONTITEXT_READER_GID:-10001}"
     depends_on:
       app:
         condition: service_healthy
     volumes:
       - ./reader-vault:/vault
+      - ./agent-credential.json:/run/contitext/credential.json:ro
     command: ["contitext", "export", "--output", "/vault", "--watch", "60"]
     init: true
     read_only: true
@@ -60,4 +90,4 @@ services:
     restart: unless-stopped
 
 volumes:
-  postgres-data:
+  postgres18-data:

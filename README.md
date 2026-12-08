@@ -1,12 +1,10 @@
 # Contitext
 
-<!-- mcp-name: io.github.contitext/contitext -->
-
 **Project continuity for AI agents.**
 
 Agents record decisions, checkpoints and handoffs in a shared project. Another
 agent, session or machine reads that history and continues the work. Contitext
-provides eight MCP tools and a REST API, with no LLM API key or embedding service
+provides eight MCP tools over HTTP, with no LLM API key or embedding service
 required.
 
 ```text
@@ -34,11 +32,14 @@ Both paths use the same Core tools and project portability format.
   ```
 
   Continue with [client setup](docs/agent-installation.md#named-connections).
-- **Self-host** — install with `brew install jessysw/tap/contitext`,
-  `python -m pip install contitext`, or the published OCI image. Follow the
-  [self-hosting guide](docs/self-hosting.md) or [first-use tutorial](docs/getting-started.md).
+- **Self-host** — run the server with Docker Compose from a release checkout;
+  PostgreSQL 18 is included. Follow the [installation guide](docs/installation.md)
+  or the [first-use tutorial](docs/getting-started.md).
 
-Current stable release: [0.12.0](https://github.com/contitext/contitext/releases/tag/v0.12.0).
+Either way, each computer that runs agents needs the `contitext` CLI:
+`python3 -m pip install contitext` or `brew install jessysw/tap/contitext`.
+
+Current stable release: [0.13.0](https://github.com/contitext/contitext/releases/tag/v0.13.0).
 See the [CHANGELOG](CHANGELOG.md) and [upgrade guide](docs/upgrading.md).
 
 ## Common chat commands
@@ -69,91 +70,62 @@ conversation. See [connections](docs/connections.md) for setup and `list --all`.
 [Documentation](docs/README.md) · [CHANGELOG](CHANGELOG.md) ·
 [Security](SECURITY.md) · [Apache-2.0 license](LICENSE)
 
-## Installation options
+## How it fits together
 
-An [alpha npm launcher](npm/README.md) is available for macOS/Linux users with
-Node.js and uv. That separately versioned alpha does not provide the current
-stable feature set. Use a stable installation path below.
-
-The stable options below run the same Contitext Core implementation and expose
-the same eight MCP tools.
-
-| Option | Requirements | Operation |
+| Part | Where it runs | What it is |
 | --- | --- | --- |
-| Homebrew | Homebrew on Apple Silicon macOS / x86-64 Linux and your PostgreSQL 16+ database | `brew install jessysw/tap/contitext`; isolated native CLI/MCP |
-| Python package | Standard CPython 3.11–3.14 and your PostgreSQL 16+ database | Install `contitext==0.12.0` from PyPI; run native stdio MCP and optionally REST |
-| Docker Compose | Docker with Compose, Git, and Python 3.11–3.14 for bootstrap | Build the release source; Compose runs Contitext and PostgreSQL together |
-| Remote Core OCI image | Docker, a separately managed PostgreSQL database and TLS proxy | Pin the published `ghcr.io/contitext/contitext:0.12.0` digest; [remote self-hosting](docs/remote-self-hosting.md) |
+| Server | Contitext Cloud, or your own host with Docker Compose | Stores projects in PostgreSQL 18; serves MCP over HTTP |
+| `contitext` CLI | Each computer that runs agents | Connections, agent settings, project and sharing commands |
+| Connector | Started by each agent from the CLI | Carries the agent's MCP calls to the server over HTTPS or an SSH tunnel |
 
-Use the [installation guide](https://github.com/contitext/contitext/blob/main/docs/installation.md)
-for setup and the [Homebrew guide](docs/homebrew.md) for package upgrades.
-Native installation does not require Docker. The database is required in every case; Contitext is not a standalone in-memory or SQLite store.
-A native MCP client can launch `contitext mcp` directly without a REST process.
-A remote client connects to an operator-provided MCP endpoint without local database
-access. The optional [local connector](docs/connector.md) keeps the client session
-alive through SSH/HTTP outages; new offline writes fail explicitly and are not queued.
+Agent applications list Contitext as a local (stdio) MCP server: that is the
+connector on your computer. Servers are only reached over HTTP. Contitext is not
+listed in the MCP Registry; connect with `contitext connection add` and
+`contitext agents install`. The connector keeps the agent's session alive
+through network outages; writes made while offline fail explicitly and are not
+queued.
 
-## Docker Compose quick start
+## Self-hosted quick start
 
 Requires Docker with Compose, Git, and standard CPython 3.11–3.14.
 
 ```sh
-git clone --branch v0.12.0 --depth 1 https://github.com/contitext/contitext.git
+git clone --branch v0.13.0 --depth 1 https://github.com/contitext/contitext.git
 cd contitext
-python3 scripts/bootstrap.py
-docker compose up --build -d --wait
-curl --fail http://127.0.0.1:18791/health/ready
-docker compose exec -T app python -m contitext.demo
+python3 scripts/bootstrap.py --user "Your Name"
 ```
 
-The bootstrap script creates fresh local credentials in a private `.env`, seeds a
-`demo` project, and preserves existing configuration. The demo **writes synthetic
-events to that project** and demonstrates two agents handing work over through
-the real HTTP API. Its final output includes:
+If port 18791 is already taken on the host, add `--port`, for example
+`--port 18801`.
 
-```json
-{
-  "agent_b_resumed": "demo",
-  "next_action": "Implement and test the first endpoint.",
-  "idempotent_retry": "passed"
-}
+`scripts/bootstrap.py` is the dependency-free form of `contitext server install`.
+It writes a private `.env`, a private agent credential and a connection profile,
+then starts three services: PostgreSQL, a one-off `operator` step that applies
+migrations, provisions a restricted runtime database role and creates your
+account, a `personal` workspace and a `personal/welcome` project, and the
+service itself on `http://127.0.0.1:18791/mcp`. It prints the exact
+`contitext connection add` command that connects this machine. Re-running it
+refuses to overwrite an existing configuration.
+
+The service listens on localhost only and PostgreSQL has no published port.
+Other machines reach it through an SSH tunnel or an HTTPS front end. Data
+persists in a Compose volume; `docker compose down` stops the service and keeps
+it. The [getting started guide](https://github.com/contitext/contitext/blob/main/docs/getting-started.md)
+continues with connecting agents and a first project.
+
+## Connect your agents
+
+Run the `contitext connection add` command that the install printed, then
+install the settings for each agent you use and reload it:
+
+```sh
+contitext agents install --target claude
 ```
 
-The API listens on localhost. PostgreSQL has no published host port. Data persists
-in a Compose volume; `docker compose down` stops the service and preserves it.
-See [installation](https://github.com/contitext/contitext/blob/main/docs/installation.md) for Python-package setup, administration,
-backup, and remote access.
-
-For a real project, use `python3 scripts/bootstrap.py --project research --name "Research"`
-and skip the synthetic demo. The [self-hosting workflow](https://github.com/contitext/contitext/blob/main/docs/self-hosting.md)
-covers project creation, access management, client setup, and backup recovery.
-These commands are included in both the PyPI package and the Compose release.
-
-## Connect an MCP client
-
-The MCP Registry identifier is `io.github.contitext/contitext`. The
-[Registry setup guide](https://github.com/contitext/contitext/blob/main/docs/mcp-registry.md)
-explains the PyPI/stdio installation and required database configuration.
-
-After the quick start, add this server to a client that supports stdio MCP. Replace
-the directory with your own absolute checkout path:
-
-```json
-{
-  "mcpServers": {
-    "contitext": {
-      "command": "docker",
-      "args": ["compose", "--project-directory", "/absolute/path/to/contitext", "exec", "-T", "app", "contitext", "mcp"]
-    }
-  }
-}
-```
-
-Client configuration formats differ. The same command can be used by any stdio MCP
-client. Load [the agent protocol](https://github.com/contitext/contitext/blob/main/integrations/PROJECT-CONTEXT-PROTOCOL.md) into the
-client's instruction mechanism and restart its MCP session. Client settings are changed only when you explicitly run the
-[adapter installer](https://github.com/contitext/contitext/blob/main/docs/agent-installation.md). The MCP server runs locally inside the
-existing app container and shares its database.
+Other targets include `codex`, `cursor`, `gemini`, `copilot`, `opencode`, `zed`,
+`hermes` and `openclaw`; see [agent installation](docs/agent-installation.md).
+Settings that Contitext did not write are never changed. The agent then has
+these tools:
 
 | Tool | Purpose |
 | --- | --- |
@@ -182,14 +154,12 @@ Terminal commands use the `contitext` executable:
 
 ```sh
 contitext --help
-contitext --version
-contitext init --project research --name "Research"
+contitext setup
+contitext connection list
 contitext project list
-contitext doctor
-contitext migrate
-contitext admin seed
-contitext serve --host 127.0.0.1 --port 18791
-contitext mcp
+contitext context show PROJECT
+contitext share add PROJECT USER --role writer
+contitext server --help
 ```
 
 Top-level help includes common commands such as `contitext project list`.
@@ -215,9 +185,9 @@ contitext: checkpoint Documented the publishing workflow.
 case-insensitive; an input-method full-width colon is accepted. Empty commands
 show help and unknown commands show an error with available commands. Arguments
 are preserved without Unicode normalization. These are agent instructions, not terminal
-subcommands. The terminal CLI currently runs and administers the service; it does
-not implement chat actions such as `use`, `status`, or `search`, and it does not
-set a global default project. See the [command reference](https://github.com/contitext/contitext/blob/main/docs/commands.md) for
+subcommands. The terminal has its own commands for reading and recording
+(`contitext context …`); it never sets a project for a chat or a global default
+project. See the [command reference](https://github.com/contitext/contitext/blob/main/docs/commands.md) for
 CLI options, compatibility entry points, and conversation scope behavior.
 
 ## Optional automation
@@ -239,20 +209,20 @@ server can use the local Python client for hooks without exposing PostgreSQL.
 
 ## What it includes
 
-- Private initialization, project and permission administration, diagnostics, and
-  portable native/Docker/SSH MCP client configuration.
+- One-command server installation, backups, accounts, credentials and sharing,
+  and agent settings for Contitext Cloud or your own server.
 - Project discovery filtered by caller access, and atomic creation owned by the
   authenticated caller without an owner UUID or implicit conversation switch.
 - Opt-in deterministic project resolution, startup context loading, bounded
   context assembly, and candidate checkpoints through supported lifecycle adapters.
 - Atomic validation that every event or handoff write matches the caller's conversation binding.
 - A durable, append-only event store with caller identity and source provenance.
-- Reader, writer, and owner project ACLs shared by REST and MCP.
+- Reader, writer, and owner project roles, enforced on the server.
 - Idempotent retries; conflicting reuse of an event key is rejected.
 - PostgreSQL full-text retrieval with pagination, without an embedding dependency.
 - Optional Markdown projection for local inspection and note-taking tools.
 - Synthetic tests for isolation, concurrency, restart recovery, projection, and
-  real MCP stdio calls.
+  real MCP calls.
 
 Use Contitext when you need explicit project continuity across tools and machines.
 It does not automatically capture every conversation, consolidate memories, build
@@ -275,8 +245,7 @@ docker compose --profile reader up --build -d --wait
 
 Open `reader-vault` as an Obsidian vault and start with `README.md`. The exporter
 refreshes every 60 seconds and shows the last successful snapshot and refresh
-status. Native installs use `contitext --env-file /absolute/private.env export
---output /absolute/reader-vault --watch 60`.
+status.
 
 This is a generated, one-way reading copy. Edits are not imported. Keep personal
 notes elsewhere. See the [reader guide](https://github.com/contitext/contitext/blob/main/docs/obsidian.md)

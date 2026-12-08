@@ -140,7 +140,7 @@ def main(image, platform):
             if result.returncode==0:break
             time.sleep(.5)
         else:raise RuntimeError('disposable PostgreSQL did not become ready')
-        run('docker','run','--rm','--platform',platform,'--network',prefix,'--env','DATABASE_URL='+admin_url,image,'migrate')
+        run('docker','run','--rm','--platform',platform,'--network',prefix,'--env','DATABASE_URL='+admin_url,image,'server','upgrade')
         execute(SETUP,admin_url,('--env','RUNTIME_PASSWORD='+runtime_password,'--env','TEST_TOKEN='+token,'--env','CONTITEXT_RESOURCE_URL='+url))
         start(runtime_url)
         before=asyncio.run(smoke(True))

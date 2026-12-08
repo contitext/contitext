@@ -78,6 +78,14 @@ def test_all_http_routes_and_idempotency(migrated_database_url: str) -> None:
         assert context["latest_handoff"]["event_id"] == handoff.json()["event_id"]
         search = client.get("/v1/projects/alpha/search", headers=auth(), params={"q": "searchable"}).json()
         assert search["total_count"] == 2
+        timeline = client.get("/v1/projects/alpha/events", headers=auth(), params={"limit": 1})
+        assert timeline.status_code == 200 and timeline.headers["x-contitext-principal"]
+        assert [e["event_kind"] for e in timeline.json()["events"]] == ["handoff"] and timeline.json()["next_cursor"]
+        notes = client.get("/v1/projects/alpha/events", headers=auth(), params={"kind": "note"}).json()
+        assert [e["payload"]["text"] for e in notes["events"]] == ["searchable phrase"]
+        wrong = client.get("/v1/projects/alpha/events", headers={**auth(), "x-contitext-instance": "00000000-0000-4000-8000-000000000000"})
+        assert wrong.status_code == 409 and "events" not in wrong.json()
+        assert client.get("/v1/projects/alpha/events", headers=auth("denied-token")).status_code == 404
         assert client.post("/v1/projects/alpha/projection", headers=auth()).status_code == 503
     finally:
         engine.dispose()

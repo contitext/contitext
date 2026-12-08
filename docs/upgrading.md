@@ -1,6 +1,6 @@
 # Versions and manual upgrades
 
-Contitext 0.12.0 is the current stable release. Version 0.10.1 introduced version
+Contitext 0.13.0 is the current stable release. Version 0.10.1 introduced version
 visibility and update checks. Since 0.10.2, anonymous HTTP discovery contains only
 compatibility information and service/connector background checks require opt-in.
 Upgrades are manual; existing services and connectors keep running their loaded
@@ -11,6 +11,14 @@ logger interface still called positionally by FastAPI 0.165.1, breaking HTTP
 requests and health checks in fresh installations. Install through the package
 resolver so the compatible dependency range is applied; do not upgrade this
 dependency independently beyond the declared range.
+
+## Upgrading to 0.13
+
+0.13 has one server shape: the Docker Compose deployment with PostgreSQL 18,
+reached over HTTP like Contitext Cloud. A 0.12 server moves with `server backup`
+and `server install --restore` into a new checkout; follow
+[upgrading to 0.13](upgrading-to-0.13.md). Then upgrade the CLI on each computer
+and run `contitext agents install` to refresh the agents.
 
 ## Upgrading Core to 0.12
 
@@ -326,9 +334,8 @@ installation evidence, never a command supplied by release metadata.
 | Source checkout or custom operator-managed environment | Follow the installation owner's deployment procedure |
 | Standard managed `client-current` environment (0.10.4+) | `contitext upgrade`; stage, verify, switch and retain the old environment |
 
-The separately versioned npm alpha pins an older Python release. Updating that
-launcher does not install 0.12.0; use a supported Python, Homebrew or OCI
-installation. Install-method detection covers standard layouts; unknown or custom
+The retired npm launcher pins an older Python release and is no longer
+maintained; use a supported Python, Homebrew or OCI installation. Install-method detection covers standard layouts; unknown or custom
 layouts receive documentation instead of a speculative command.
 
 Before upgrading a self-hosted server, take and verify a database backup. Upgrading

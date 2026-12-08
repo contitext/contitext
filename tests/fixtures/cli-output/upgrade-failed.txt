@@ -3,4 +3,4 @@ Upgrade check: FAILED, 1 problems
 Instance   —
 Schema     0012 (target 0013)
 Data       projects not inspected · events not inspected · bindings not inspected · principals not inspected
-Full snapshot with hashes: contitext upgrade-check --json
+Full snapshot with hashes: contitext server upgrade --check --json

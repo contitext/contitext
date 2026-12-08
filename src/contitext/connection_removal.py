@@ -17,6 +17,20 @@ from contitext.session_client import http_token
 from contitext.undeliverable import directories, move
 
 
+def credential_rejected(profile):
+    """True only when the server itself answers that this credential is not accepted."""
+    import httpx
+    from contitext.tunnel import TunnelError, endpoint
+    try:
+        with endpoint(profile,timeout=5) as (url,routing), \
+                httpx.Client(trust_env=False,follow_redirects=False,timeout=httpx.Timeout(10,connect=5)) as client:
+            response=client.post(url,headers={'Authorization':'Bearer '+http_token(profile),**routing},
+                json={'jsonrpc':'2.0','id':1,'method':'ping'})
+            return response.status_code==401
+    except (httpx.HTTPError,TunnelError,ResolutionError,OSError,ValueError):
+        return False
+
+
 def credential_digest(profile):
     try:
         return hashlib.sha256(http_token(profile).encode()).digest()
@@ -37,10 +51,11 @@ def remove(args):
             value=read_local_json(path,private=True)
             if value.get('identity')==identity:routes.append((path,value))
     preview={'connection':name,'conversation_routes':[{'scope_id':v['scope_id'],'project_id':v['binding']['project_id']} for _,v in routes],
-        'server_data_deleted':False}
+        'server_data_deleted':False,'credential_will_be_revoked':'credential_file' in profile and 'url' in profile}
     if args.dry_run:return preview
-    emit(args, preview, preview=True)
-    confirm_exact(name,args.confirm)
+    if args.confirm is None:
+        emit(args, preview, preview=True)
+    confirm_exact(name,args.confirm,noun='connection name')
     warnings=[];revoked=False
     credential=Path(profile['credential_file']) if 'credential_file' in profile else None
     shared=False
@@ -83,7 +98,11 @@ def remove(args):
                 asyncio.run(inspect_profile(profile,timeout=5))
                 revoked=Remote(profile).request('POST','/v1/management/credential/revoke-self').get('revoked') is True
             except (ResolutionError,OSError,ValueError):
-                warnings.append('The credential could not be revoked. It remains valid until expiry; revoke it in the instance control panel or ask its operator.')
+                if credential_rejected(profile):
+                    warnings.append('The server no longer accepts this credential (already revoked or expired); there was nothing left to revoke.')
+                else:
+                    warnings.append('The server could not be reached, so the credential was not revoked. It may still be valid until expiry; '
+                                    'revoke it in the instance control panel or ask its operator.')
         else:
             warnings.append('This stdio credential cannot be revoked through a management endpoint. Revoke it in the original instance; it may remain valid until expiry.')
         retired_dir=registry_path.parent/'retired-connections'
@@ -124,7 +143,12 @@ def remove(args):
                     pass  # Already absent; the enrollment is still removed.
                 except OSError:
                     warnings.append('Credential file could not be deleted; the local connection was removed. Remove the file after checking its permissions and other clients.')
+            elif revoked:
+                warnings.append(f'The revoked credential file was kept at {credential}; it no longer works. '
+                                'Delete it when you like, or add --remove-credential-file next time.')
             else:
                 warnings.append('External credential file retained to protect other clients. Remove it only after confirming no other client uses it; --remove-credential-file declares that ownership explicitly.')
     return {**preview,'removed':True,'credential_revoked':revoked,'undeliverable_writes':moved,'warnings':warnings,
-        'message':f'Removed the local connection {name}. Nothing on the server was deleted.'}
+        'message':f'Removed the connection {name} from this computer.'
+            +(' Its credential is revoked on the server, so it stops working everywhere it was used.' if revoked else '')
+            +' Projects and data on the server were not touched.'}

@@ -10,13 +10,15 @@ import tomllib
 
 import pytest
 
-from contitext.chat_commands import COMMANDS, HELP, parse_chat_command
+from contitext.chat_commands import COMMANDS, HELP, parse_chat_command, parse_chat_message
 from contitext.plugin_export import export
 from test_hooks import configured
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / 'tests/fixtures/chat-commands.json'
 CASES = json.loads(FIXTURE.read_text())
+MESSAGES_FIXTURE = ROOT / 'tests/fixtures/chat-messages.json'
+MESSAGES = json.loads(MESSAGES_FIXTURE.read_text())
 TARGETS = {
     'codex': '.codex/AGENTS.md', 'claude': '.claude/CLAUDE.md',
     'copilot': '.copilot/copilot-instructions.md', 'cursor': '.cursor/skills/contitext/SKILL.md',
@@ -29,6 +31,25 @@ TARGETS = {
 @pytest.mark.parametrize('case', CASES, ids=lambda c: c['id'])
 def test_python_chat_contract(case):
     assert parse_chat_command(case['input']) == case['expected']
+
+
+@pytest.mark.parametrize('case', MESSAGES, ids=lambda c: c['id'])
+def test_python_message_contract(case):
+    assert parse_chat_message(case['input']) == case['expected']
+
+
+def test_a_message_command_is_parsed_like_a_single_command():
+    for case in MESSAGES:
+        for command in case['expected']['commands']:
+            assert command['match'] is True and 'action' in command
+
+
+def test_shell_json_entry_parses_whole_messages():
+    for case in MESSAGES:
+        result = subprocess.run([sys.executable, '-I', '-m', 'contitext.chat_commands', '--message'],
+                                input=json.dumps(case['input']), text=True, capture_output=True, timeout=5)
+        assert result.returncode == 0, result.stderr
+        assert json.loads(result.stdout) == case['expected'], case['id']
 
 
 def test_shell_json_entry_preserves_the_shared_contract():
@@ -52,9 +73,11 @@ def test_exported_javascript_reference_uses_same_fixtures(tmp_path, client):
     script = tmp_path / 'contract.mjs'
     script.write_text("import assert from 'node:assert/strict';\n"
                       "import {readFileSync} from 'node:fs';\n"
-                      f"import {{parseChatCommand}} from {json.dumps((args.output/'index.mjs').as_uri())};\n"
+                      f"import {{parseChatCommand, parseChatMessage}} from {json.dumps((args.output/'index.mjs').as_uri())};\n"
                       f"const cases=JSON.parse(readFileSync({json.dumps(str(FIXTURE))},'utf8'));\n"
-                      "for(const c of cases) assert.deepEqual(parseChatCommand(c.input),c.expected,c.id);\n")
+                      "for(const c of cases) assert.deepEqual(parseChatCommand(c.input),c.expected,c.id);\n"
+                      f"const messages=JSON.parse(readFileSync({json.dumps(str(MESSAGES_FIXTURE))},'utf8'));\n"
+                      "for(const c of messages) assert.deepEqual(parseChatMessage(c.input),c.expected,c.id);\n")
     result = subprocess.run([node, str(script)], capture_output=True, text=True, timeout=10)
     assert result.returncode == 0, result.stderr
     # Importing/parsing does not run a bridge, establish identity or create state.

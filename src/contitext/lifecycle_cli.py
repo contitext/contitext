@@ -1,18 +1,15 @@
 """Deliberate terminal lifecycle operations with identity-pinned requests."""
 from contitext.cli_output import emit
 
-import argparse
-from datetime import datetime, timezone
 import asyncio
 import json
 import sys
-from pathlib import Path
 from uuid import UUID, uuid4
 from urllib.parse import urlsplit
 
 import httpx
 
-from contitext.connections import inspect_profile, selected_for_cli, entry_for, selection_metadata
+from contitext.connections import selected_for_cli, selection_metadata
 from contitext.lifecycle import Change
 from contitext.namespaces import validate_slug
 from contitext.outbox import atomic_json
@@ -24,16 +21,19 @@ class LifecycleCLIError(ResolutionError):
     pass
 
 
-def confirm_exact(reference, supplied=None, *, label='Confirm', option='--confirm'):
+def confirm_exact(reference, supplied=None, *, label='Confirm', option='--confirm', typed=None, noun='project name'):
+    """Require the name the person used (or the full reference) to be repeated exactly."""
+    shown = typed or reference
+    accepted = {reference, shown}
     if supplied is not None:
-        if supplied != reference:
-            raise LifecycleCLIError('confirmation must equal the exact reference')
+        if supplied not in accepted:
+            raise LifecycleCLIError(f'{option} must repeat the {noun} {shown}; nothing changed')
         return reference
     if not sys.stdin.isatty() or not sys.stdout.isatty():
-        raise LifecycleCLIError(f'non-interactive operation refused; pass {option} {reference} explicitly')
-    print(f'{label} by typing {reference}: ', end='', file=sys.stderr, flush=True)
-    if input() != reference:
-        raise LifecycleCLIError('confirmation did not match; nothing changed')
+        raise LifecycleCLIError(f'nothing changed. To confirm without a question, add: {option} {shown}')
+    print(f'{label} by typing {shown}: ', end='', file=sys.stderr, flush=True)
+    if input().strip() not in accepted:
+        raise LifecycleCLIError('the name did not match; nothing changed')
     return reference
 
 
@@ -42,17 +42,19 @@ class Remote:
         from contitext.urls import secure_url
         resource = urlsplit(secure_url(profile.get('url', '')))
         if resource.path != '/mcp' or resource.query or resource.fragment:
-            raise LifecycleCLIError('lifecycle management requires an enrolled HTTPS /mcp connection')
+            raise LifecycleCLIError('lifecycle management requires an enrolled HTTP /mcp connection')
         self.profile = profile
         self.base = resource.scheme+'://'+resource.netloc
         pins = profile['_contitext']
         self.headers = {'Authorization': 'Bearer '+http_token(profile),
             'x-contitext-instance': pins['instance_id'], 'x-contitext-principal': pins['principal_id']}
 
-    def request(self, method, path, *, params=None, body=None):
+    def request(self, method, path, *, params=None, body=None, errors=None):
+        from contitext.tunnel import TunnelError, base_url, endpoint
         try:
-            with httpx.Client(trust_env=False, follow_redirects=False, timeout=httpx.Timeout(30,connect=5)) as client:
-                with client.stream(method, self.base+path, headers=self.headers, params=params, json=body) as response:
+            with endpoint(self.profile) as (url, routing), \
+                    httpx.Client(trust_env=False, follow_redirects=False, timeout=httpx.Timeout(30,connect=5)) as client:
+                with client.stream(method, base_url(url)+path, headers={**self.headers, **routing}, params=params, json=body) as response:
                     data = bytearray()
                     for chunk in response.iter_bytes(chunk_size=16384):
                         data.extend(chunk)
@@ -68,31 +70,27 @@ class Remote:
                             'ownership_transfer_required':'resolve the ownership dependencies shown by preview',
                             'management_revision_or_operation_conflict':'review a fresh preview; do not change an uncertain saved request',
                             'invalid_management_request':'check the exact confirmation, revisions and server configuration',
-                            'management_unavailable':'management is temporarily unavailable'}
-                        raise LifecycleCLIError(codes.get(value.get('error'),'management request failed; preserve the operation ID and saved request'))
+                            'management_unavailable':'management is temporarily unavailable',
+                            'collaboration_policy_required':'this workspace was created before sharing and renaming '
+                                'existed; on the server, run: contitext server workspace upgrade'}
+                        codes.update(errors or {})
+                        hint = codes.get(value.get('error'),'management request failed; preserve the operation ID and saved request')
+                        # The server's own short reason, when it gives one, says what to change.
+                        reason = value.get('message') if isinstance(value.get('message'), str) else None
+                        if reason and value.get('error') in {'invalid_management_request', 'management_revision_or_operation_conflict',
+                                                             'ownership_transfer_required', 'project_archived', 'project_deleted'}:
+                            reason = ''.join(c for c in reason if c.isprintable())[:300]
+                            hint = f'the server refused: {reason}' if value.get('error') == 'invalid_management_request' else reason
+                        raise LifecycleCLIError(hint)
                     if not isinstance(value,dict):
                         raise ValueError
                     return value
+        except TunnelError as error:
+            raise LifecycleCLIError(f'{error}; nothing was sent') from None
+        except LifecycleCLIError:
+            raise  # A definite answer; ResolutionError is a ValueError, so keep it from the catch-all below.
         except (httpx.HTTPError, ValueError):
             raise LifecycleCLIError('management response was not confirmed; preserve the exact saved request before retrying') from None
-
-
-def add_resource_arguments(actions, kind):
-    for action in (('archive','unarchive','delete','restore','purge') if kind=='project' else ('delete','restore','purge')):
-        parser=actions.add_parser(action,help='Manage lifecycle through the authenticated human management API.')
-        parser.set_defaults(lifecycle=True)
-        parser.add_argument('reference')
-        parser.add_argument('--connection')
-        parser.add_argument('--dry-run',action='store_true')
-        parser.add_argument('--confirm')
-        parser.add_argument('--purge-confirm',help='Second exact confirmation for permanent purge.')
-        parser.add_argument('--operation-id',type=UUID)
-        parser.add_argument('--resume-operation',type=UUID,help='Retry the exact previously confirmed and saved request.')
-        if kind=='workspace':parser.add_argument('--remove-members',action='store_true')
-    trash=actions.add_parser('trash',help='List owner-visible trash.')
-    sub=trash.add_subparsers(dest='trash_action',required=True)
-    listing=sub.add_parser('list');listing.set_defaults(lifecycle=True)
-    listing.add_argument('--connection');listing.add_argument('--cursor')
 
 
 def add_arguments(commands):
@@ -101,18 +99,6 @@ def add_arguments(commands):
     deletion=sub.add_parser('delete');deletion.set_defaults(lifecycle=True)
     deletion.add_argument('--connection');deletion.add_argument('--confirm');deletion.add_argument('--dry-run',action='store_true')
     deletion.add_argument('--operation-id',type=UUID)
-    for action in ('inspect-deletion', 'cancel-deletion', 'retry-deletion'):
-        operator = sub.add_parser(action, help='Trusted local operator inspection/recovery of a deletion request.')
-        operator.set_defaults(lifecycle=True)
-        operator.add_argument('--local-operator', action='store_true', default=argparse.SUPPRESS)
-        operator.add_argument('--principal', type=UUID, required=True)
-        operator.add_argument('--deletion-id', type=UUID, required=True)
-        operator.add_argument('--actor', required=True)
-        operator.add_argument('--operation-id', type=UUID, required=True)
-    maintenance=commands.add_parser('maintenance',help='Run bounded trash, account-deletion and import-expiry maintenance.')
-    maintenance.set_defaults(lifecycle=True)
-    maintenance.add_argument('--local-operator',action='store_true',default=argparse.SUPPRESS)
-    maintenance.add_argument('--limit',type=int,default=100)
 
 
 def saved_request(registry, identity, reference, action, operation, body):
@@ -138,31 +124,11 @@ def remote_list(profile, *, archived=False, trash=False, workspace=False, cursor
 
 
 def run(args):
-    operator_action = args.command == 'account' and args.action in {'inspect-deletion', 'cancel-deletion', 'retry-deletion'}
-    if args.command=='maintenance' or operator_action:
-        if not args.local_operator:raise LifecycleCLIError('maintenance requires --local-operator')
-        from contitext.config import Settings
-        from contitext.db import create_database_engine,create_session_factory,require_current_schema
-        from contitext.maintenance import maintain
-        config=Settings.from_env(require_auth=False);engine=create_database_engine(config.database_url)
-        try:
-            require_current_schema(engine)
-            factory = create_session_factory(engine)
-            if operator_action:
-                from contitext.operator_v1 import OperatorV1
-                from contitext.account_deletion import CancelAccountRequest, erasure_key
-                key = erasure_key() if args.action == 'retry-deletion' else None
-                operator = OperatorV1(factory, allowed_actors={args.actor}, erasure_key=key)
-                request = CancelAccountRequest(actor=args.actor, operation_id=str(args.operation_id),
-                    principal_id=args.principal, deletion_id=args.deletion_id)
-                method = getattr(operator, args.action.split('-')[0] + '_account_deletion')
-                return method(request)
-            return maintain(factory,limit=args.limit)
-        finally:engine.dispose()
-    if args.local_operator:raise LifecycleCLIError('lifecycle commands require a human management connection; operator purge remains separately available')
-    selected=selected_for_cli(args)
-    if selected is None:raise LifecycleCLIError('choose an enrolled connection')
-    name,entry,profile=selected
+    if args.command=='account' and not getattr(args,'resume_operation',None):
+        # Like the project commands: the management connection paired with the chosen one.
+        from contitext.project_cli import management_connection
+        args.connection=management_connection(args,'account')[0]
+    name,entry,profile=selected_for_cli(args)
     remote=Remote(profile)
     from contitext.management_identity import inspect_management
     asyncio.run(inspect_management(profile,timeout=5))
@@ -200,9 +166,16 @@ def run(args):
         state=remote.request('GET',path+'/lifecycle',params={'operation':operation_name})
         if args.dry_run:return {**prefix,**state}
         if destructive:
-            emit(args, {**prefix, **state}, preview=True)
-            confirm_exact(reference,args.confirm)
-            if args.action=='purge':confirm_exact(reference,args.purge_confirm,label='Permanently purge; confirm again',option='--purge-confirm')
+            describe=getattr(args,'describe',None)
+            if describe and not getattr(args,'json',False):
+                if args.confirm is None:  # Only before a question; --confirm already said yes.
+                    print('\n'.join(describe(state)),file=sys.stderr)
+            else:
+                emit(args, {**prefix, **state}, preview=True)
+            typed=getattr(args,'typed',None)
+            confirm_exact(reference,args.confirm,label='Confirm',typed=typed)
+            if args.action=='purge':confirm_exact(reference,args.purge_confirm,
+                label='Purging cannot be undone; confirm again',option='--purge-confirm',typed=typed)
         operation=args.operation_id or uuid4()
         body=Change(operation_id=operation,expected_revision=state['lifecycle_revision'],
             expected_membership_revision=state['membership_revision'],expected_access_revision=state['access_revision'],
@@ -210,8 +183,12 @@ def run(args):
             remove_members=getattr(args,'remove_members',False)).model_dump(mode='json')
         path+='/'+args.action
     saved=saved_request(args.connections_file,profile['_contitext'],reference,args.action,operation,body)
-    print(f'Saved operation {operation}: {saved}',file=sys.stderr)
-    result=remote.request('POST',path,body=body)
+    try:
+        result=remote.request('POST',path,body=body)
+    except LifecycleCLIError as error:
+        if 'not confirmed' in str(error):
+            raise LifecycleCLIError(f'{error}; the request is saved in {saved}') from None
+        raise
     if result.get('operation_id',result.get('deletion_id'))!=str(operation):
-        raise LifecycleCLIError('operation response was not confirmed; preserve the saved request')
+        raise LifecycleCLIError(f'operation response was not confirmed; the request is saved in {saved}')
     return {**prefix,**result,'saved_request':str(saved)}

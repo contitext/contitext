@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Check installed public REST routes and their unauthenticated boundary."""
+"""Check that a deployed server's management routes refuse unauthenticated calls.
+
+The reviewed route list itself is compared with the REST contract snapshot by
+tests/test_integration_contract.py; a deployed server does not publish its schema.
+"""
 import argparse
-import json
 from urllib.error import HTTPError
 from urllib.request import Request,urlopen
 
@@ -16,17 +19,12 @@ WORKSPACE_ROUTES={
     '/v1/management/workspaces/{workspace}/purge':{'post'},
     '/v1/management/workspaces/{workspace}/members':{'get','put'},
     '/v1/management/workspaces/{workspace}/self':{'get'},
+    '/v1/management/workspaces/{workspace}/people':{'get'},
     '/v1/management/workspaces/{workspace}/leave':{'post'},
 }
 
 
 def check(base_url):
-    with urlopen(base_url+'/openapi.json',timeout=10) as response:
-        schema=json.load(response)
-    paths=schema['paths']
-    assert not any(word in path for path in paths for word in ('/admin','/credentials','/principals'))
-    actual={path:set(methods) for path,methods in paths.items() if '/workspaces' in path}
-    assert actual==WORKSPACE_ROUTES, 'unexpected workspace administration route or method'
     for path,methods in WORKSPACE_ROUTES.items():
         target=path.replace('{workspace}','synthetic-unknown-workspace')
         for method in methods:
@@ -36,7 +34,12 @@ def check(base_url):
                 with urlopen(request,timeout=10):raise AssertionError('unauthenticated workspace operation succeeded')
             except HTTPError as error:
                 assert error.code==401, 'workspace route must require authentication'
-    print('Public REST workspace routes and authentication boundary passed')
+    for path in ('/openapi.json','/docs','/v1/admin','/v1/credentials','/v1/principals'):
+        try:
+            with urlopen(base_url+path,timeout=10):raise AssertionError(f'{path} must not be served')
+        except HTTPError as error:
+            assert error.code in (401,404), f'{path} answered {error.code}'
+    print('Management routes refuse unauthenticated calls; no schema or operator routes are served')
 
 
 if __name__=='__main__':

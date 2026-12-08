@@ -47,7 +47,7 @@ class ProjectResolver:
         parts = reference.split("/")
         if len(parts) == 1:
             if self.compatibility_workspace is None:
-                raise ValueError("use workspace/project; bare IDs require CONTITEXT_COMPATIBILITY_WORKSPACE")
+                raise ValueError("use a full workspace/project reference, such as personal/notes")
             parts.insert(0, self.compatibility_workspace)
         if len(parts) != 2:
             raise ValueError("use workspace/project")

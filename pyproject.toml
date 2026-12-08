@@ -5,7 +5,7 @@ backend-path = ["."]
 
 [project]
 name = "contitext"
-version = "0.12.0"
+version = "0.13.0"
 description = "Project continuity for AI agents: state, decisions, checkpoints, and handoffs."
 readme = "README.md"
 license = "Apache-2.0"
@@ -43,8 +43,6 @@ Documentation = "https://github.com/contitext/contitext/blob/main/docs/installat
 
 [project.scripts]
 contitext = "contitext.cli:main"
-contitext-admin = "contitext.admin:main"
-contitext-api = "contitext.cli:serve"
 contitext-mcp = "contitext.mcp_server:main"
 contitext-mcp-smoke = "contitext.mcp_smoke:main"
 

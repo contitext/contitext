@@ -5,13 +5,13 @@ import subprocess
 from pathlib import Path
 
 PACKAGED_MARKDOWN = {'integrations/PROJECT-CONTEXT-PROTOCOL.md'}
-HEAVY_NAMES = {'pyproject.toml','MANIFEST.in','build_backend.py','server.json','compose.yaml','compose.yml','.dockerignore','tests/python314-compatibility.txt'}
+HEAVY_NAMES = {'pyproject.toml','MANIFEST.in','build_backend.py','compose.yaml','compose.yml','.dockerignore','tests/python314-compatibility.txt'}
 
 
 def scope(paths, *, event):
     docs = bool(paths) and all((p.startswith('docs/') or p.endswith('.md')) and p not in PACKAGED_MARKDOWN and not p.startswith('src/') for p in paths)
     full = event in {'schedule','workflow_dispatch'} or event == 'push' and not docs
-    heavy = full or any(p in HEAVY_NAMES or p.startswith(('Dockerfile','.github/workflows/','src/contitext/migrations/','npm/','scripts/')) or p.endswith(('requirements.txt','constraints.txt')) for p in paths)
+    heavy = full or any(p in HEAVY_NAMES or p.startswith(('Dockerfile','.github/workflows/','src/contitext/migrations/','scripts/')) or p.endswith(('requirements.txt','constraints.txt')) for p in paths)
     matrix = {'include': ([{'python':p,'dependencies':'latest','postgres':g} for p in ('3.11','3.12','3.13','3.14') for g in ('16','18')]
         + [{'python':'3.14','dependencies':'compatibility-floor','postgres':'16'}]) if full else [{'python':'3.13','dependencies':'latest','postgres':'18'}]}
     return {'docs_only':str(docs and not full).lower(),'full':str(full).lower(),'heavy':str(heavy and not docs or full).lower(), 'matrix':json.dumps(matrix,separators=(',',':'))}

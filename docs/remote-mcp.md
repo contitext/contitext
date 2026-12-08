@@ -1,5 +1,10 @@
 # Remote MCP
 
+> **Not a self-hosting path.** This page documents how Core runs as a separately
+> operated service with its own PostgreSQL, as Contitext Cloud does. Self-hosted
+> servers use the Docker Compose deployment in [self-hosting](self-hosting.md),
+> which is the only supported self-hosting shape from 0.13.
+
 Core can run as an authenticated MCP resource server independently of an operator
 application. Install the pinned release, rehearse against an isolated database, apply migrations with
 a trusted migration role, and configure a limited runtime database role.
@@ -8,8 +13,8 @@ a trusted migration role, and configure a limited runtime database role.
 contitext --env-file /absolute/private/remote.env mcp-http --host 127.0.0.1 --port 8000
 ```
 
-Starting remote MCP is explicit. Installation does not start a listener. Existing
-`contitext mcp` (stdio) and `serve` (REST) retain their commands.
+Starting remote MCP is explicit. Installation does not start a listener. MCP over
+HTTP is the only server transport from 0.13; the REST API was removed.
 
 ## Configuration
 
@@ -17,7 +22,7 @@ Starting remote MCP is explicit. Installation does not start a listener. Existin
 | --- | --- |
 | `DATABASE_URL` | Runtime PostgreSQL connection, separate from migration/operator access |
 | `CONTITEXT_RESOURCE_URL` | Canonical HTTPS resource URL ending in `/mcp` |
-| `CONTITEXT_ISSUER_URL` | Trusted authorization server issuer |
+| `CONTITEXT_ISSUER_URL` | Optional: trusted authorization server issuer, required only with token introspection for externally issued tokens |
 | `CONTITEXT_INTROSPECTION_URL` | Explicit RFC 7662 endpoint; omit for Core credentials only |
 | `CONTITEXT_INTROSPECTION_CLIENT_ID` | Resource server's introspection client ID |
 | `CONTITEXT_INTROSPECTION_CLIENT_SECRET` | Private introspection credential |

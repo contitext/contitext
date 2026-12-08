@@ -37,6 +37,8 @@ def grant_runtime_access(connection,role: str):
     for table in ('projects', 'workspaces'):
         connection.execute(text(f'GRANT UPDATE (id, lifecycle_state, lifecycle_restore_state, lifecycle_changed_at, lifecycle_changed_by, lifecycle_revision, purge_after) ON TABLE public.{table} TO {quoted}'))
         connection.execute(text(f'GRANT DELETE ON TABLE public.{table} TO {quoted}'))
+    # Owners rename a project's display name; its reference and history never change.
+    connection.execute(text(f'GRANT UPDATE (display_name) ON TABLE public.projects TO {quoted}'))
     connection.execute(text(f'GRANT UPDATE (config_revoked_at, deletion_requested_at, deletion_execute_after, deletion_request_id) ON TABLE public.principals TO {quoted}'))
     for table in ('credentials', 'external_grants', 'actor_delegations'):
         connection.execute(text(f'GRANT UPDATE (revoked_at, workspace_ids, project_ids) ON TABLE public.{table} TO {quoted}'))

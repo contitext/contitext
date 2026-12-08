@@ -14,6 +14,7 @@ from contitext.resolution import (
     load_mappings, read_local_json, select_mapping,
 )
 from contitext.session_client import resolve_with_client
+from stdio_server import stdio_server
 
 
 def mapping(kind, match, project='team/alpha'):
@@ -183,8 +184,7 @@ def test_real_stdio_preview_bind_and_manual_override(migrated_database_url, monk
     from test_cli import cli, BIN_DIR
     monkeypatch.setenv('DATABASE_URL', migrated_database_url)
     config = tmp_path / 'server.env'
-    assert cli('init', '--project', 'alpha', '--output', str(config), cwd=tmp_path).returncode == 0
-    assert cli('--env-file', str(config), 'admin', 'seed', '--if-empty', cwd=tmp_path).returncode == 0
+    stdio_server(config, project='alpha')
     connection = client_config(NS(compose=None, config_file=str(config), executable=str(BIN_DIR/'contitext'),
                                   ssh=None, credential_file=None))['mcpServers']['contitext']
     config_json = tmp_path/'client.json'; config_json.write_text(json.dumps(connection))

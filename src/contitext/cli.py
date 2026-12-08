@@ -1,4 +1,9 @@
-"""Public command line entry points, including migrations in installed wheels."""
+"""Public command line.
+
+Users work with connections, projects, context and sharing; everything that
+needs direct database access lives under ``contitext server`` and runs on the
+server. Commands used only by agent integrations stay out of ``--help``.
+"""
 
 from __future__ import annotations
 
@@ -21,76 +26,135 @@ def migrate() -> None:
     command.upgrade(config, "head")
 
 
-def serve() -> None:
-    """Compatibility entry point for the original contitext-api executable."""
-    main(["serve", *sys.argv[1:]])
+# Renamed commands keep working for one release and say what to type instead.
+# Each entry: old leading words -> new leading words.
+RENAMED = {
+    ("update-check",): ("upgrade", "--check"),
+    ("doctor",): ("server", "status"),
+    ("migrate",): ("server", "upgrade"),
+    ("upgrade-check",): ("server", "upgrade", "--check"),
+    ("maintenance",): ("server", "maintenance"),
+    ("instance",): ("server", "instance"),
+    ("mcp-http",): ("server", "run"),
+    ("credential", "list"): ("server", "credential", "list"),
+    ("credential", "revoke"): ("server", "credential", "revoke"),
+    ("credential", "import-config"): ("server", "credential", "import-config"),
+    ("project", "package"): ("project", "export"),
+    ("project", "package-verify"): ("project", "verify"),
+    ("project", "trash", "list"): ("project", "trash"),
+}
+# Removed commands: what to use instead.
+REMOVED = {
+    "init": "contitext server install",
+    "serve": "contitext server run (the REST API was removed; use MCP over HTTP)",
+    "principal": "contitext server user add|list",
+    "access": "contitext share",
+    "workspace": "contitext server user add NAME --workspace W, or contitext share",
+    "admin": "contitext server install (the first-run seed) or contitext server user add",
+    "credential": "contitext server credential issue USER --output FILE",
+}
+
+
+def rewrite(argv: list[str]) -> list[str]:
+    """Translate a renamed command, printing one notice; leave everything else."""
+    # Global options precede the command.
+    index = 0
+    while index < len(argv) and argv[index].startswith("-"):
+        index += 2 if argv[index] in {"--connections-file", "--env-file"} else 1
+    if argv[index:index + 1] == ["--local-operator"]:
+        index += 1
+    head = argv[index:]
+    for old, new in sorted(RENAMED.items(), key=lambda item: -len(item[0])):
+        if tuple(head[:len(old)]) == old:
+            print(f"Note: `contitext {' '.join(old)}` is now `contitext {' '.join(new)}`.", file=sys.stderr)
+            rest = [a for a in head[len(old):] if a != "--local-operator"]
+            prefix = [a for a in argv[:index] if a != "--local-operator"]
+            return prefix + list(new) + rest
+    if head[:2] == ["project", "update"]:
+        raise SystemExit('contitext: `project update` was removed in 0.13. Use: contitext project rename PROJECT "New name"')
+    if head and head[0] in REMOVED and not (head[0] == "credential" and len(head) > 1 and head[1] in {"list", "revoke", "import-config"}):
+        raise SystemExit(f"contitext: `{head[0]}` was removed in 0.13. Use: {REMOVED[head[0]]}")
+    return argv
+
+
+def _only_global_options(argv):
+    """True when no command was given, as in plain `contitext`."""
+    index = 0
+    while index < len(argv) and argv[index] in {"--connections-file", "--env-file", "--json"}:
+        index += 1 if argv[index] == "--json" else 2
+    return index >= len(argv)
 
 
 def build_parser():
+    from contitext.cli_output import program_name
     parser = ArgumentParser(
-        prog="contitext",
-        description=(
-            "Project continuity for AI agents.\n"
-            "Use 'contitext COMMAND --help' to discover its subcommands and options."
-        ),
+        prog=program_name() or "contitext",
+        description="Project continuity for AI agents.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
-            "Common commands (configured service):\n"
-            "  contitext project list\n"
-            "  contitext project show WORKSPACE/PROJECT\n"
-            '  contitext project create WORKSPACE/PROJECT --name "My Project"\n'
-            "  contitext doctor\n"
+            "Getting started:\n"
+            "  contitext setup                     what to do next on this computer\n"
+            "  contitext connection list           where your projects live\n"
+            "  contitext project list              your projects\n"
+            "  contitext context show PROJECT      latest handoff, decisions and questions\n"
             "\n"
-            "Explore a command group, then a specific action:\n"
-            "  contitext project --help\n"
-            "  contitext project list --help\n"
-            "  contitext COMMAND SUBCOMMAND --help\n"
+            "In a chat, the same words without the group: `contitext: list`,\n"
+            "`contitext: search TEXT`, `contitext: record decision TEXT`.\n"
             "\n"
-            "To supply service configuration explicitly:\n"
-            "  contitext --env-file /absolute/private.env project list"
+            "On a self-hosted server: contitext server --help\n"
+            "Details for any command: contitext COMMAND --help"
         ),
     )
     parser.add_argument("--version", action=VersionAction, version=version("contitext"))
-    parser.add_argument("--env-file", type=Path, action="append", default=[], help="Explicit dotenv file; repeat for ordered overrides. Never loaded implicitly.")
     from contitext.connections import default_registry
-    parser.add_argument('--connections-file', type=Path, default=default_registry(), help='Private named-connection registry.')
-    parser.add_argument('--local-operator', action='store_true', help='Explicitly use trusted local database operations instead of named connection selection.')
+    parser.add_argument("--connections-file", type=Path, default=default_registry(), help=argparse.SUPPRESS)
+    # Private dotenv for a self-run stdio server or reader: `contitext --env-file F mcp`.
+    parser.add_argument("--env-file", type=Path, action="append", default=[], help=argparse.SUPPRESS)
     commands = parser.add_subparsers(dest="command", required=True, title="commands", metavar="COMMAND")
+
+    from contitext.connections import add_arguments as add_connections
+    add_connections(commands)
+    from contitext.project_cli import add_arguments as add_projects
+    add_projects(commands)
+    from contitext.context_cli import add_arguments as add_context
+    add_context(commands)
+    from contitext.share_cli import add_arguments as add_share
+    add_share(commands)
+    from contitext.agents_cli import arguments as add_agents
+    add_agents(commands)
+    commands.add_parser("setup", help="Where this computer stands, and the next command to run.")
+    from contitext.lifecycle_cli import add_arguments as add_lifecycle
+    add_lifecycle(commands)
     from contitext.version_cli import arguments as version_arguments
     version_arguments(commands)
     from contitext.local_upgrade import arguments as upgrade_arguments
     upgrade_arguments(commands)
-    from contitext.onboarding import add_arguments
-    add_arguments(commands.add_parser("init", help="Create private configuration and an initial project seed."))
-    from contitext.admin import add_management_commands
-    add_management_commands(commands)
-    from contitext.connections import add_arguments as add_connections
-    add_connections(commands)
+    from contitext.server_cli import add_arguments as add_server
+    add_server(commands)
+
+    # Agent integrations and internal entry points: intentionally not listed.
+    add_internal(commands)
+    # 0.12 spelling with explicit revisions; hidden, kept for scripts until 0.14.
     from contitext.sharing_cli import add_arguments as add_sharing
     add_sharing(commands)
-    from contitext.lifecycle_cli import add_arguments as add_lifecycle
-    add_lifecycle(commands)
-    instance = commands.add_parser('instance', help='Inspect or fork a trusted local Core deployment identity.')
-    instance_commands = instance.add_subparsers(dest='instance_action', required=True)
-    instance_commands.add_parser('show')
-    fork = instance_commands.add_parser('fork', help='Assign an independent offline clone a new identity; stop all serving processes first.')
-    fork.add_argument('--expect-instance', required=True)
-    from contitext.credentials import add_arguments as add_credentials
-    add_credentials(commands)
-    plugins = commands.add_parser('plugins', help='Export optional native runtime adapters for review.')
-    plugin_commands = plugins.add_subparsers(dest='plugin_action', required=True)
-    plugin_export = plugin_commands.add_parser('export')
-    plugin_export.add_argument('--client', choices=['hermes','openclaw','opencode'], required=True)
-    plugin_export.add_argument('--output', type=Path, required=True)
-    plugin_export.add_argument('--connection', type=Path, required=True)
-    plugin_export.add_argument('--mappings', type=Path, required=True)
-    plugin_export.add_argument('--checkpoints', action='store_true')
-    plugin_export.add_argument('--state-dir', type=Path)
-    plugin_export.add_argument('--dry-run', action='store_true')
-    hooks = commands.add_parser("hooks", help="Install opt-in session start hooks.")
+    return parser
+
+
+def add_internal(commands) -> None:
+    from contitext.hook_contracts import CLIENTS, PLUGIN_CLIENTS
+    plugins = commands.add_parser("plugins")
+    plugin_commands = plugins.add_subparsers(dest="plugin_action", required=True)
+    plugin_export = plugin_commands.add_parser("export")
+    plugin_export.add_argument("--client", choices=["hermes", "openclaw", "opencode"], required=True)
+    plugin_export.add_argument("--output", type=Path, required=True)
+    plugin_export.add_argument("--connection", type=Path, required=True)
+    plugin_export.add_argument("--mappings", type=Path, required=True)
+    plugin_export.add_argument("--checkpoints", action="store_true")
+    plugin_export.add_argument("--state-dir", type=Path)
+    plugin_export.add_argument("--dry-run", action="store_true")
+    hooks = commands.add_parser("hooks")
     hook_commands = hooks.add_subparsers(dest="hook_action", required=True)
     hook_install = hook_commands.add_parser("install")
-    from contitext.hook_contracts import CLIENTS, PLUGIN_CLIENTS
     hook_install.add_argument("--client", choices=CLIENTS, required=True)
     hook_install.add_argument("--config", type=Path, required=True, help="Explicit client hooks/settings JSON to merge.")
     hook_install.add_argument("--connection", type=Path, required=True)
@@ -98,20 +162,20 @@ def build_parser():
     hook_install.add_argument("--dry-run", action="store_true")
     hook_install.add_argument("--checkpoints", action="store_true", help="Opt in to candidate progress capture and durable retry.")
     hook_install.add_argument("--state-dir", type=Path)
-    hook_install.add_argument('--timeout', dest='worker_timeout', type=float, help='Explicit worker budget in seconds (0.1–10); runtime end deadlines still apply.')
+    hook_install.add_argument("--timeout", dest="worker_timeout", type=float, help="Explicit worker budget in seconds (0.1–10); runtime end deadlines still apply.")
     hook_status = hook_commands.add_parser("status")
     hook_status.add_argument("--state-dir", type=Path, required=True)
-    hook_disable = hook_commands.add_parser('disable', help='Remove only generated hooks for this client.')
-    hook_disable.add_argument('--client', choices=CLIENTS, required=True)
-    hook_disable.add_argument('--config', type=Path, required=True)
-    hook_disable.add_argument('--dry-run', action='store_true')
-    hook_doctor = hook_commands.add_parser('doctor', help='Read-only configuration and MCP connectivity checks.')
-    hook_doctor.add_argument('--client', choices=CLIENTS, required=True)
-    hook_doctor.add_argument('--config', type=Path, required=True)
-    hook_doctor.add_argument('--connection', type=Path, required=True)
-    hook_doctor.add_argument('--mappings', type=Path, required=True)
-    hook_doctor.add_argument('--state-dir', type=Path)
-    hook_doctor.add_argument('--timeout', type=float, default=3)
+    hook_disable = hook_commands.add_parser("disable", help="Remove only generated hooks for this client.")
+    hook_disable.add_argument("--client", choices=CLIENTS, required=True)
+    hook_disable.add_argument("--config", type=Path, required=True)
+    hook_disable.add_argument("--dry-run", action="store_true")
+    hook_doctor = hook_commands.add_parser("doctor", help="Read-only configuration and MCP connectivity checks.")
+    hook_doctor.add_argument("--client", choices=CLIENTS, required=True)
+    hook_doctor.add_argument("--config", type=Path, required=True)
+    hook_doctor.add_argument("--connection", type=Path, required=True)
+    hook_doctor.add_argument("--mappings", type=Path, required=True)
+    hook_doctor.add_argument("--state-dir", type=Path)
+    hook_doctor.add_argument("--timeout", type=float, default=3)
     for action in ("flush", "checkpoint"):
         operation = hook_commands.add_parser(action)
         operation.add_argument("--client", choices=CLIENTS + PLUGIN_CLIENTS, required=True)
@@ -122,8 +186,7 @@ def build_parser():
         operation.add_argument("--conversation-id", help="Required stable conversation ID for Cursor or Hermes.")
         operation.add_argument("--source-id", help="Stable milestone identifier for an explicit intermediate candidate.")
         operation.add_argument("--task-id")
-
-    mappings = commands.add_parser("mapping", help="Manage explicit local workspace/project mappings.")
+    mappings = commands.add_parser("mapping")
     mapping_commands = mappings.add_subparsers(dest="mapping_action", required=True)
     for action in ("add", "list", "remove"):
         mapping = mapping_commands.add_parser(action)
@@ -135,7 +198,7 @@ def build_parser():
             selector.add_argument("--directory", type=Path)
         if action == "add":
             mapping.add_argument("--project", required=True, help="Qualified workspace/project reference.")
-    resolve = commands.add_parser("resolve", help="Preview an authorized explicit mapping; optionally bind only an unbound scope.")
+    resolve = commands.add_parser("resolve")
     resolve.add_argument("--mappings", type=Path, required=True)
     resolve.add_argument("--connection", type=Path, required=True)
     resolve.add_argument("--cwd", type=Path, required=True)
@@ -143,61 +206,69 @@ def build_parser():
     resolve.add_argument("--session-id", required=True)
     resolve.add_argument("--bind", action="store_true", help="Opt in to atomic bind-if-unbound; never replace an existing binding.")
     resolve.add_argument("--timeout", type=float, default=5, help="Total connection/resolve timeout in seconds (0.1–30).")
-    reader = commands.add_parser("export", help="Export an authenticated Markdown reading copy without changing the database.")
+    reader = commands.add_parser("export")
     reader.add_argument("--output", type=Path, required=True, help="Dedicated empty or managed reading folder; parent must exist.")
     reader.add_argument("--project", action="append", help="Explicit project ID; repeat to select several. Default: all accessible projects.")
     reader.add_argument("--watch", type=int, metavar="SECONDS", help="Refresh repeatedly; minimum 10 seconds. Otherwise export once.")
-    upgrade = commands.add_parser("upgrade-check", help="Read-only upgrade inventory and integrity comparison; does not migrate or fence writers.")
-    snapshot = upgrade.add_mutually_exclusive_group()
-    snapshot.add_argument("--snapshot", type=Path, help="Save a new private integrity baseline; refuses to overwrite.")
-    snapshot.add_argument("--compare", type=Path, help="Compare normalized data and effective permissions with a saved baseline.")
-    diagnostics = commands.add_parser("doctor", help="Check configuration, database, MCP identity, and access without writing.")
-    diagnostics.add_argument("--undeliverable", action="store_true", help="Show private undeliverable directories and reason counts; never replay writes.")
-    client = commands.add_parser("client-config", help="Print generic MCP client JSON without embedding secrets.")
+    client = commands.add_parser("client-config")
     transport = client.add_mutually_exclusive_group(required=True)
     transport.add_argument("--connection", type=Path, help="Existing stdio or HTTP connection profile.")
+    transport.add_argument("--config-file", help="Absolute private dotenv of a self-run stdio server.")
     client.add_argument("--bridge", action="store_true", help="Generate a resilient local stdio connector entry.")
-    transport.add_argument("--compose", help="Absolute Compose directory on the server.")
-    transport.add_argument("--config-file", help="Absolute dotenv path on the server.")
-    client.add_argument("--executable", default="contitext", help="Installed executable path on the server.")
-    client.add_argument("--ssh", help="Optional existing SSH host alias or user@host.")
-    client.add_argument("--compose-project", help="Compose project name when deployment uses --project-name/-p.")
-    client.add_argument("--credential-file", help="Absolute private token dotenv path on the server; overrides the shared client's token.")
-    commands.add_parser("migrate", help="Apply database migrations.")
-    api = commands.add_parser("serve", help="Run the REST API.")
-    api.add_argument("--host", default="127.0.0.1")
-    api.add_argument("--port", type=int, default=8000)
-    commands.add_parser("mcp", help="Run the stdio MCP server.")
-    connector = commands.add_parser("connect", help="Keep a local MCP session alive across remote disconnections.")
+    client.add_argument("--executable", default="contitext", help="Installed executable path for --config-file.")
+    client.add_argument("--credential-file", help="Absolute private token dotenv; overrides the shared token.")
+    commands.add_parser("mcp")
+    connector = commands.add_parser("connect")
     connector.add_argument("--connection", type=Path, required=True)
-    remote = commands.add_parser("mcp-http", help="Run explicitly configured authenticated remote MCP.")
-    remote.add_argument("--host", default="127.0.0.1")
-    remote.add_argument("--port", type=int, default=8000)
-    commands.add_parser(
-        "mcp-smoke", help="Check all eight MCP tools using synthetic data.",
-        description="Check MCP in a test deployment; writes synthetic records and creates a project.",
-    )
-    admin = commands.add_parser("admin", help="Administer projects, principals, and access.")
-    admin_commands = admin.add_subparsers(dest="admin_command", required=True)
-    seed = admin_commands.add_parser("seed", help="Apply the configured seed document.")
-    seed.add_argument("--if-empty", action="store_true")
-    return parser
+    commands.add_parser("mcp-smoke")
 
 
 def main(argv: list[str] | None = None) -> None:
+    from contitext.cli_output import ProgramName, program_name
+    name = program_name()
+    streams = sys.stdout, sys.stderr
+    if name:
+        commands = [*next(a for a in build_parser()._actions
+                          if isinstance(a, argparse._SubParsersAction)).choices,
+                    *(old[0] for old in RENAMED), *REMOVED, "COMMAND"]
+        sys.stdout, sys.stderr = (ProgramName(s, name, commands) for s in streams)
+    try:
+        _main(argv)
+    except SystemExit as exit:
+        # A message given to SystemExit is printed after main returns, past the renaming streams.
+        if name and isinstance(exit.code, str):
+            exit.code = sys.stderr.rename(exit.code)
+        raise
+    finally:
+        sys.stdout, sys.stderr = streams
+
+
+def _main(argv):
+    argv = rewrite(list(sys.argv[1:] if argv is None else argv))
+    if _only_global_options(argv):
+        argv = [*argv, "setup"]
     parser = build_parser()
-    argv = list(sys.argv[1:] if argv is None else argv)
     output_arguments(parser, argv)
     args = parser.parse_args(argv)
-    if args.command == "resolve" and not 0.1 <= args.timeout <= 30:
+    parser.usage_on_error = False
+    try:
+        dispatch(parser, args)
+    except KeyboardInterrupt:
+        raise SystemExit(130) from None
+
+
+def dispatch(parser, args) -> None:
+    command = args.command
+    if command == "resolve" and not 0.1 <= args.timeout <= 30:
         parser.error("--timeout must be between 0.1 and 30 seconds")
-    if args.command == "export" and args.watch is not None and args.watch < 10:
+    if command == "export" and args.watch is not None and args.watch < 10:
         parser.error("--watch must be at least 10 seconds")
-    if args.command == 'upgrade':
+    if args.env_file and command not in {"mcp", "export", "server", "mcp-smoke"}:
+        parser.error("--env-file is only for a self-run stdio server: contitext --env-file FILE mcp")
+    if command == "upgrade":
+        if getattr(args, "check", False):
+            return run_version(parser, args)
         from contitext.local_upgrade import run as run_upgrade
-        # Local upgrades never load dotenv credentials, routes or database settings.
-        if args.env_file or args.local_operator:
-            parser.error('upgrade is local and does not accept service configuration')
         raise SystemExit(run_upgrade(args))
     for env_file in args.env_file:
         from dotenv import dotenv_values
@@ -208,101 +279,123 @@ def main(argv: list[str] | None = None) -> None:
         except (OSError, UnicodeError):
             parser.error("cannot read configuration file")
         os.environ.update({key: value for key, value in values.items() if value is not None})
-    if args.command in {'version', 'update-check'}:
-        from contitext.version_cli import run as run_version
-        from contitext.resolution import ResolutionError
+    if command == "version":
+        return run_version(parser, args)
+    if command == "server":
+        from contitext.server_cli import run as run_server, errors
+        from sqlalchemy.exc import SQLAlchemyError
         try:
-            run_version(args)
-        except (ResolutionError, OSError, ValueError, TimeoutError) as error:
-            parser.error(str(error) if isinstance(error, (ResolutionError, ValueError)) else 'version probe unavailable')
+            result = run_server(args)
+        except errors() as exc:
+            parser.error(str(exc))
+        except SQLAlchemyError:
+            parser.error("database operation failed; check that the deployment is running and migrated "
+                         "(contitext server status)")
+        if args.server_action != "run":
+            emit(args, result)
+            if args.server_action in {"status"} and result.get("ok") is False:
+                raise SystemExit(1)
+            if args.server_action == "upgrade" and not result.get("ok", True):
+                raise SystemExit(1)
+            if args.server_action == "maintenance" and (result.get("errors") or result.get("accounts_blocked", 0)):
+                raise SystemExit(1)
         return
-    if getattr(args, 'lifecycle', False):
+    if getattr(args, "lifecycle", False):
         from contitext.lifecycle_cli import run as run_lifecycle
         from contitext.resolution import ResolutionError
-        from contitext.auth import AuthenticationError
-        from contitext.audit import AuditUnavailableError
-        from contitext.service import WriterFencedError
-        from sqlalchemy.exc import SQLAlchemyError
         try:
-            result = run_lifecycle(args)
-            emit(args, result)
-            if args.command == 'maintenance' and (result.get('errors') or result.get('accounts_blocked', 0)):
-                raise SystemExit(1)
-        except (ResolutionError, ValueError, OSError, AuthenticationError) as error:
+            emit(args, run_lifecycle(args))
+        except (ResolutionError, ValueError, OSError) as error:
             parser.error(str(error))
-        except (SQLAlchemyError, AuditUnavailableError, WriterFencedError):
-            parser.error('lifecycle storage is unavailable; check migrations and preserve saved requests')
         return
-    if args.command == 'project' and args.action in {'package','package-verify','import','import-maintenance'}:
-        from contitext.package_cli import run as run_portability
+    if command == "setup":
+        from contitext.setup_guide import document
+        emit(args, document(args.connections_file))
+        return
+    if command == "agents":
+        from contitext.agents_cli import run as run_agents
+        from contitext.agent_jsonc import InstallError
         from contitext.resolution import ResolutionError
-        from contitext.auth import AuthenticationError, GrantDeniedError, ProjectNotFoundError
-        from contitext.config import ConfigurationError
-        from contitext.limits import ResourceLimitError
-        from contitext.service import WriterFencedError
-        from sqlalchemy.exc import SQLAlchemyError
         try:
-            result = run_portability(args)
-            emit(args, result)
-            if args.action == 'import-maintenance' and (result.get('errors') or result.get('accounts_blocked', 0)):
-                raise SystemExit(1)
-        except (ResolutionError, ValueError, AuthenticationError, GrantDeniedError, ProjectNotFoundError,
-                ConfigurationError, ResourceLimitError, WriterFencedError) as error:
-            parser.error(str(error))
-        except SQLAlchemyError:
-            parser.error('portability database operation failed; inspect the import status and schema before retrying')
-        except OSError:
-            parser.error('cannot access package or private resume state; check paths, ownership and free space')
+            result = run_agents(args)
+        except (InstallError, ResolutionError, ValueError, OSError) as error:
+            parser.error(str(error) if isinstance(error, (InstallError, ResolutionError, ValueError))
+                         else "cannot read or write an agent configuration file; nothing was changed")
+        emit(args, result)
         return
-    if args.command == 'sharing':
+    if command == "share":
+        from contitext.share_cli import run as run_share
+        from contitext.resolution import ResolutionError
+        from contitext.tunnel import TunnelError
+        try:
+            result = run_share(args)
+        except (ResolutionError, TunnelError, ValueError) as error:
+            parser.error(str(error))
+        except (EOFError, KeyboardInterrupt):
+            parser.error("nothing changed")
+        emit(args, result)
+        return
+    if command == "sharing":
         from contitext.sharing_cli import run as run_sharing
         from contitext.resolution import ResolutionError
+        print("`contitext sharing` is now `contitext share`, which takes account names; "
+              "see: contitext share --help", file=sys.stderr)
         try:
             emit(args, run_sharing(args))
         except (ResolutionError, OSError, ValueError) as error:
             parser.error(str(error))
         return
-    if args.command == 'connection':
+    if command == "connection":
         from contitext.connections import manage as manage_connections
         from contitext.resolution import ResolutionError
+        from contitext.tunnel import TunnelError
         try:
-            emit(args, manage_connections(args))
-        except (ResolutionError, OSError, ValueError) as error:
+            result = manage_connections(args)
+        except (ResolutionError, TunnelError, OSError, ValueError) as error:
             parser.error(str(error))
+        except (EOFError, KeyboardInterrupt):
+            parser.error("not added")
+        emit(args, result)
+        if args.connection_action == "check" and not result["ok"]:
+            raise SystemExit(1)
         return
-    if args.command in {'project', 'workspace', 'principal', 'access', 'credential', 'export', 'migrate', 'admin', 'instance'}:
-        from contitext.connections import selected_for_cli, remote_project, all_projects, selection_metadata
+    if command == "context":
+        from contitext.context_cli import run as run_context
         from contitext.resolution import ResolutionError
+        from contitext.tunnel import TunnelError
         try:
-            if args.command == 'project' and args.action == 'list' and args.all:
-                if args.local_operator:
-                    raise ResolutionError('--all lists named connections; it cannot be combined with --local-operator')
-                import asyncio
-                emit(args, asyncio.run(all_projects(args)))
-                return
-            selected = selected_for_cli(args)
-            if selected is not None:
-                if args.command != 'project':
-                    raise ResolutionError('this command is a local database operation; select --local-operator explicitly or use the supported remote interface')
-                import asyncio
-                name, entry, profile = selected
-                result = asyncio.run(remote_project(args, profile))
-                metadata = selection_metadata(name, profile, args.connection_source, result.get('project_id'))
-                if 'projects' in result:
-                    result['projects'] = [{**p, 'label': f"{name} · {p['project_id']}"} for p in result['projects']]
-                emit(args, {**result, **metadata})
-                return
-        except (ResolutionError, OSError, ValueError) as error:
+            result = run_context(args)
+        except (ResolutionError, TunnelError, ValueError) as error:
             parser.error(str(error))
-    if args.command == 'plugins':
+        except KeyboardInterrupt:
+            parser.error("stopped")
+        emit(args, result)
+        return
+    if command == "project":
+        from contitext.project_cli import run as run_project
+        from contitext.resolution import ResolutionError
+        from contitext.auth import AuthenticationError, GrantDeniedError, ProjectNotFoundError
+        from contitext.limits import ResourceLimitError
+        try:
+            result = run_project(args)
+        except (ResolutionError, ValueError, AuthenticationError, GrantDeniedError, ProjectNotFoundError,
+                ResourceLimitError) as error:
+            parser.error(str(error))
+        except (EOFError, KeyboardInterrupt):
+            parser.error("nothing changed")
+        except OSError:
+            parser.error("cannot access the file or private state; check paths, ownership and free space")
+        emit(args, result)
+        return
+    if command == "plugins":
         from contitext.plugin_export import export
         from contitext.resolution import ResolutionError
         try:
             emit(args, export(args))
         except (ResolutionError, OSError, ValueError):
-            parser.error('plugin export failed; check explicit paths, private state and a new output directory')
+            parser.error("plugin export failed; check explicit paths, private state and a new output directory")
         return
-    if args.command == "connect":
+    if command == "connect":
         import asyncio
         from contitext.connector import run
         from contitext.resolution import ResolutionError
@@ -311,63 +404,21 @@ def main(argv: list[str] | None = None) -> None:
         except (ResolutionError, OSError):
             parser.error("cannot load the explicit connection profile")
         return
-    if args.command == "hooks":
-        from contitext.hook_config import install
-        from contitext.resolution import ResolutionError
-        try:
-            if args.hook_action == "install":
-                result = install(args)
-            elif args.hook_action == 'disable':
-                from contitext.hook_config import disable
-                result = disable(args)
-            elif args.hook_action == 'doctor':
-                import asyncio
-                from contitext.hook_diagnostics import doctor
-                if not 0.1 <= args.timeout <= 10:
-                    raise ResolutionError('timeout must be between 0.1 and 10 seconds')
-                result = asyncio.run(doctor(args))
-            elif args.hook_action == "status":
-                from contitext.outbox import status
-                result = status(args.state_dir)
-            else:
-                from contitext.hooks import run_supervised
-                from contitext.outbox import stage, status
-                args.timeout, args.max_bytes = 3, 12000
-                event = {"hook_event_name":"Checkpoint", "session_id":args.session_id}
-                if args.client in ('cursor','hermes'):
-                    if not args.conversation_id:
-                        raise ResolutionError('Cursor/Hermes checkpoint/flush requires --conversation-id')
-                    event['conversation_id'] = args.conversation_id
-                if args.hook_action == "checkpoint":
-                    if not args.source_id:
-                        raise ResolutionError("checkpoint requires --source-id")
-                    summary = sys.stdin.read(65537)
-                    if len(summary.encode()) > 65536 or not summary.strip():
-                        raise ResolutionError("provide a nonempty bounded summary on stdin")
-                    event.update(last_assistant_message=summary, source_id=args.source_id)
-                    if stage(args,event) is None:
-                        raise ResolutionError("no captured binding; start the session with the configured hook first")
-                run_supervised(args, json.dumps(event).encode())
-                result = status(args.state_dir)
-            emit(args, result)
-        except ResolutionError as exc:
-            parser.error(str(exc))
-        except OSError:
-            parser.error("hook configuration failed; check trusted paths, permissions and existing hooks")
-        return
-    if args.command in {"mapping", "resolve"}:
+    if command == "hooks":
+        return run_hooks(parser, args)
+    if command in {"mapping", "resolve"}:
         import asyncio
         from contitext.resolution import ResolutionError, edit_mapping
         from contitext.session_client import resolve_command
         try:
-            result = edit_mapping(args) if args.command == "mapping" else asyncio.run(resolve_command(args))
+            result = edit_mapping(args) if command == "mapping" else asyncio.run(resolve_command(args))
         except ResolutionError as exc:
             parser.error(str(exc))
         emit(args, result)
-        if args.command == "resolve" and result["status"] in {"unmatched", "ambiguous"}:
+        if command == "resolve" and result["status"] in {"unmatched", "ambiguous"}:
             raise SystemExit(1)
         return
-    if args.command == "export":
+    if command == "export":
         from contitext.reader import run
         from contitext.auth import AuthenticationError
         from contitext.config import ConfigurationError
@@ -376,98 +427,17 @@ def main(argv: list[str] | None = None) -> None:
             raise SystemExit(run(args))
         except (AuthenticationError, ConfigurationError, ValueError, OSError, ProjectionSafetyError):
             parser.error("cannot start reader; check authentication, output ownership, permissions, and configuration")
-    if args.command in {"init", "upgrade-check", "workspace", "project", "principal", "access", "credential", "doctor", "client-config", "instance"}:
-        from contitext.admin import manage
-        from contitext.config import ConfigurationError
-        from contitext.auth import AuthenticationError, ProjectNotFoundError
-        from contitext.repository import ProjectCreationConflictError
-        from contitext.service import WriterFencedError
-        from contitext.diagnostics import doctor, client_config
-        from contitext.onboarding import initialize
-        from pydantic import ValidationError
-        from sqlalchemy.exc import SQLAlchemyError
+    if command == "client-config":
+        from contitext.diagnostics import client_config
         try:
-            if args.command == "init":
-                result = initialize(args)
-            elif args.command == 'instance':
-                from contitext.config import Settings
-                from contitext.db import create_database_engine, create_session_factory
-                from contitext.instance import instance_id, fork_instance
-                engine = create_database_engine(Settings.from_env(require_auth=False).database_url)
-                try:
-                    factory = create_session_factory(engine)
-                    value = instance_id(factory) if args.instance_action == 'show' else fork_instance(factory, args.expect_instance)
-                    result = {'instance_id': str(value)}
-                finally:
-                    engine.dispose()
-            elif args.command == "upgrade-check":
-                from contitext.upgrade import inspect_upgrade, compare_snapshot, write_snapshot
-                from contitext.config import Settings
-                result = inspect_upgrade(Settings.from_env(require_auth=False).database_url)
-                if args.compare:
-                    compare_snapshot(result, args.compare)
-                if args.snapshot:
-                    write_snapshot(result, args.snapshot)
-            elif args.command == "doctor":
-                result = doctor(connections_file=args.connections_file)
-            elif args.command == "client-config":
-                result = client_config(args)
-            elif args.command == "credential":
-                from contitext.credentials import manage as manage_credentials
-                from contitext.config import Settings
-                from contitext.db import create_database_engine, create_session_factory
-                settings = Settings.from_env(require_auth=False)
-                engine = create_database_engine(settings.database_url)
-                try:
-                    result = manage_credentials(args, create_session_factory(engine))
-                    if settings.auth_mode == "config" and args.action in {"revoke", "rotate"}:
-                        result["warning"] = "Database credentials changed only. Config-mode services still require token removal from configuration and restart."
-                finally:
-                    engine.dispose()
-            else:
-                result = manage(args)
-        except FileExistsError:
-            parser.error("upgrade snapshot already exists; preserved without changes" if args.command == "upgrade-check" else "configuration already exists; preserved without changes")
-        except ValidationError:
-            parser.error("invalid identifier or empty name; check command arguments")
-        except (ValueError, ConfigurationError, AuthenticationError, ProjectNotFoundError, ProjectCreationConflictError, WriterFencedError) as exc:
+            emit(args, client_config(args))
+        except (ValueError, OSError) as exc:
             parser.error(str(exc))
-        except SQLAlchemyError:
-            parser.error("database operation failed; check connectivity, migrations, and identifiers")
-        except OSError:
-            parser.error("cannot access configuration output; check directory and permissions")
-        emit(args, result)
-        if args.command in {"doctor", "upgrade-check"} and not result["ok"]:
-            raise SystemExit(1)
         return
-    if args.command == "migrate":
-        try:
-            migrate()
-        except Exception:
-            emit(args, {"status": "error", "message": "Migration failed; check database connectivity, schema and operator configuration."}, error=True)
-            raise SystemExit(1) from None
-        emit(args, {"status": "ok", "message": "Database migrations applied."})
-    elif args.command == "serve":
-        import uvicorn
-
-        uvicorn.run(
-            "contitext.api:app_from_env", factory=True, host=args.host, port=args.port,
-            access_log=False,
-        )
-    elif args.command == "mcp-http":
-        import uvicorn
-        from contitext.remote import RemoteSettings
-        try:
-            RemoteSettings.from_env()
-        except (KeyError, ValueError):
-            parser.error("configure valid CONTITEXT_RESOURCE_URL, CONTITEXT_ISSUER_URL and optional introspection settings")
-        uvicorn.run("contitext.remote:app_from_env", factory=True, host=args.host, port=args.port,
-                    access_log=False, proxy_headers=False)
-    elif args.command == "mcp":
+    if command == "mcp":
         from contitext.mcp_server import main as run_mcp
-
         run_mcp()
-    elif args.command == "mcp-smoke":
+    elif command == "mcp-smoke":
         from contitext.mcp_smoke import run_smoke
         import asyncio
         try:
@@ -476,10 +446,60 @@ def main(argv: list[str] | None = None) -> None:
             emit(args, {"status": "error", "message": "MCP smoke check failed; check the disposable test deployment and its credentials."}, error=True)
             raise SystemExit(1) from None
         emit(args, {"status": "ok", "message": "All eight MCP tools passed the smoke check."})
-    elif args.command == "admin":
-        from contitext.admin import main as run_admin
 
-        run_admin([args.admin_command, *(["--if-empty"] if args.if_empty else [])] + (["--json"] if args.json else []), prog="contitext admin")
+
+def run_version(parser, args) -> None:
+    from contitext.version_cli import run
+    from contitext.resolution import ResolutionError
+    try:
+        run(args)
+    except (ResolutionError, OSError, ValueError, TimeoutError) as error:
+        parser.error(str(error) if isinstance(error, (ResolutionError, ValueError)) else "version probe unavailable")
+
+
+def run_hooks(parser, args) -> None:
+    from contitext.hook_config import install
+    from contitext.resolution import ResolutionError
+    try:
+        if args.hook_action == "install":
+            result = install(args)
+        elif args.hook_action == "disable":
+            from contitext.hook_config import disable
+            result = disable(args)
+        elif args.hook_action == "doctor":
+            import asyncio
+            from contitext.hook_diagnostics import doctor
+            if not 0.1 <= args.timeout <= 10:
+                raise ResolutionError("timeout must be between 0.1 and 10 seconds")
+            result = asyncio.run(doctor(args))
+        elif args.hook_action == "status":
+            from contitext.outbox import status
+            result = status(args.state_dir)
+        else:
+            from contitext.hooks import run_supervised
+            from contitext.outbox import stage, status
+            args.timeout, args.max_bytes = 3, 12000
+            event = {"hook_event_name": "Checkpoint", "session_id": args.session_id}
+            if args.client in ("cursor", "hermes"):
+                if not args.conversation_id:
+                    raise ResolutionError("Cursor/Hermes checkpoint/flush requires --conversation-id")
+                event["conversation_id"] = args.conversation_id
+            if args.hook_action == "checkpoint":
+                if not args.source_id:
+                    raise ResolutionError("checkpoint requires --source-id")
+                summary = sys.stdin.read(65537)
+                if len(summary.encode()) > 65536 or not summary.strip():
+                    raise ResolutionError("provide a nonempty bounded summary on stdin")
+                event.update(last_assistant_message=summary, source_id=args.source_id)
+                if stage(args, event) is None:
+                    raise ResolutionError("no captured binding; start the session with the configured hook first")
+            run_supervised(args, json.dumps(event).encode())
+            result = status(args.state_dir)
+        emit(args, result)
+    except ResolutionError as exc:
+        parser.error(str(exc))
+    except OSError:
+        parser.error("hook configuration failed; check trusted paths, permissions and existing hooks")
 
 
 if __name__ == "__main__":

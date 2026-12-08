@@ -18,7 +18,7 @@ import time
 from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 
-from contitext.auth import AuthenticationError, ProjectNotFoundError, active_principal
+from contitext.auth import AuthenticationError, GrantDeniedError, ProjectNotFoundError, active_principal
 from contitext.config import Settings
 from contitext.db import create_database_engine, create_session_factory
 from contitext.models import ContextEvent, Principal, Project, ProjectACL, Workspace
@@ -232,12 +232,12 @@ def run(args) -> int:
     output = None
     try:
         resolver = settings.credential_resolver(create_session_factory(engine))
-        token = os.environ.get("CONTITEXT_MCP_TOKEN", "")
+        from contitext.credentials import configured_token
+        token = configured_token()
         # Static identity only locates the caller-owned reading copy. Perform
         # live authentication inside the refresh loop so outages/erasure mark
         # existing files stale instead of bypassing the refresh error protocol.
-        initial_resolver = settings.token_store if settings.auth_mode == "config" else resolver
-        identity = initial_resolver.resolve(token)
+        identity = resolver.resolve(token)
         output = ReaderDirectory(args.output, str(identity.principal_id))
         while True:
             try:
@@ -246,7 +246,7 @@ def run(args) -> int:
                 if fence and Path(fence).exists():
                     raise ValueError("maintenance")
                 result = output.publish(snapshot(engine, identity, args.project))
-            except (SQLAlchemyError, AuthenticationError, ProjectNotFoundError, ValueError, OSError, ProjectionSafetyError):
+            except (SQLAlchemyError, AuthenticationError, GrantDeniedError, ProjectNotFoundError, ValueError, OSError, ProjectionSafetyError):
                 # Connection errors may contain credentials: emit only a fixed diagnostic.
                 output.status("Refresh failed. Previous files may be stale; check configuration, access, storage, and maintenance status.")
                 result = {"status": "error", "message": "reader refresh failed; no database data was changed"}

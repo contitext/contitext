@@ -118,6 +118,10 @@ class ContextService:
             principal, project_id, query, limit=limit, cursor=cursor
         )
 
+    def list_events(self, principal: PrincipalIdentity, project_id: str, *, limit: int = 20,
+                    cursor: str | None = None, kinds: list[str] | None = None):
+        return self._repository.list_events(principal, project_id, limit=limit, cursor=cursor, kinds=kinds)
+
     def create_handoff(
         self,
         principal: PrincipalIdentity,

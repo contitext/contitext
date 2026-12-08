@@ -16,6 +16,7 @@ from contitext.resolution import ResolutionError
 from test_hooks import configured
 from test_cli import cli, BIN_DIR
 from test_outbox import request
+from stdio_server import stdio_server
 
 
 def exported(tmp_path, client):
@@ -150,8 +151,7 @@ assert.deepEqual(Object.keys(hooks).sort(),['compaction','context']);
 def test_exported_bridge_real_mcp_candidates_and_binding(migrated_database_url, monkeypatch, tmp_path, client):
     monkeypatch.setenv('DATABASE_URL', migrated_database_url)
     server=tmp_path/'server.env'
-    assert cli('init','--project','demo','--output',str(server),cwd=tmp_path).returncode==0
-    assert cli('--env-file',str(server),'admin','seed','--if-empty',cwd=tmp_path).returncode==0
+    stdio_server(server, project='demo')
     command={'command':str(BIN_DIR/'contitext'),'args':['--env-file',str(server),'mcp']}
     args=configured(tmp_path,command);args.client=client;args.output=tmp_path/'plugin'
     args.checkpoints=True;args.state_dir=tmp_path/'private'

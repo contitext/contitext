@@ -1,13 +1,12 @@
 {
   "commands": [
     "help",
+    "connections",
     "version",
     "upgrade",
     "list",
     "create",
     "use",
-    "current",
-    "get",
     "status",
     "search",
     "record",
@@ -51,8 +50,10 @@
       "expected": {
         "action": "dispatch",
         "args": "",
-        "command": "current",
-        "match": true
+        "command": "status",
+        "deprecated_alias": "current",
+        "match": true,
+        "notice": "contitext: current is now contitext: status."
       },
       "id": "command-current",
       "input": "contitext: current"
@@ -61,8 +62,10 @@
       "expected": {
         "action": "dispatch",
         "args": "",
-        "command": "get",
-        "match": true
+        "command": "status",
+        "deprecated_alias": "get",
+        "match": true,
+        "notice": "contitext: get is now contitext: status."
       },
       "id": "command-get",
       "input": "contitext: get"
@@ -303,7 +306,7 @@
         "args": "",
         "command": "stauts",
         "match": true,
-        "message": "Unknown Contitext command. Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+        "message": "Unknown Contitext command. Contitext chat commands: help, connections, version, upgrade, list, create, use, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
       },
       "id": "unknown-typo",
       "input": "contitext: stauts"
@@ -314,7 +317,7 @@
         "args": "Ａ\nB",
         "command": "stauts",
         "match": true,
-        "message": "Unknown Contitext command. Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+        "message": "Unknown Contitext command. Contitext chat commands: help, connections, version, upgrade, list, create, use, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
       },
       "id": "unknown-args-preserved",
       "input": "CONTITEXT：StAuTs Ａ\nB"
@@ -325,7 +328,7 @@
         "args": "",
         "command": "状态",
         "match": true,
-        "message": "Unknown Contitext command. Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+        "message": "Unknown Contitext command. Contitext chat commands: help, connections, version, upgrade, list, create, use, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
       },
       "id": "unknown-unicode-command",
       "input": "contitext: 状态"
@@ -336,7 +339,7 @@
         "args": "",
         "command": "ｓｔａｔｕｓ",
         "match": true,
-        "message": "Unknown Contitext command. Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+        "message": "Unknown Contitext command. Contitext chat commands: help, connections, version, upgrade, list, create, use, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
       },
       "id": "fullwidth-command-not-normalized",
       "input": "contitext: ｓｔａｔｕｓ"
@@ -347,7 +350,7 @@
         "args": "",
         "command": "ſtatus",
         "match": true,
-        "message": "Unknown Contitext command. Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+        "message": "Unknown Contitext command. Contitext chat commands: help, connections, version, upgrade, list, create, use, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
       },
       "id": "unicode-case-lookalike",
       "input": "contitext: ſtatus"
@@ -358,7 +361,7 @@
         "args": "",
         "command": "status:",
         "match": true,
-        "message": "Unknown Contitext command. Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+        "message": "Unknown Contitext command. Contitext chat commands: help, connections, version, upgrade, list, create, use, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
       },
       "id": "command-punctuation",
       "input": "contitext: status:"
@@ -369,7 +372,7 @@
         "args": "",
         "command": "",
         "match": true,
-        "message": "Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+        "message": "Contitext chat commands: help, connections, version, upgrade, list, create, use, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
       },
       "id": "empty",
       "input": "contitext:"
@@ -380,7 +383,7 @@
         "args": "",
         "command": "",
         "match": true,
-        "message": "Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+        "message": "Contitext chat commands: help, connections, version, upgrade, list, create, use, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
       },
       "id": "empty-whitespace",
       "input": "Contitext　： \t　"
@@ -391,7 +394,7 @@
         "args": "",
         "command": "help",
         "match": true,
-        "message": "Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+        "message": "Contitext chat commands: help, connections, version, upgrade, list, create, use, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
       },
       "id": "help",
       "input": "contitext: HELP"
@@ -402,7 +405,7 @@
         "args": "Ａ",
         "command": "help",
         "match": true,
-        "message": "Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+        "message": "Contitext chat commands: help, connections, version, upgrade, list, create, use, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
       },
       "id": "help-payload-preserved",
       "input": "contitext: help Ａ"
@@ -413,7 +416,7 @@
         "args": "\nstatus",
         "command": "",
         "match": true,
-        "message": "Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+        "message": "Contitext chat commands: help, connections, version, upgrade, list, create, use, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
       },
       "id": "empty-first-line",
       "input": "contitext:\nstatus"
@@ -734,9 +737,11 @@
       "expected": {
         "action": "error",
         "args": "--connection private",
-        "command": "current",
+        "command": "status",
+        "deprecated_alias": "current",
         "match": true,
-        "message": "Invalid Contitext selection arguments."
+        "message": "Invalid Contitext selection arguments.",
+        "notice": "contitext: current is now contitext: status."
       },
       "id": "named-current-disallowed",
       "input": "contitext: current --connection private"
@@ -1206,7 +1211,7 @@
         "args": "",
         "command": "status??",
         "match": true,
-        "message": "Unknown Contitext command. Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+        "message": "Unknown Contitext command. Contitext chat commands: help, connections, version, upgrade, list, create, use, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
       },
       "id": "punctuation-121",
       "input": "contitext: status??"
@@ -1217,7 +1222,7 @@
         "args": "",
         "command": "status?.",
         "match": true,
-        "message": "Unknown Contitext command. Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+        "message": "Unknown Contitext command. Contitext chat commands: help, connections, version, upgrade, list, create, use, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
       },
       "id": "punctuation-122",
       "input": "contitext: status?."
@@ -1228,7 +1233,7 @@
         "args": "",
         "command": "status。？",
         "match": true,
-        "message": "Unknown Contitext command. Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+        "message": "Unknown Contitext command. Contitext chat commands: help, connections, version, upgrade, list, create, use, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
       },
       "id": "punctuation-123",
       "input": "contitext: status。？"
@@ -1239,7 +1244,7 @@
         "args": "",
         "command": "status？？",
         "match": true,
-        "message": "Unknown Contitext command. Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+        "message": "Unknown Contitext command. Contitext chat commands: help, connections, version, upgrade, list, create, use, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
       },
       "id": "punctuation-124",
       "input": "contitext: status？？"
@@ -1250,7 +1255,7 @@
         "args": "",
         "command": "status...",
         "match": true,
-        "message": "Unknown Contitext command. Contitext chat commands: help, version, upgrade, list, create, use, current, get, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
+        "message": "Unknown Contitext command. Contitext chat commands: help, connections, version, upgrade, list, create, use, status, search, record, checkpoint, handoff, archive, unarchive. Use contitext: <command> [args]."
       },
       "id": "punctuation-125",
       "input": "contitext: status..."
@@ -1470,6 +1475,62 @@
       },
       "id": "upgrade-preview-10",
       "input": "contitext: upgrade --DRY-RUN"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "",
+        "command": "connections",
+        "match": true
+      },
+      "id": "command-connections",
+      "input": "contitext: connections"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "",
+        "command": "connections",
+        "match": true
+      },
+      "id": "connections-punctuation",
+      "input": "contitext: connections?"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "--all",
+        "command": "connections",
+        "match": true,
+        "message": "Invalid Contitext selection arguments."
+      },
+      "id": "connections-args-refused",
+      "input": "contitext: connections --all"
+    },
+    {
+      "expected": {
+        "action": "error",
+        "args": "x",
+        "command": "status",
+        "deprecated_alias": "current",
+        "match": true,
+        "message": "Invalid Contitext selection arguments.",
+        "notice": "contitext: current is now contitext: status."
+      },
+      "id": "current-alias-with-args-refused",
+      "input": "contitext: current x"
+    },
+    {
+      "expected": {
+        "action": "dispatch",
+        "args": "",
+        "command": "status",
+        "deprecated_alias": "get",
+        "match": true,
+        "notice": "contitext: get is now contitext: status."
+      },
+      "id": "get-alias-case",
+      "input": "Contitext: GET"
     }
   ]
 }

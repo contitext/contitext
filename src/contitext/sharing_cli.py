@@ -20,7 +20,7 @@ class SharingError(ResolutionError):
 
 
 def add_arguments(commands):
-    parser=commands.add_parser('sharing',help='Manage remote membership and project access with a verified human connection.')
+    parser=commands.add_parser('sharing')
     resources=parser.add_subparsers(dest='sharing_resource',required=True)
     for kind in ('workspace','project'):
         resource=resources.add_parser(kind)
@@ -75,10 +75,7 @@ def prepare(args):
 
 def run(args):
     method,path,params,body=prepare(args)
-    if args.local_operator:raise SharingError('sharing requires an explicitly enrolled remote human connection')
-    selected=selected_for_cli(args)
-    if selected is None:raise SharingError('select a named connection or set an explicit remote CLI default')
-    name,entry,profile=selected
+    name,entry,profile=selected_for_cli(args)
     if 'url' not in profile:raise SharingError('remote sharing requires an HTTP profile; this stdio connection has no management route')
     resource=urlsplit(profile['url'])
     if resource.path!='/mcp' or resource.query or resource.fragment:
@@ -89,11 +86,11 @@ def run(args):
     asyncio.run(inspect_profile(profile,timeout=5))
     headers={'Authorization':'Bearer '+http_token(profile),
         'x-contitext-instance':pins['instance_id'],'x-contitext-principal':pins['principal_id']}
-    url=resource.scheme+'://'+resource.netloc+path
     unknown='sharing response was not confirmed; the mutation outcome may be unknown; preserve the exact operation ID and request for reconciliation'
+    from contitext.tunnel import TunnelError,base_url,endpoint
     try:
-        with httpx.Client(trust_env=False,follow_redirects=False,timeout=httpx.Timeout(20,connect=5)) as client:
-            with client.stream(method,url,headers=headers,params=params,json=body) as response:
+        with endpoint(profile) as (address,routing),httpx.Client(trust_env=False,follow_redirects=False,timeout=httpx.Timeout(20,connect=5)) as client:
+            with client.stream(method,base_url(address)+path,headers={**headers,**routing},params=params,json=body) as response:
                 if response.status_code in (401,403):raise SharingError('current human credential or management authority is required')
                 if response.status_code==404:raise SharingError('management target is unavailable to this caller')
                 if response.status_code==409:
@@ -120,6 +117,7 @@ def run(args):
                     if result.operation_id!=UUID(body['operation_id']) or result.subject_principal_id!=UUID(subject) or result.applied_role!=body.get('role'):
                         raise SharingError(unknown)
     except SharingError:raise
+    except TunnelError as error:raise SharingError(f'{error}; nothing was sent') from None
     except Exception:
         raise SharingError(unknown if body else 'remote sharing read failed; no local database fallback') from None
     return {'connection':name,**pins,'result':result.model_dump(mode='json')}

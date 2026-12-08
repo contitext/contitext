@@ -114,9 +114,8 @@ def test_concurrent_instances_default_rename_and_remote_cli_do_not_rebind(migrat
                 main(['--json', '--connections-file',str(registry),'project','create','team/remote-created','--name','Created'])
                 created=json.loads(capsys.readouterr().out)
                 assert created['instance_id']==str(second_id) and created['project_id']=='team/remote-created'
-                with pytest.raises(SystemExit) as error:
+                with pytest.raises(SystemExit, match='was removed in 0.13'):
                     main(['--json', '--connections-file',str(registry),'workspace','list'])
-                assert error.value.code==2 and '--local-operator' in json.loads(capsys.readouterr().out)['error']
                 with pytest.raises(SystemExit):
                     main(['--json', '--connections-file',str(registry),'project','list','--connection','missing'])
                 assert 'registered connection' in json.loads(capsys.readouterr().out)['error']
@@ -151,7 +150,7 @@ def test_exact_confirmation_and_instance_metadata_survive_restart(migrated_datab
             _,_,profile=entry_for(registry,'private')
             assert load_connection(source)=={k:v for k,v in profile.items() if not k.startswith('_contitext')}
             assert '_contitext' not in load_connection(source)
-            with pytest.raises(ResolutionError,match='unavailable'):
+            with pytest.raises(ResolutionError,match='already exists'):
                 asyncio.run(enroll(registry,'private',source,str(expected),str(owner.principal_id)))
             assert len(load_registry(registry)['connections'])==1
     finally:engine.dispose()
@@ -179,7 +178,7 @@ def test_registry_permissions_validation_and_cli_default_are_explicit(tmp_path):
     registry=tmp_path/'connections.json'
     assert list_connections(registry)=={'connections':[]}
     args=SimpleNamespace(connections_file=registry,local_operator=False,connection=None)
-    assert selected_for_cli(args) is None
+    with pytest.raises(ResolutionError, match='no connections yet'):selected_for_cli(args)
     with pytest.raises(ResolutionError):selected_for_cli(SimpleNamespace(**{**vars(args),'connection':'missing'}))
     private_json(registry,{'version':1,'default':None,'connections':{}})
     registry.chmod(0o644)
@@ -221,9 +220,8 @@ def test_supervised_stdio_hook_verifies_enrolled_identity(migrated_database_url,
     from contitext.connector import failures
     monkeypatch.setenv('DATABASE_URL',migrated_database_url)
     server=tmp_path/'hook-server.env'
-    initialized=cli('--json','init','--project','demo','--output',str(server),cwd=tmp_path)
-    assert initialized.returncode==0
-    assert cli('--env-file',str(server),'admin','seed','--if-empty',cwd=tmp_path).returncode==0
+    from stdio_server import stdio_server
+    initialized=stdio_server(server, project='demo')
     engine=create_engine(migrated_database_url)
     try:
         # The supervised transport deliberately does not inherit PYTHONPATH.
@@ -235,7 +233,7 @@ def test_supervised_stdio_hook_verifies_enrolled_identity(migrated_database_url,
         profile={'command':sys.executable,'args':[str(launcher),'--env-file',str(server),'mcp'],
                  '_contitext':{'connection_id':str(uuid4()),
                  'instance_id':str(instance_id(create_session_factory(engine))),
-                 'principal_id':json.loads(initialized.stdout)['principal_id']}}
+                 'principal_id':initialized['principal_id']}}
         async def scenario():
             async with hook_connection(profile) as client:
                 assert not (await client.call_tool('project_list',{})).isError

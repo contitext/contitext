@@ -18,13 +18,11 @@ The account owner must configure and authorize the PyPI publisher. This reposito
 contains no PyPI API token. Creating a pending publisher is not a guarantee that a
 name has been reserved: the project is created by its first successful upload.
 
-Keep the version in `pyproject.toml`, `src/contitext/__init__.py`, the REST API,
-`server.json` (both the server and package versions), and installation examples
-in sync. The README must retain its `mcp-name: io.github.contitext/contitext` ownership
-marker so it is included in the published PyPI description.
+Keep the version in `pyproject.toml`, `src/contitext/__init__.py` and
+installation examples in sync.
 
 The API takes its version from the package. Documentation tests compare current
-stable/candidate install pins and the README tool table with package/Registry metadata and MCP
+stable/candidate install pins and the README tool table with package metadata and MCP
 definitions. Keep historical changelog entries unchanged. Rehearse the
 getting-started path and optional reader in a disposable deployment before
 publishing changes to onboarding; never use a production database for tests.
@@ -42,9 +40,8 @@ After CI passes, create a matching version tag (for example, `v0.8.0`). Manually
 dispatch the **Publish release** workflow (`publish.yml`) from that tag. It verifies
 a successful full-matrix CI run for the exact commit and reuses its verified
 Python 3.12 distributions and OCI candidate. A separate PyPI publishing job uses
-OIDC; publication does not repeat the matrix or rebuild artifacts. Once PyPI succeeds, another job verifies
-the published ownership marker and publishes `server.json` to the MCP Registry
-using GitHub OIDC. A final job opens the Homebrew formula update PR.
+OIDC; publication does not repeat the matrix or rebuild artifacts. Once PyPI
+succeeds, a final job opens the Homebrew formula update PR.
 These publishing jobs do not run on every commit or release.
 Before dispatch, configure `HOMEBREW_TAP_TOKEN` as described in the
 [Homebrew release guide](homebrew.md#release-automation-and-verification).
@@ -85,8 +82,8 @@ Before publishing:
    the release commit must still pass CI and package checks.
 4. Align version metadata, installation examples, changelog and upgrade guidance.
 5. Merge the PR, tag that exact commit and run the publishing workflow above.
-6. Verify the non-yanked stable package on PyPI (the update check's source), the
-   MCP Registry and the published GHCR digest; confirm the Homebrew update PR passes and
+6. Verify the non-yanked stable package on PyPI (the update check's source) and
+   the published GHCR digest; confirm the Homebrew update PR passes and
    merges, install the published package, then create a
    non-prerelease GitHub Release and mark it Latest. Confirm the default public
    versions and close the release tracker.
@@ -113,24 +110,10 @@ been upgraded.
 
 ## MCP Registry
 
-The namespace `io.github.contitext/contitext` is authenticated by the GitHub repository
-owner. No Registry account, personal access token, or additional publishing secret
-is required for the OIDC workflow. The publisher binary is version-pinned and its
-Sigstore signature is verified before execution.
-
-The Registry entry describes the PyPI package and stdio command, not a hosted
-service. See [client setup](mcp-registry.md) for required configuration.
-
-If Registry publication fails after PyPI succeeds, fix the reported problem and
-use **Re-run failed jobs** when the existing tagged workflow can safely be retried.
-Do not dispatch the entire workflow again: PyPI does not allow replacing an
-existing distribution. A source or workflow correction needs a new tested version
-and tag. Confirm the exact server name, version, and package in the
-[Registry API](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.contitext%2Fcontitext)
-after publication.
-
-Official references: [GitHub Actions publishing](https://modelcontextprotocol.io/registry/github-actions)
-and [PyPI ownership verification](https://modelcontextprotocol.io/registry/package-types).
+From 0.13, Contitext is not published to the MCP Registry: the earlier entry
+described a native stdio server with its own database, which 0.13 removed.
+Earlier versions remain listed until their entry is marked deprecated. A future
+entry would describe Contitext Cloud's HTTP endpoint as a remote server.
 
 ## Hosting Core OCI publication
 

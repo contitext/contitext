@@ -37,7 +37,7 @@ def test_selection_precedence_matrix(tmp_path,monkeypatch,count,explicit,route,d
     if default:select_default(registry,names[-1])
     old={'identity':entry_for(registry,names[0])[2]['_contitext']} if route else None
     if count==0 or (count==2 and not(explicit or route or default)):
-        with pytest.raises(ResolutionError,match='choose'):resolve_selection(registry)
+        with pytest.raises(ResolutionError,match='no connections yet' if count==0 else 'no default'):resolve_selection(registry)
         return
     chosen,source=resolve_selection(registry,names[-1] if explicit else None,old)
     expected='explicit' if explicit else 'route' if route else 'default' if default else 'sole'
@@ -89,9 +89,10 @@ def test_defaults_route_metadata_and_all_listing_are_independent(pair,tmp_path,c
     groups=json.loads(capsys.readouterr().out)['connections']
     assert groups[0]['status']=='unavailable' and groups[1]['status']=='ok'
     assert groups[1]['projects'][0]['label']=='private · team/website'
-    main(['--json', '--connections-file',str(registry),'connection','use','private'])
-    result=capsys.readouterr();assert 'Deprecated in 0.11.x' in result.err
-    assert json.loads(result.out)['default']=='private'
+    main(['--json', '--connections-file',str(registry),'connection','default','private'])
+    assert json.loads(capsys.readouterr().out)['default']=='private'
+    with pytest.raises(SystemExit):
+        main(['--connections-file',str(registry),'connection','use','private'])
     main(['--json', '--connections-file',str(registry),'connection','default','--clear'])
     assert json.loads(capsys.readouterr().out)['default'] is None
     assert current(registry,'chat')['route']==route

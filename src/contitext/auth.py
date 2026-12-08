@@ -72,7 +72,12 @@ class _StoredCredential:
 
 
 class TokenStore:
-    """Resolve local bearer credentials while retaining hashes only."""
+    """In-memory bearer map retaining hashes only.
+
+    Used to read a legacy CONTITEXT_AUTH_TOKENS map during
+    ``credential import-config`` and as an in-process resolver in tests. A
+    running service never authenticates against it.
+    """
 
     def __init__(self, credentials: Mapping[bytes, PrincipalIdentity]) -> None:
         self._credentials = MappingProxyType(dict(credentials))
@@ -154,22 +159,3 @@ def active_principal(session, principal_id, *, required=True, lock=True):
     if item is not None and item.deletion_requested_at is not None:
         raise AuthenticationError("account deletion is pending; contact the operator to cancel within the cancellation window")
     return item
-
-
-class LiveTokenStore:
-    """Keep static credential compatibility while checking the live tombstone."""
-
-    def __init__(self, store, session_factory):
-        self.store, self.session_factory = store, session_factory
-
-    def resolve(self, token):
-        identity = self.store.resolve(token)
-        from sqlalchemy.exc import SQLAlchemyError
-        try:
-            with self.session_factory() as session:
-                principal = active_principal(session, identity.principal_id, required=False, lock=False)
-                if principal is not None and principal.config_revoked_at is not None:
-                    raise AuthenticationError("configuration credentials were revoked; issue a new database credential")
-        except SQLAlchemyError:
-            raise AuthenticationError("identity authentication unavailable; check database and migrations") from None
-        return identity

@@ -4,6 +4,7 @@ The shared default is a fallback for selection, never an existing route override
 """
 from __future__ import annotations
 
+import argparse
 import asyncio
 from datetime import datetime, timezone
 import json
@@ -11,7 +12,6 @@ import os
 from pathlib import Path
 import re
 import tempfile
-import sys
 from uuid import UUID, uuid4
 
 from contitext.resolution import ResolutionError, read_local_json, validate_transport, mapping_lock
@@ -20,7 +20,8 @@ IDENTITY_FIELDS = {'connection_id', 'instance_id', 'principal_id'}
 
 
 def default_registry():
-    return Path.home() / '.config' / 'contitext' / 'connections.json'
+    from contitext.user_paths import config_dir
+    return config_dir() / 'connections.json'
 
 
 def _name(value, *, existing=False):
@@ -76,8 +77,14 @@ def load_registry(path):
     ids = set()
     for name, entry in data['connections'].items():
         _name(name, existing=True)
-        if not isinstance(entry, dict) or set(entry) not in ({'connection_id', 'instance_id', 'principal_id', 'profile', 'enrolled_at'}, {'connection_id', 'instance_id', 'principal_id', 'profile', 'enrolled_at', 'purpose'}):
+        required = {'connection_id', 'instance_id', 'principal_id', 'profile', 'enrolled_at'}
+        if not isinstance(entry, dict) or not required <= set(entry) <= required | {'purpose', 'account_name', 'server_dir'}:
             raise ResolutionError('invalid connection registry entry')
+        if 'account_name' in entry and (not isinstance(entry['account_name'], str) or len(entry['account_name']) > 256):
+            raise ResolutionError('invalid connection account name')
+        if 'server_dir' in entry and (not isinstance(entry['server_dir'], str) or not entry['server_dir'].startswith('/')
+                                      or len(entry['server_dir']) > 4096):
+            raise ResolutionError('invalid connection server directory')
         if entry.get('purpose', 'context') not in ('context', 'human_management'):
             raise ResolutionError('invalid registered connection purpose')
         identifier = _uuid(entry['connection_id'])
@@ -149,24 +156,144 @@ async def inspect_profile(profile, timeout=5, *, management=False):
         raise ResolutionError('cannot verify connection identity; check transport, credentials and server version') from None
 
 
+def read_token(text):
+    """A credential file holds {"token": ...} (as `server credential issue` writes) or the bare token."""
+    try:
+        value = json.loads(text)
+    except ValueError:
+        value = text.strip()
+    if isinstance(value, dict) and set(value) == {'token'}:
+        value = value['token']
+    if not isinstance(value, str) or not value or len(value) > 4096 or any(c.isspace() for c in value):
+        raise ResolutionError('the credential file must contain one token, or {"token": "…"} as written by '
+                              'contitext server credential issue')
+    return value
+
+
+def store_token(path, name, token):
+    """Keep a private copy of the token next to the registry; the original can then be deleted."""
+    directory = path.parent / 'credentials'
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    local = directory / f'{name}-{uuid4()}.json'
+    fd = os.open(local, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, 'w', encoding='utf-8') as stream:
+        json.dump({'token': token}, stream)
+    return local
+
+
+async def enroll_ssh(path, name, host, server_dir, *, credential_file=None, management=False, timeout=15):
+    """Enroll a connection to a self-hosted Core reached over SSH.
+
+    Reads the service address from the profile `contitext server install`
+    wrote on the host, and the credential from that install (or the remote
+    ``credential_file`` written by `contitext server credential issue`). The
+    SSH host key authenticates the server, so the identity it reports through
+    the tunnel is pinned without a separate confirmation.
+    """
+    from contitext.tunnel import TunnelError, read_remote_file
+    _name(name)
+    if not server_dir.startswith('/'):
+        raise ResolutionError('--server-dir must be the absolute deployment directory on the server')
+    if credential_file is not None and not str(credential_file).startswith('/'):
+        raise ResolutionError('with --ssh, --credential-file is the absolute path of the file on the server')
+    try:
+        remote = json.loads(read_remote_file(host, server_dir.rstrip('/') + '/agent-connection.json'))
+        if not isinstance(remote, dict) or not isinstance(remote.get('url'), str) or not isinstance(remote.get('credential_file'), str):
+            raise ValueError
+        token = read_token(read_remote_file(host, str(credential_file or remote['credential_file'])))
+    except TunnelError:
+        raise
+    except (ValueError, ResolutionError):
+        raise ResolutionError('the server deployment files are not a valid agent profile and credential') from None
+    from urllib.parse import urlsplit
+    tunneled = urlsplit(remote['url']).scheme == 'http'
+    local = store_token(path, name, token)
+    try:
+        transport = validate_transport({'url': remote['url'], 'credential_file': str(local), **({'ssh': host} if tunneled else {})})
+        identity = await inspect_profile(transport, timeout, management=management)
+        if not identity.get('verified'):
+            raise ResolutionError('server identity is not verified; connection was not enrolled')
+        result = await enroll_transport(path, name, transport, identity['instance_id'], identity['principal_id'],
+                                        timeout=timeout, management=management, server_dir=server_dir.rstrip('/') or '/')
+    except BaseException:
+        local.unlink(missing_ok=True)
+        raise
+    return {**result, 'account': identity['principal_id'], 'ssh': host if tunneled else None, 'credential_file': str(local)}
+
+
+async def enroll_url(path, name, url, credential_file, *, expect_instance=None, expect_principal=None,
+                     management=False, confirm=None, timeout=5, source=None):
+    """Enroll an HTTPS connection after the person confirms the server and account it reports.
+
+    ``confirm(identity)`` asks interactively and returns None when it cannot ask;
+    then --expect-instance and --expect-principal must name the identity, and the
+    error shows the complete command with them. ``source`` is how the person gave
+    the server (default: --url and --credential-file), repeated in that command.
+    """
+    import shlex
+    _name(name)
+    try:
+        token = read_token(Path(credential_file).expanduser().read_text(encoding='utf-8'))
+    except OSError:
+        raise ResolutionError(f'cannot read the credential file {credential_file}') from None
+    local = store_token(path, name, token)
+    try:
+        transport = validate_transport({'url': url, 'credential_file': str(local)})
+        identity = await inspect_profile(transport, timeout, management=management)
+        if not identity.get('verified'):
+            raise ResolutionError('the server did not report a verifiable identity; connection was not added')
+        account = identity.get('name') or (await account_details(transport, timeout, management=management)).get('name')
+        shown = {**identity, 'account_name': account, 'address': address(transport)}
+        if expect_instance is None and expect_principal is None:
+            answer = confirm(shown) if confirm is not None else None
+            if answer is None:
+                command = ['contitext', 'connection', 'add', name,
+                           *(source or ['--url', url, '--credential-file', str(credential_file)]),
+                           *(['--management'] if management else []),
+                           '--expect-instance', identity['instance_id'], '--expect-principal', identity['principal_id']]
+                raise ResolutionError(
+                    f'{address(transport)} reports server {identity["instance_id"]} and account '
+                    f'{account or identity["principal_id"]}. If that is right, add it with:\n  ' + shlex.join(command))
+            if not answer:
+                raise ResolutionError('not added')
+            expect_instance, expect_principal = identity['instance_id'], identity['principal_id']
+        result = await enroll_transport(path, name, transport, expect_instance, expect_principal,
+                                        timeout=timeout, management=management)
+    except BaseException:
+        local.unlink(missing_ok=True)
+        raise
+    return {**result, 'address': shown['address'], 'credential_file': str(local)}
+
+
 async def enroll(path, name, source, expected_instance, expected_principal, *, timeout=5, management=False):
     from contitext.resolution import load_connection
     return await enroll_transport(path, name, load_connection(source), expected_instance, expected_principal, timeout=timeout, management=management)
 
 
-async def enroll_transport(path, name, transport, expected_instance, expected_principal, *, timeout=5, management=False):
+def _name_available(registry, name):
+    if name in registry['connections']:
+        raise ResolutionError(f'a connection named {name} already exists; choose another name, '
+                              'or see your connections: contitext connection list')
+    if len(registry['connections']) >= 100:
+        raise ResolutionError('this computer already has 100 connections, the limit; '
+                              'remove one first: contitext connection remove NAME')
+
+
+async def enroll_transport(path, name, transport, expected_instance, expected_principal, *, timeout=5, management=False,
+                           server_dir=None):
     _name(name)
+    _name_available(load_registry(path), name)  # Before contacting the server.
     expected_instance, expected_principal = _uuid(expected_instance), _uuid(expected_principal)
     actual = await inspect_profile(transport, timeout, management=True) if management else await inspect_profile(transport, timeout)
     if management and actual.get('purpose') != 'human_management':
         raise ResolutionError('management enrollment requires a human management credential')
     if not actual['verified'] or (actual['instance_id'], actual['principal_id']) != (expected_instance, expected_principal):
         raise ResolutionError('instance/account confirmation does not match; profile was not registered')
+    account_name = actual.get('name') or (await account_details(transport, timeout, management=management)).get('name')
     _parent(path)
     with mapping_lock(path):
         registry = load_registry(path)
-        if name in registry['connections'] or len(registry['connections']) >= 100:
-            raise ResolutionError('connection name is unavailable or registry is full')
+        _name_available(registry, name)
         identifier = str(uuid4())
         # A UUID-named file remains stable through alias/default changes. Store
         # only transport and credential references, never credential contents.
@@ -179,13 +306,51 @@ async def enroll_transport(path, name, transport, expected_instance, expected_pr
                               'transport': {k: v for k, v in transport.items() if not k.startswith('_contitext')}})
         registry['connections'][name] = {**identity, 'profile': str(profile_path),
                                          **({'purpose': 'human_management'} if management else {}),
+                                         **({'account_name': account_name[:256]} if account_name else {}),
+                                         **({'server_dir': server_dir} if server_dir else {}),
                                          'enrolled_at': datetime.now(timezone.utc).isoformat()}
         try:
             _write(path, registry)
         except BaseException:
             profile_path.unlink()
             raise
-    return {'name': name, **identity, 'profile': str(profile_path), 'state': 'enrolled'}
+    return {'name': name, **identity, 'profile': str(profile_path), 'state': 'enrolled',
+            'address': address(transport), **({'purpose': 'human_management'} if management else {}),
+            **({'account_name': account_name} if account_name else {})}
+
+
+async def account_details(transport, timeout, *, management=False):
+    """Account name and writable workspaces as the server reports them; {} if unavailable."""
+    if 'url' not in transport:
+        return {}
+    from contitext.management_identity import inspect_management
+    try:
+        return await inspect_management({**transport, **({'_contitext_management': True} if management else {})}, timeout)
+    except ResolutionError:
+        return {}
+
+
+def address(profile):
+    """Where a connection points, in words people recognize."""
+    from urllib.parse import urlsplit
+    from contitext.connection_presets import is_official
+    if is_official(profile):
+        return 'Contitext Cloud (official)'
+    if profile.get('ssh'):
+        return 'ssh ' + profile['ssh']
+    if 'url' in profile:
+        url = urlsplit(profile['url'])
+        return url.scheme + '://' + url.netloc
+    command, args = profile.get('command'), profile.get('args') or []
+    if command and Path(command).name == 'ssh':
+        hosts = [a for i, a in enumerate(args) if not a.startswith('-') and (i == 0 or args[i - 1] not in SSH_VALUE_OPTIONS)]
+        if hosts:
+            return 'ssh ' + hosts[0]
+    return 'command ' + Path(command).name if command else 'local command'
+
+
+SSH_VALUE_OPTIONS = {'-o', '-i', '-p', '-l', '-F', '-J', '-L', '-R', '-D', '-b', '-c', '-E', '-I', '-m', '-O', '-Q',
+                     '-S', '-W', '-w', '-B', '-e'}
 
 
 def list_connections(path):
@@ -195,11 +360,56 @@ def list_connections(path):
     for name in sorted(registry['connections']):
         _, entry, profile = entry_for(path, name)
         identity = profile['_contitext']
+        management = bool(profile.get('_contitext_management'))
         results.append({'name': name, **identity, 'profile': entry['profile'], 'state': 'enrolled',
-                        'account': identity['principal_id'], 'official': is_official(profile),
-                        'purpose': 'human_management' if profile.get('_contitext_management') else 'context',
+                        'account': identity['principal_id'], 'account_name': entry.get('account_name'),
+                        'address': address(profile), 'official': is_official(profile),
+                        'purpose': 'human_management' if management else 'context',
                         'default': identity['connection_id'] == registry['default']})
     return {'connections': results}
+
+
+async def check_connections(path, name=None, timeout=10):
+    """Probe each (or one) registered connection; report, never change anything."""
+    registry = load_registry(path)
+    names = [name] if name is not None else sorted(registry['connections'])
+    if name is not None:
+        entry_for(path, name)
+
+    async def probe(item):
+        result = {'name': item}
+        try:
+            _, entry, profile = entry_for(path, item)
+            result['address'] = address(profile)
+            started = asyncio.get_running_loop().time()
+            actual = await inspect_profile(profile, timeout)
+            pins = profile['_contitext']
+            if not actual.get('verified') or (actual['instance_id'], actual['principal_id']) != (pins['instance_id'], pins['principal_id']):
+                raise ResolutionError('the server reports a different instance or account than the one enrolled; '
+                                      f'remove and add it again: contitext connection remove {item}')
+            result.update(status='ok', milliseconds=round((asyncio.get_running_loop().time() - started) * 1000),
+                          instance_id=pins['instance_id'], principal_id=pins['principal_id'])
+            named = actual.get('name') or (await account_details(
+                profile, timeout, management=bool(profile.get('_contitext_management')))).get('name')
+            if named:
+                result['account_name'] = named
+                if not entry.get('account_name'):
+                    _remember_account_name(path, item, entry['connection_id'], named)
+        except (ResolutionError, TimeoutError, OSError) as error:
+            result.update(status='failed', error=str(error) or 'no response')
+        return result
+    results = await asyncio.gather(*(probe(item) for item in names))
+    return {'connections': list(results), 'ok': all(r['status'] == 'ok' for r in results)}
+
+
+def _remember_account_name(path, name, connection_id, account_name):
+    """Connections added before 0.13 have no account name; keep the one the server just reported."""
+    with mapping_lock(path):
+        registry = load_registry(path)
+        entry = registry['connections'].get(name)
+        if entry and entry['connection_id'] == connection_id and not entry.get('account_name'):
+            entry['account_name'] = account_name[:256]
+            _write(path, registry)
 
 
 def select_default(path, name):
@@ -234,8 +444,31 @@ def resolve_selection(path, explicit=None, route=None, *, include_management=Fal
     elif len(entries) == 1:
         name, source = next(iter(entries)), 'sole'
     else:
-        raise ResolutionError('choose a registered connection with --connection NAME or connection default NAME')
+        raise ResolutionError(choose_message(path, entries))
     return entry_for(path, name), source
+
+
+NO_CONNECTIONS = ('no connections yet. Add one first, for example:\n'
+                  '  contitext connection add NAME --ssh SERVER_HOST --server-dir /path/to/deployment\n'
+                  'See: contitext connection add --help')
+
+
+def choose_message(path, entries):
+    import shlex
+    import sys
+    names = sorted(entries)
+    if not names:
+        return NO_CONNECTIONS
+    lines = [f'There are {len(names)} connections and no default, so it is unclear which one to use.', '']
+    for item in names:
+        try:
+            lines.append(f'  {item:<20} {address(entry_for(path, item)[2])}')
+        except ResolutionError:
+            lines.append(f'  {item}')
+    command = ['contitext', *[a for a in sys.argv[1:] if a != '--json']] if sys.argv[1:] else ['contitext', 'project', 'list']
+    lines += ['', 'This time:    ' + shlex.join([*command, '--connection', names[0]]),
+              'As default:   ' + shlex.join(['contitext', 'connection', 'default', names[0]])]
+    return '\n'.join(lines)
 
 
 def selection_metadata(name, profile, source=None, project=None):
@@ -282,13 +515,9 @@ def client_config(path, name=None):
 
 def selected_for_cli(args):
     explicit = getattr(args, 'connection', None)
-    if args.local_operator:
-        if explicit is not None:
-            raise ResolutionError('--local-operator cannot select a remote connection')
-        return None
     registry = load_registry(args.connections_file)
     if explicit is None and not registry['connections']:
-        return None
+        raise ResolutionError(NO_CONNECTIONS)
     selected, args.connection_source = resolve_selection(args.connections_file, explicit, include_management=getattr(args, 'lifecycle', False))
     return selected
 
@@ -313,16 +542,21 @@ async def all_projects(args):
                 group['status'] = 'ok'
             except Exception:  # Cancellation is a BaseException; preserve it.
                 group.pop('projects', None)
-                group.update(status='unavailable', error='connection_unavailable; check this connection and retry')
+                group.update(status='unavailable', error=f'connection failed. Check it with: contitext connection check {name}')
         return group
-    names = sorted(load_registry(args.connections_file)['connections'])
-    return {'connections': await asyncio.gather(*(query(name) for name in names))}
+    registry = load_registry(args.connections_file)
+    # Management connections reach the same projects as their agent connection.
+    names = sorted(n for n, e in registry['connections'].items() if e.get('purpose', 'context') == 'context')
+    groups = await asyncio.gather(*(query(name) for name in names))
+    for group in groups:
+        group['default'] = registry['connections'][group['connection']]['connection_id'] == registry['default']
+    return {'connections': groups}
 
 
 async def remote_project(args, profile):
     from contitext.session_client import connect, call
     if args.action not in {'list', 'create'} or getattr(args, 'owner', None) is not None:
-        raise ResolutionError('this action has no remote user interface; use the supported management interface or explicit --local-operator')
+        raise ResolutionError(f'`contitext project {args.action}` is not available over a connection; see contitext project --help')
     creating = False
     try:
         async with asyncio.timeout(30):
@@ -355,6 +589,12 @@ async def remote_project(args, profile):
                         raise ResolutionError('project listing exceeded its supported limit')
                     seen.add(cursor)
     except Exception as error:
+        from contitext.session_client import ToolRejected
+        rejected = error
+        while isinstance(rejected, BaseExceptionGroup) and len(rejected.exceptions) == 1:
+            rejected = rejected.exceptions[0]
+        if isinstance(rejected, ToolRejected):
+            raise rejected from None
         if creating:
             raise ResolutionError('remote creation did not return success; its outcome may be unknown, so inspect the original project before retrying') from None
         if isinstance(error, ResolutionError):
@@ -363,37 +603,74 @@ async def remote_project(args, profile):
 
 
 def add_arguments(commands):
-    parser = commands.add_parser('connection', help='Manage named, identity-pinned remote connections.')
-    actions = parser.add_subparsers(dest='connection_action', required=True)
+    parser = commands.add_parser(
+        'connection', help='Where your projects live: Contitext Cloud or your own servers.',
+        description='Connections on this computer. Each one is a server and the account you use there.')
+    actions = parser.add_subparsers(dest='connection_action', required=True, metavar='ACTION')
+    actions.add_parser('list', help='Show connections, the default, and the account on each.')
+    add = actions.add_parser(
+        'add', help='Add a connection to Contitext Cloud or a self-hosted server.',
+        description='Add a connection to Contitext Cloud or a self-hosted server.',
+        epilog='examples:\n'
+               '  Contitext Cloud, with the credential file from the Cloud panel:\n'
+               '    contitext connection add contitext-cloud --preset contitext-cloud --credential-file ~/Downloads/contitext.json\n'
+               '  A self-hosted server over SSH (the SSH host key identifies the server):\n'
+               '    contitext connection add home --ssh myserver --server-dir /srv/contitext\n'
+               '  Its management credential, issued on the server with `contitext server credential issue NAME --management`:\n'
+               '    contitext connection add home-admin --ssh myserver --server-dir /srv/contitext \\\n'
+               '        --credential-file /srv/contitext/admin.json --management\n'
+               '  A self-hosted server over HTTPS (you confirm the server and account it reports):\n'
+               '    contitext connection add work --url https://contitext.example.com/mcp --credential-file ~/work.json',
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    add.add_argument('name', help='A short name for this connection, such as work or contitext-cloud.')
+    source = add.add_mutually_exclusive_group(required=True)
+    source.add_argument('--preset', choices=['contitext-cloud'], help='Contitext Cloud.')
+    source.add_argument('--ssh', metavar='HOST', help='A self-hosted server reached over SSH (host name or ~/.ssh/config alias).')
+    source.add_argument('--url', help='A self-hosted server at https://…/mcp.')
+    source.add_argument('--profile', type=Path, help='A connection profile file, such as the agent-connection.json '
+                        'that server install writes on the server host.')
+    add.add_argument('--server-dir', help='With --ssh: the deployment directory on the server (where `contitext server install` ran).')
+    add.add_argument('--credential-file', '--token-file', dest='credential_file',
+                     help='Credential file from `contitext server credential issue` or the Cloud panel. '
+                          'With --ssh it is a path on the server.')
+    add.add_argument('--management', action='store_true',
+                     help='A human management credential (sharing, delete, restore); terminal only, never used by agents.')
+    add.add_argument('--expect-instance', help='Skip the confirmation question: the server ID you expect.')
+    add.add_argument('--expect-principal', help='Skip the confirmation question: the account ID you expect.')
+    add.add_argument('--timeout', type=float, default=5, help=argparse.SUPPRESS)
+    default = actions.add_parser('default', help='Set or clear the connection used when none is named.')
+    default.add_argument('name', nargs='?')
+    default.add_argument('--clear', action='store_true')
+    check = actions.add_parser('check', help='Check that each connection answers as the enrolled server and account.')
+    check.add_argument('name', nargs='?', help='Only this connection.')
+    check.add_argument('--timeout', type=float, default=10, help=argparse.SUPPRESS)
+    renaming = actions.add_parser('rename', help='Rename a connection; chats bound through it keep working.')
+    renaming.add_argument('name'); renaming.add_argument('new_name')
+    remove = actions.add_parser('remove', help='Remove a connection from this computer; server data is never deleted.')
+    remove.add_argument('name'); remove.add_argument('--confirm'); remove.add_argument('--dry-run', action='store_true')
+    remove.add_argument('--state-dir', action='append', type=Path, help='Additional private legacy outbox directory; repeat as needed.')
+    remove.add_argument('--remove-credential-file', action='store_true', help='Declare that this private credential file is not used by any other client.')
+    # Agent integrations and earlier spellings; not listed in help.
     from contitext.routes import add_arguments as route_arguments
     route_arguments(actions)
     from contitext.state_migration import add_arguments as migration_arguments
     migration_arguments(actions)
-    remove = actions.add_parser('remove', help='Remove one local connection; server data is never deleted.')
-    remove.add_argument('name'); remove.add_argument('--confirm'); remove.add_argument('--dry-run', action='store_true')
-    remove.add_argument('--state-dir', action='append', type=Path, help='Additional private legacy outbox directory; repeat as needed.')
-    remove.add_argument('--remove-credential-file', action='store_true', help='Declare that this private credential file is not used by any other client.')
-    actions.add_parser('list', help='List enrolled identities; does not probe health or select a project.')
-    inspect = actions.add_parser('inspect', help='Read authenticated server identity before enrollment.')
+    inspect = actions.add_parser('inspect')
     inspect.add_argument('--profile', type=Path, required=True)
-    inspect.add_argument('--management', action='store_true', help='Verify through the management identity endpoint, never MCP.')
+    inspect.add_argument('--management', action='store_true')
     inspect.add_argument('--timeout', type=float, default=5)
-    add = actions.add_parser('add', help='Enroll a profile after exact instance/account confirmation.')
-    add.add_argument('name', help='Local name (letters, digits, _, -; cannot start with -); contitext-cloud is suggested for the official service.')
-    source = add.add_mutually_exclusive_group(required=True)
-    source.add_argument('--profile', type=Path)
-    source.add_argument('--preset', choices=['contitext-cloud'])
-    add.add_argument('--credential-file', type=Path, help='Private JSON credential file for preset enrollment.')
-    add.add_argument('--expect-instance'); add.add_argument('--expect-principal')
-    add.add_argument('--management', action='store_true', help='Enroll a terminal-only human management credential (not an agent connection).')
-    add.add_argument('--timeout', type=float, default=5)
-    default = actions.add_parser('default', help='Set or clear the fallback for terminal selection and new conversations.')
-    default.add_argument('name', nargs='?')
-    default.add_argument('--clear', action='store_true')
-    actions.add_parser('use', help='Deprecated 0.11.x alias for connection default NAME.').add_argument('name')
-    renaming = actions.add_parser('rename', help='Rename an alias while preserving its immutable identity.')
-    renaming.add_argument('name'); renaming.add_argument('new_name')
-    actions.add_parser('client-config', help='Generate independently named persistent MCP entries.').add_argument('--name')
+    actions.add_parser('client-config').add_argument('--name')
+
+
+def confirm_identity(identity):
+    """Ask on the terminal whether the reported server and account are the intended ones."""
+    import sys
+    if not (sys.stdin.isatty() and sys.stderr.isatty()):
+        return None
+    account = identity.get('account_name') or identity['principal_id']
+    print(f"{identity['address']} reports:\n  server   {identity['instance_id']}\n"
+          f"  account  {account} ({identity['principal_id']})", file=sys.stderr)
+    return input('Add this connection? [y/N] ').strip().lower() in {'y', 'yes'}
 
 
 def manage(args):
@@ -410,10 +687,8 @@ def manage(args):
     if action in {'add', 'inspect'} and not .1 <= args.timeout <= 30:
         raise ResolutionError('connection timeout must be between 0.1 and 30 seconds')
     if action == 'list': return list_connections(path)
-    if action in {'default', 'use'}:
-        if action == 'use':
-            print('Deprecated in 0.11.x: use contitext connection default NAME.', file=sys.stderr)
-        elif bool(args.name) == args.clear:
+    if action == 'default':
+        if bool(args.name) == args.clear:
             raise ResolutionError('provide a connection name or --clear')
         return select_default(path, args.name)
     if action == 'rename': return rename(path, args.name, args.new_name)
@@ -421,11 +696,51 @@ def manage(args):
     if action == 'inspect':
         from contitext.resolution import load_connection
         return asyncio.run(inspect_profile(load_connection(args.profile), args.timeout, management=getattr(args, 'management', False)))
+    if action == 'check':
+        if not .1 <= args.timeout <= 60:
+            raise ResolutionError('connection timeout must be between 0.1 and 60 seconds')
+        result = asyncio.run(check_connections(path, args.name, args.timeout))
+        from contitext.undeliverable import all_reports
+        try:
+            result['undeliverable'] = all_reports(path)
+        except (OSError, ResolutionError):
+            result['undeliverable'] = {'unavailable': True}
+        return result
     if getattr(args, 'management', False) and args.preset:
-        raise ResolutionError('management enrollment requires an explicit --profile')
+        raise ResolutionError('Contitext Cloud management happens in the Cloud panel; add the agent credential with --preset')
+    if getattr(args, 'ssh', None):
+        if not args.server_dir or args.expect_instance or args.expect_principal:
+            raise ResolutionError('--ssh needs --server-dir DIR (and optionally --credential-file /path/on/server); '
+                                  'the SSH host key identifies the server')
+        return asyncio.run(enroll_ssh(path, args.name, args.ssh, args.server_dir, credential_file=args.credential_file,
+                                      management=args.management, timeout=max(args.timeout, 15)))
+    if getattr(args, 'server_dir', None):
+        raise ResolutionError('--server-dir requires --ssh')
+    if getattr(args, 'url', None):
+        if not args.credential_file:
+            raise ResolutionError('--url needs --credential-file F, the file from `contitext server credential issue`')
+        if bool(args.expect_instance) != bool(args.expect_principal):
+            raise ResolutionError('give both --expect-instance and --expect-principal, or neither to confirm interactively')
+        return asyncio.run(enroll_url(path, args.name, args.url, args.credential_file,
+                                      expect_instance=args.expect_instance, expect_principal=args.expect_principal,
+                                      management=args.management, confirm=confirm_identity, timeout=args.timeout))
     if args.preset:
         from contitext.connection_presets import enroll_preset
         return asyncio.run(enroll_preset(path, args))
-    if args.credential_file or not args.expect_instance or not args.expect_principal:
-        raise ResolutionError('--profile enrollment requires --expect-instance and --expect-principal; --credential-file requires --preset')
+    if args.credential_file:
+        raise ResolutionError('--credential-file goes with --url, --ssh or --preset; a --profile names its own credential')
+    if bool(args.expect_instance) != bool(args.expect_principal):
+        raise ResolutionError('give both --expect-instance and --expect-principal, or neither to confirm interactively')
+    if not args.expect_instance:
+        # An HTTP profile, such as server install's agent-connection.json: confirm like --url.
+        try:
+            profile = json.loads(Path(args.profile).expanduser().read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            raise ResolutionError(f'cannot read the connection profile {args.profile}') from None
+        if not (isinstance(profile, dict) and isinstance(profile.get('url'), str)
+                and isinstance(profile.get('credential_file'), str)):
+            raise ResolutionError('this profile is not an HTTP profile; add it with --expect-instance and --expect-principal')
+        return asyncio.run(enroll_url(path, args.name, profile['url'], profile['credential_file'],
+                                      management=getattr(args, 'management', False), confirm=confirm_identity,
+                                      timeout=args.timeout, source=['--profile', str(Path(args.profile).absolute())]))
     return asyncio.run(enroll(path, args.name, args.profile, args.expect_instance, args.expect_principal, timeout=args.timeout, management=getattr(args, 'management', False)))

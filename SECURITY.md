@@ -7,7 +7,7 @@ Do not include tokens, database dumps, personal conversations, or project secret
 in public issues. Use the email route if GitHub private reporting is unavailable.
 
 Bearer credentials authorize a server-side principal. Project reader/writer/owner
-ACLs are checked for REST and MCP calls. Database credentials, Docker access, and
+ACLs are checked on every MCP and management API call. Database credentials, Docker access, and
 the seed administrator are trusted administrative capabilities. Remote MCP uses
 a restricted runtime role, request-scoped identity and bounded resource grants;
 trusted provisioning uses a separate operator interface. Core has

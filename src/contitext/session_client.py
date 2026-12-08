@@ -37,10 +37,20 @@ async def call(client, name: str, args: dict) -> dict:
             for item in result.content
         ):
             raise UnboundScope('scope is not bound')
-        raise ResolutionError('Contitext request failed; check server version, access and configuration')
+        detail = ' '.join(getattr(item, 'text', '') for item in result.content).strip()
+        prefix = f'Error executing tool {name}: '
+        if detail.startswith(prefix): detail = detail[len(prefix):]
+        detail = ''.join(c if c.isprintable() else ' ' for c in detail)[:300]
+        # A tool error is a definite answer: the server processed and refused it.
+        raise ToolRejected(f'the server refused: {detail}' if detail else
+                           'Contitext request failed; check server version, access and configuration')
     if not isinstance(result.structuredContent, dict):
         raise ResolutionError('Contitext returned an unsupported response')
     return result.structuredContent
+
+
+class ToolRejected(ResolutionError):
+    """The server answered with a tool error; the request had no effect."""
 
 
 class ConnectionAuthenticationError(ResolutionError):
@@ -123,14 +133,16 @@ async def connect(connection: dict, *, startup_timeout: float = 5):
     if 'url' in connection:
         import httpx
         from mcp.client.streamable_http import streamable_http_client
-        async with httpx.AsyncClient(headers={'Authorization':'Bearer '+http_token(connection),
-                'Contitext-Client-Version': __version__, 'Contitext-Connection-Protocol': '1'},
-                timeout=httpx.Timeout(15,connect=5),trust_env=False,follow_redirects=False) as http:
-            async with streamable_http_client(connection['url'],http_client=http) as (read,write,_):
-                async with ClientSession(read,write,client_info=client_info) as client:
-                    async with asyncio.timeout(startup_timeout):
-                        await initialize(client)
-                    yield client
+        from contitext.tunnel import aendpoint
+        async with aendpoint(connection) as (url, routing):
+            async with httpx.AsyncClient(headers={'Authorization':'Bearer '+http_token(connection),
+                    'Contitext-Client-Version': __version__, 'Contitext-Connection-Protocol': '1', **routing},
+                    timeout=httpx.Timeout(15,connect=5),trust_env=False,follow_redirects=False) as http:
+                async with streamable_http_client(url,http_client=http) as (read,write,_):
+                    async with ClientSession(read,write,client_info=client_info) as client:
+                        async with asyncio.timeout(startup_timeout):
+                            await initialize(client)
+                        yield client
     else:
         # Drain stderr continuously, retaining only a bounded private in-memory
         # tail for fixed error classification. No raw diagnostic reaches stdout.

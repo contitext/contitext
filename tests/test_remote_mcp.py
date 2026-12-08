@@ -5,7 +5,8 @@ from datetime import datetime, timedelta, timezone
 import socket
 import threading
 import time
-from uuid import UUID
+import json
+from uuid import UUID, uuid4
 
 import httpx
 from mcp import ClientSession
@@ -278,3 +279,77 @@ def test_http_handshake_refusal_reaches_client_with_local_upgrade_command(remote
         assert errors and errors[0].details['upgrade_command'] == 'brew upgrade contitext'
         assert '0.11.0' in str(errors[0])
     asyncio.run(run())
+
+
+def test_database_credentials_work_without_an_external_issuer(migrated_database_url, monkeypatch):
+    """A self-hosted HTTP /mcp needs no authorization server for ctx_ credentials."""
+    monkeypatch.setenv('CONTITEXT_RESOURCE_URL', 'https://context.example/mcp')
+    monkeypatch.delenv('CONTITEXT_ISSUER_URL', raising=False)
+    assert RemoteSettings.from_env().issuer_url is None
+    with pytest.raises(ValueError, match='CONTITEXT_ISSUER_URL'):
+        RemoteSettings(resource_url='https://context.example/mcp', introspection_url='https://issuer.example/introspect',
+                       introspection_client_id='resource', introspection_client_secret='test-only')
+    engine = create_engine(migrated_database_url)
+    factory = create_session_factory(engine)
+    operator = OperatorV1(factory, allowed_actors=frozenset({'test-operator'}))
+    try:
+        with running_server(factory, issuer=None) as url:
+            _, token, _ = key(operator, 'solo', url)
+            with httpx.Client(trust_env=False) as http:
+                discovery = http.get(url.replace('/mcp', '/.well-known/oauth-protected-resource/mcp'))
+                assert discovery.status_code == 200 and 'authorization_servers' not in discovery.json()
+                assert http.post(url, json={}).status_code == 401
+            async def listed():
+                async with httpx.AsyncClient(headers={'Authorization': 'Bearer ' + token}, trust_env=False) as client:
+                    async with streamable_http_client(url, http_client=client) as (read, write, _):
+                        async with ClientSession(read, write) as session:
+                            await session.initialize()
+                            return (await session.call_tool('project_list', {})).isError
+            assert asyncio.run(listed()) is False
+    finally:
+        engine.dispose()
+
+
+def test_http_timeline_for_context_log_on_the_deployed_server(remote, tmp_path):
+    # `contitext context log` reads this route on the server process deployments run.
+    from contitext import context_cli
+    from contitext.instance import instance_id
+    from contitext.resolution import ResolutionError
+    from contitext.auth import PrincipalIdentity
+    from contitext.repository import Repository
+    from contitext.schemas import CreateProjectRequest, BindProjectRequest, RecordContextRequest
+    factory,operator,url=remote
+    one,token,_=key(operator,'one',url)
+    _,other,_=key(operator,'two',url)
+    repo=Repository(factory,compatibility_workspace='')
+    principal=PrincipalIdentity(one.principal_id,'One')
+    repo.create_project(principal,CreateProjectRequest(project_id='one/research',display_name='One'))
+    repo.bind_project(principal,BindProjectRequest(project_id='one/research',scope_id='s',session_id='s'))
+    for n,kind in enumerate(('note','decision','note')):
+        repo.record_context(principal,RecordContextRequest(project_id='one/research',scope_id='s',session_id='s',
+            agent_id=str(one.principal_id),source_kind='test',source_id=f'e{n}',event_kind=kind,
+            payload={'text':f'entry {n}'},idempotency_key=f'e{n}'))
+    endpoint=url.replace('/mcp','/v1/projects/one/research/events')
+    pins={'x-contitext-instance':str(instance_id(factory)),'x-contitext-principal':str(one.principal_id)}
+    with httpx.Client(trust_env=False) as client:
+        assert client.get(endpoint).status_code==401
+        assert client.get(endpoint,headers={'Authorization':'Bearer '+other}).status_code==404
+        page=client.get(endpoint+'?limit=2',headers={'Authorization':'Bearer '+token})
+        assert page.status_code==200, page.text
+        assert [e['payload']['text'] for e in page.json()['events']]==['entry 2','entry 1']
+        assert {k:page.headers[k] for k in pins}==pins
+        rest=client.get(endpoint,params={'cursor':page.json()['next_cursor']},headers={'Authorization':'Bearer '+token})
+        assert [e['payload']['text'] for e in rest.json()['events']]==['entry 0']
+        assert client.get(endpoint+'?cursor=invalid',headers={'Authorization':'Bearer '+token}).status_code==422
+        assert client.get(endpoint+'?kind=status',headers={'Authorization':'Bearer '+token}).status_code==422
+        wrong={'Authorization':'Bearer '+token,'x-contitext-principal':str(uuid4())}
+        assert client.get(endpoint,headers=wrong).status_code==409
+    credential=tmp_path/'token.json'
+    credential.write_text(json.dumps({'token':token}))
+    credential.chmod(0o600)
+    profile={'url':url,'credential_file':str(credential),
+             '_contitext':{'instance_id':pins['x-contitext-instance'],'principal_id':str(one.principal_id)}}
+    decisions=context_cli.events(profile,'one/research',kinds=['decision'])
+    assert [e['payload']['text'] for e in decisions['events']]==['entry 1']
+    with pytest.raises(ResolutionError,match='identity did not match'):
+        context_cli.events({**profile,'_contitext':{**profile['_contitext'],'principal_id':str(uuid4())}},'one/research')

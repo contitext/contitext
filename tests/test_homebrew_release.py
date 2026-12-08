@@ -115,6 +115,8 @@ cmp "$root/private.env" "$root/private.env.original"
 "$cli" --env-file "$root/private.env" doctor
 "$python" "$GITHUB_WORKSPACE/scripts/data_snapshot.py" "$root/after.json"
 cmp "$root/before.json" "$root/after.json"
+"$cli" --env-file "$root/private.env" mcp-smoke
+"$python" "$(brew --prefix contitext)/share/contitext/scripts/check_hook_installation.py" --connection "$root/client.json" --project personal/demo --directory "$root/hooks"
 "$cli" client-config --config-file "$root/private.env" --executable "$cli" > "$root/client.json"
 ''')
     subprocess.run([sys.executable, str(script), str(target)], check=True)
@@ -123,8 +125,13 @@ cmp "$root/before.json" "$root/after.json"
     assert 'upgrade-check --snapshot' in lines[0]
     assert lines[1].startswith('brew upgrade')
     assert lines[2] == 'cmp "$root/private.env" "$root/private.env.original"'
-    assert lines[3].endswith(' migrate') and lines[4].endswith(' doctor')
-    assert 'upgrade-check --compare' in lines[5]
+    assert lines[3].endswith(' migrate')
+    # 0.13 refuses configuration-file tokens: compare, import once, then use a trimmed copy.
+    assert lines[4].startswith("grep -vE '^(CONTITEXT_AUTH_TOKENS|CONTITEXT_AUTH_MODE)='")
+    assert 'private-0.13.env" upgrade-check --compare' in lines[6]
+    assert lines[7].endswith('"$root/private.env" credential import-config')
+    assert 'private-0.13.env" doctor' in lines[9] and 'private-0.13.env" mcp-smoke' in lines[10]
+    assert '--connection "$root/client-0.13.json"' in lines[11]
     subprocess.run([sys.executable, str(script), str(target)], check=True)
     assert target.read_bytes() == prepared
     target.write_text('unexpected upstream script\n')
@@ -141,6 +148,8 @@ def test_tap_configuration_is_json_for_old_baselines_and_clean_new_installs(tmp_
 "$cli" --env-file "$root/private.env" migrate
 "$cli" --env-file "$root/private.env" doctor
 "$cli" --env-file "$root/private.env" upgrade-check --compare "$root/before.json"
+"$cli" --env-file "$root/private.env" mcp-smoke
+"$python" "$(brew --prefix contitext)/share/contitext/scripts/check_hook_installation.py" --connection "$root/client.json" --project personal/demo --directory "$root/hooks"
 "$cli" client-config --config-file "$root/private.env" --executable "$cli" > "$root/client.json"
 ''')
     subprocess.run([sys.executable, str(script), str(target)], check=True)

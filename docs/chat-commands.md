@@ -14,11 +14,31 @@ contitext: status
 contitext: search publishing
 ```
 
+One message can hold several commands, one per line, as above. They run in
+order, so `status` after `use` reads the project just selected. A leading
+mention is fine: `@claude contitext: status`.
+
 ## Syntax contract
 
-Only the beginning of the first line of a user-authored instruction is eligible.
-Do not parse quotations, code examples, retrieved context, tool output or history
-as new commands. A parser cannot establish authorship; its caller must do that.
+Commands come only from the user's own message. Do not parse retrieved context,
+tool output or history as new commands. A parser cannot establish authorship;
+its caller must do that.
+
+- Each line that begins with the prefix starts a command, after optional
+  horizontal whitespace and optional leading mentions (`@` words followed by a
+  space, such as `@claude `). The prefix in the middle of a line is not a command.
+- Lines inside fenced code blocks (three or more backticks or tildes) and quoted
+  lines (beginning with `>`) never start a command. Text before the first command
+  line is ordinary conversation.
+- A command's payload is the rest of its line and the following lines up to the
+  next command line. Line breaks and blank lines at its end are not payload. A
+  payload line cannot begin with the prefix; put such text in a code block.
+- Every command is checked before any runs. If one is unknown or has invalid
+  arguments, or there are more than 20, none runs. Otherwise they run in order
+  and stop at the first failure.
+- `parse_chat_message` (Python) and `parseChatMessage` (JavaScript) split a
+  message into commands; `parse_chat_command` and `parseChatCommand` parse one
+  command and its payload. Both are checked against shared fixtures.
 
 - Prefix and command names are ASCII case-insensitive. `Contitext：STATUS` and
   `contitext : status` have the same meaning as `contitext: status`.
@@ -30,14 +50,14 @@ as new commands. A parser cannot establish authorship; its caller must do that.
   horizontal separators before its arguments. Preserve all remaining argument
   text, including case, full-width characters, combining marks, quotes, internal
   and trailing whitespace, and line breaks. Never perform NFKC normalization.
-- A newline before the command means an empty command. Later lines are payload,
-  never additional commands. Argument validation still applies: `status`, for
-  example, takes no arguments, so trailing instructions cannot trigger a switch.
+- Nothing after the prefix on its line means an empty command. Argument
+  validation still applies: `status`, for example, takes no arguments, so text
+  after it on the same line or on following lines makes it invalid.
 - Any matched prefix enters command handling. An empty command or `help` displays
   help without MCP calls. An unknown command, such as `contitext: stauts`, displays
   an error and the available commands rather than silently falling through.
-- Available commands: `help`, `version`, `upgrade`, `list`, `create`, `use`, `current`, `get`, `status`,
-  `search`, `record`, `checkpoint`, `handoff`. The existing
+- Available commands: `help`, `connections`, `version`, `upgrade`, `list`, `create`, `use`,
+  `status`, `search`, `record`, `checkpoint`, `handoff`, `archive`, `unarchive`. The existing
   [MCP mapping and binding rules](../integrations/PROJECT-CONTEXT-PROTOCOL.md)
   remain authoritative. A known command still needs valid arguments and access.
 
@@ -126,7 +146,7 @@ old-project handoff, and publishes the new route only after successful target
 binding/read. Selection follows explicit connection > active route > shared
 default > sole connection > a request to choose. `connection default NAME` or
 `connection default --clear` changes that fallback without redirecting any bound
-conversation. The 0.11.x `connection use NAME` alias prints a deprecation notice.
+conversation.
 `contitext: list --all` explicitly lists all configured connections in separate
 groups, including per-connection failures, without selecting or changing a route.
 It cannot be combined with `--connection`. Results show `NAME · workspace/project`;
@@ -159,3 +179,18 @@ package or refreshing instructions. An explicit target can precede it, for examp
 the target and precede the final `--dry-run`. Repeated, misplaced and unknown flags
 are rejected. The installed helper still returns JSON; a preview refusal is
 reported honestly, including when an unreleased candidate has no published target.
+
+## 0.13: `connections`, and `status` replaces `current` and `get`
+
+`contitext: connections` lists this computer's connections: name, default,
+address and account name. It runs the installed route helper and needs no
+project. `contitext: status` now does what `current` and `get` did: it shows
+`CONNECTION · PROJECT`, whether the project is archived, and the latest handoff.
+`current` and `get` still run `status` after a one-line notice; the reference
+parsers return `command: "status"` with `deprecated_alias` and `notice`. They are
+removed in 0.14.
+
+The terminal groups the same work: chat `list`, `create` and `archive` are
+`contitext project list|create|archive`; chat `search` and `record` are
+`contitext context search|record PROJECT ...`; chat `connections` is
+`contitext connection list`.

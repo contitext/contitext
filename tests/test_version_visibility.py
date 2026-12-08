@@ -156,7 +156,7 @@ def test_connector_refuses_incompatible_peer_without_sending_writes(monkeypatch)
 
 
 def test_cli_version_is_machine_readable_and_original_flag_is_unchanged(tmp_path):
-    for args in [('version', '--json'), ('update-check', '--json')]:
+    for args in [('version', '--json'), ('upgrade', '--check', '--json')]:
         p = subprocess.run([sys.executable, '-m', 'contitext.cli', *args], capture_output=True, text=True, cwd=tmp_path)
         assert p.returncode == 0 and not p.stderr
         data = json.loads(p.stdout)
@@ -169,13 +169,11 @@ def test_cli_version_is_machine_readable_and_original_flag_is_unchanged(tmp_path
 
 
 def test_doctor_reports_runtime_even_without_database_configuration(monkeypatch, capsys):
-    from contitext.cli import main
     monkeypatch.delenv('DATABASE_URL', raising=False)
     monkeypatch.delenv('CONTITEXT_TEST_DATABASE_URL', raising=False)
-    with pytest.raises(SystemExit) as error:
-        main(['--json', 'doctor'])
-    assert error.value.code == 1
-    report = json.loads(capsys.readouterr().out)
+    from contitext.diagnostics import doctor
+    report = doctor()
+    assert report['ok'] is False
     assert report['version'] == __version__ and report['build_commit'] == v.BUILD['commit']
     assert report['install_method'] == v.install_method()
     assert report['update']['status'] == 'disabled' and report['update']['checked_at'] is None

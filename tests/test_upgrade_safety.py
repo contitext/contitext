@@ -56,7 +56,7 @@ def test_cross_series_guard_precedes_package_manager(local, monkeypatch, state, 
     assert result['release_notes'].endswith('/v' + result['target_version'])
     if not allowed:
         assert result['phase'] == 'core_usage'
-        assert 'back up' in result['error'].lower() and 'migrate' in result['error']
+        assert 'back up' in result['error'].lower() and 'server upgrade' in result['error']
         assert '/v' + result['target_version'] + '/' in result['upgrade_guide']
         assert not result.get('plan')
         assert result['manual']['command'] is None
@@ -304,7 +304,7 @@ def test_stdio_refuses_schema_before_protocol_or_credentials(migrated_database_u
     assert 'schema' in result.stderr.lower() and 'Traceback' not in result.stderr
     assert 'private-invalid-token' not in result.stderr and migrated_database_url not in result.stderr
     if revision is None or revision == '0001_foundation':
-        assert 'schema is behind; back up and run contitext migrate' in result.stderr
+        assert 'schema is behind; run contitext server upgrade' in result.stderr
     else:
         assert 'Do not downgrade the database' in result.stderr
     engine.dispose()

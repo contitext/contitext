@@ -1,210 +1,161 @@
-# Self-hosting and replacing an existing deployment
+# Self-hosting
 
-This guide covers Contitext 0.12.0 for trusted personal or small-team deployments.
-Choose the [Python package or Docker Compose installation](installation.md); both
-provide the commands below. PostgreSQL 16+ is required. An LLM API key is not
-required.
+A self-hosted Contitext server is one Docker Compose deployment built from a
+release checkout: PostgreSQL 18, a one-off `operator` step that applies
+migrations and database grants, and the service, which runs with a restricted
+database role. It is reached over HTTP, the same way as Contitext Cloud. Run the
+`contitext server …` commands below on the server host, in the deployment
+directory or with `--directory DIR`.
 
-## Start with your own project
+## Install
 
-For the source/Compose installation:
-
-```sh
-python3 scripts/bootstrap.py --project research --name "Research"
-docker compose up --build -d --wait
-docker compose exec -T app contitext doctor
-docker compose exec -T app contitext project list
-docker compose exec -T app contitext principal list
-```
-
-Bootstrap creates a mode-0600 `.env` with a random principal UUID, fresh credentials,
-and an owner grant for `research`. It never overwrites existing configuration.
-Compose applies that seed only to an empty deployment. Later restarts do not
-restore revoked access or overwrite project metadata. No conversation is bound
-automatically. Skip the synthetic demo when initializing a real project.
-
-For a Python installation and an existing PostgreSQL database, set `DATABASE_URL`
-through your private environment or secret manager first, then run:
+Follow [installation](installation.md#run-your-own-server):
 
 ```sh
-contitext init --project research --name "Research" --output /absolute/private.env
-contitext --env-file /absolute/private.env migrate
-contitext --env-file /absolute/private.env admin seed --if-empty
-contitext --env-file /absolute/private.env doctor
-contitext --env-file /absolute/private.env client-config --config-file /absolute/private.env --executable /absolute/venv/bin/contitext
+git clone --branch v0.13.0 --depth 1 https://github.com/contitext/contitext.git
+cd contitext
+contitext server install --user "Your Name"
+contitext server status
 ```
 
-For MCP-only use, let the agent launch the generated stdio command. Run
-`contitext --env-file /absolute/private.env serve --port 18791` separately only
-when you also need REST. Use your normal process supervisor for an always-on REST
-deployment; package installation does not register a system service.
+Use `--port` when 18791 is taken on the host, and a checkout directory name that
+no other deployment on the host uses: Compose names the deployment after it. The
+install checks both before writing anything, and removes what it created if the
+first start fails.
 
-`init` uses the existing `DATABASE_URL` if supplied. Without it, it creates the
-configuration for the Compose `postgres` service, not a host PostgreSQL instance.
-It does not install PostgreSQL or create a database. The file uses dotenv syntax;
-load it with `--env-file`, never `source`. Keep it outside Git. Do not use an
-untrusted dotenv file: it configures database access and process behavior.
+The deployment directory holds the private `.env`, your `agent-credential.json`
+and `agent-connection.json`. Keep them out of Git and out of shared folders.
+Data lives in the Compose volume `postgres18-data`; `docker compose down` keeps
+it, `docker compose down -v` deletes it.
 
-## Manage projects and access
+## Reaching the server
 
-The normal creation command uses the authenticated MCP identity; no owner UUID
-is needed. List, create, and select projects directly from an agent chat as shown
-in the [command reference](commands.md#everyday-project-workflow). For operators:
+The service listens on `127.0.0.1:18791` (change it with `--port`). PostgreSQL
+has no published port.
+
+- **Over SSH**, for computers that can already `ssh` to the server:
+
+  ```sh
+  contitext connection add personal --ssh SERVER_HOST --server-dir /absolute/path/to/contitext
+  ```
+
+  The connection copies the credential over SSH and opens an SSH tunnel to the
+  loopback service for each use. Nothing else is exposed on the network.
+
+- **Over HTTPS**, behind your own front end (reverse proxy with TLS). Install or
+  reinstall with `--url https://your.host/mcp`, issue each person a credential
+  file, and connect with:
+
+  ```sh
+  contitext connection add work --url https://your.host/mcp --credential-file /absolute/path/credential.json
+  ```
+
+Do not publish port 18791 or PostgreSQL directly.
+
+## People, agents and credentials
+
+Every account and credential is stored in the database.
 
 ```sh
-contitext project create client-work --name "Client work"
-contitext project list
-contitext project show client-work
-contitext project update client-work --status paused
-contitext principal create "Second operator"
-contitext workspace member grant personal PRINCIPAL_UUID
-contitext access grant personal/client-work PRINCIPAL_UUID --role reader
-contitext access list client-work
-contitext access revoke client-work PRINCIPAL_UUID
+contitext server user add "Alice" --human --workspace personal
+contitext server credential issue "Alice" --output /absolute/path/alice-credential.json
+contitext server user list
+contitext server credential list
+contitext server credential revoke CREDENTIAL_ID
 ```
 
-Prefix these commands with `docker compose exec -T app` for Compose, or add
-`--env-file /absolute/private.env` immediately after `contitext` for native use.
-IDs and grants are explicit; project creation never selects a chat project.
-Creating an existing ID fails instead of overwriting it. Creation and the first
-owner grant are one transaction. Revoking access preserves events and bindings;
-subsequent API/MCP requests recheck the ACL. In-flight operations may finish.
-A status such as `paused` is metadata, not a permission switch.
+- `--human` marks a person. In 0.13 workspaces, credentials are issued to
+  people; an agent uses the credential of the person it works for. Issue one
+  credential per agent (`--label codex`) to revoke them separately.
+- When the name is taken, `user add` shows that account and asks whether it is
+  the same person (`--existing`) or someone new, who needs a distinguishing name.
+- A credential file is written once, privately; the command never prints the
+  token. Give it to its owner over a private channel.
+- A person's agent credential is valid for one year. Revoke or rotate it at any
+  time; the history it wrote is kept.
 
-Project discovery and self-owned creation are also exposed through MCP/REST.
-Principal administration, ACL management, and creating on another owner's behalf remain trusted database-operator capabilities. An authenticated,
-provisioned identity with workspace membership may create projects in that workspace
-even before it has any project grants;
-this grants no access to existing projects. A bearer `owner` role does not grant
-shell/database administration. For an explicit operator override, use
-`project create ID --name NAME --owner UUID`; obtain UUIDs with `principal list`.
-An operator can revoke the last owner and recover with `access grant`; history
-is not deleted. Omitting an entry from a seed does not revoke it.
-
-Principal creation does not issue a credential. Use the complete
-[two-agent setup](two-agents.md) to enable database-mode credentials, grant
-membership and project ACLs, and install separate connections. Database-mode
-revocation takes effect on the next invocation, including an existing MCP session.
-Config-mode token mapping changes require process restarts. A single trusted
-operator can also share one identity, but separate credentials/principals make
-agent-specific revocation and project permissions possible.
-This release does not provide OAuth, a token administration UI, or tenant hosting.
-
-## Connect clients and verify continuity
-
-Generate generic MCP JSON, without embedding credentials:
+Sharing projects and renaming, archiving or deleting them is done from a
+terminal with a **management credential**, which lasts at most 24 hours and is
+never given to agents:
 
 ```sh
-contitext client-config --compose /absolute/path/to/contitext
-contitext client-config --compose /absolute/path/to/contitext --ssh my-context-host
-contitext client-config --config-file /absolute/private.env --executable /absolute/venv/bin/contitext
+contitext server credential issue "Your Name" --management --output /absolute/path/admin.json
 ```
 
-The SSH form uses your existing SSH configuration. `--compose` and `--config-file`
-refer to paths on the server. Merge the generated server entry into the client's
-configuration format; do not replace unrelated entries. The command does not
-install SSH keys or modify client settings. Docker and database access are trusted
-operator capabilities, not a sandbox for untrusted users.
-If you started Compose with `-p NAME`, also pass `--compose-project NAME` when
-generating the client configuration so it joins the same deployment.
-
-Install the [agent protocol](../integrations/PROJECT-CONTEXT-PROTOCOL.md) in each
-agent's instruction mechanism and restart its MCP session. Then:
-
-1. Agent A: `contitext: use research` and record a checkpoint and handoff.
-2. Agent B, in a separate conversation: `contitext: use research`, then
-   `contitext: status`. Verify it can retrieve A's handoff.
-3. Restart the MCP client and verify its original scope binding still resolves.
-4. Use `doctor` for non-mutating diagnostics. `mcp-smoke` writes synthetic events;
-   run it only against a dedicated test project.
-
-Writes require the authenticated caller's scope to be bound to the same project.
-A missing/mismatched binding is HTTP 409 or an MCP tool error. Save the old
-project's handoff before rebinding. Session IDs may change when a conversation
-resumes. An idempotent retry after switching away requires rebinding first.
-
-## Backup and recovery rehearsal
-
-Keep a PostgreSQL dump, protected configuration, and any curated Markdown/Git
-history separately. A database dump contains events and projection cursors, not
-Markdown files, Git history, or secrets from the service environment.
-
-For Compose, create a private backup without overwriting an existing file:
+Then, on your computer, add it as a second connection and share:
 
 ```sh
-mkdir -p backups
-chmod 700 backups
-(umask 077; set -C; docker compose exec -T postgres sh -c \
-  'exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' \
-  > backups/rehearsal.dump)
+contitext connection add personal-admin --ssh SERVER_HOST --server-dir DIR --credential-file DIR/admin.json --management
+contitext share add personal/research Alice --role writer
 ```
 
-Check the command's exit status; remove a failed partial dump before retrying.
-`pg_dump` takes a consistent online snapshot. Do not commit or share the dump.
-Use the same PostgreSQL major version or a supported newer target for restoration.
+See the [command reference](commands.md#share).
 
-Restore into a **new, empty** database. The following example fails if the target
-already exists and never drops an existing database:
+## Backups
 
 ```sh
-docker compose exec -T postgres sh -c \
-  'exec createdb -U "$POSTGRES_USER" contitext_restore_check' && \
-docker compose exec -T postgres sh -c \
-  'exec pg_restore -U "$POSTGRES_USER" -d contitext_restore_check --no-owner --no-acl --exit-on-error' \
-  < backups/rehearsal.dump
+contitext server backup
 ```
 
-For a native installation, use PostgreSQL's `pg_dump`, `createdb`, and `pg_restore`
-utilities. Configure their standard `PGHOST`, `PGPORT`, `PGUSER`, and `PGDATABASE`
-settings for the source database, with credentials in a protected `PGPASSFILE` or
-your secret manager. These utilities do not read Contitext's dotenv file and do
-not accept SQLAlchemy's `postgresql+psycopg://` scheme. Then:
+This writes a private `pg_dump` file under `backups/` in the deployment
+directory and prints its path. Copy backups off the host. A backup contains
+projects, history, accounts and credential hashes; the deployment's `.env` is not
+in it.
+
+To check a backup, or to move to another host, create a **new** deployment from
+it in a separate checkout whose directory has a different name (Compose names a
+deployment after its directory; the install refuses a name already in use). The
+original is not touched:
 
 ```sh
-mkdir -p backups
-chmod 700 backups
-(umask 077; set -C; pg_dump -Fc > backups/rehearsal.dump)
-createdb contitext_restore_check && \
-pg_restore -d contitext_restore_check --no-owner --no-acl --exit-on-error \
-  backups/rehearsal.dump
+contitext server install --restore /absolute/path/backups/FILE.dump --port 18792
 ```
 
-Point a separate candidate service at that restored database using a separate
-private configuration. Run migrations, `doctor`, read existing bindings/context,
-and test writes only in the copy. Compare row counts and full records for projects,
-principals, ACLs, bindings, events, and projection offsets. Restart the candidate
-and repeat the reads. Never aim the destructive test suite at a real or restored
-deployment database; tests require a separate database whose name contains `test`.
+The restored deployment keeps the server identity, so existing connections can
+be pointed at it. `server upgrade` also takes a backup before it migrates.
 
-Keep curated Markdown alongside its matching projection offsets, and preserve
-private Git history in a private archive. Migrations do not import Markdown as
-events. If those files are missing or the snapshot was taken during a projection,
-rehearse reconciliation in the copy before enabling projection against them.
-If an earlier implementation used another event-marker prefix, configure
-`CONTITEXT_LEGACY_MARKER_PREFIXES` on the candidate REST service and test a cursor
-rewind in the copy. Accepted legacy blocks remain unchanged; new blocks use
-`contitext`. Do not enable arbitrary prefixes from untrusted file content.
+## Upgrades
 
-## Cut over only after rehearsal
+Within 0.13, check out the new release in the deployment directory and upgrade:
 
-1. Inventory all REST and MCP writers, private configuration, and Markdown roots.
-2. Verify the candidate against a restored copy, including all clients you use.
-3. At cutover, drain/stop every writer and take a final database and file backup.
-4. Start the released Contitext package/image with preserved principal UUIDs,
-   database records, tokens, and scope IDs. Do not reseed over existing grants.
-5. Update client executable/configuration paths and the public agent protocol.
-6. Verify bindings, handoffs, search, and a designated test-project write.
+```sh
+git fetch --tags
+git checkout v0.13.1
+contitext server upgrade --check
+contitext server upgrade
+```
 
-Retain the previous image, configuration, database backup, and private history
-until acceptance. A rollback must account for writes made after cutover; do not
-restore an old dump over them. The optional writer fence is an additional guard,
-not a substitute for stopping all writers. After acceptance, archive the private
-implementation and maintain only public Contitext code plus private deployment
-configuration/data. The deployment is not migrated merely because the package
-has been published.
+`server upgrade` backs up the database, rebuilds from the checkout and applies
+migrations. Then upgrade the CLI on each computer with `contitext upgrade` and
+refresh agents with `contitext agents install`.
 
-## Human reading and Obsidian
+From 0.12, follow [upgrading to 0.13](upgrading-to-0.13.md).
 
-Use the [Markdown reader guide](obsidian.md) to export current database state
-without an agent. Generated reading copies can be rebuilt from PostgreSQL and do
-not replace backups or curated Markdown. They are not imported on restore.
+## Maintenance
+
+Trash expiry, account deletion and import expiry run as due tasks:
+
+```sh
+contitext server maintenance
+```
+
+Run it from your normal scheduler, for example daily.
+
+## Reading copies
+
+The optional `reader` service exports projects as Markdown for Obsidian or any
+Markdown reader:
+
+```sh
+mkdir -p reader-vault
+docker compose --profile reader up --build -d --wait
+```
+
+See [the reader guide](obsidian.md). Reading copies are rebuilt from the
+database and are not a backup.
+
+## Trust boundaries
+
+Docker access on the server host, the `.env` file and the database are operator
+capabilities: anyone with them can read or change all data. Give people and
+agents credentials, never shell or database access. See [SECURITY.md](../SECURITY.md).

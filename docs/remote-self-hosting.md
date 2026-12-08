@@ -1,4 +1,9 @@
-# Remote self-hosting
+# Running Core as a hosted service
+
+> **Not a self-hosting path.** This page documents how Core runs as a separately
+> operated service with its own PostgreSQL, as Contitext Cloud does. Self-hosted
+> servers use the Docker Compose deployment in [self-hosting](self-hosting.md),
+> which is the only supported self-hosting shape from 0.13.
 
 This is a Core deployment example for an operator-controlled environment. Pin the
 published Core package or OCI image digest. Rehearse upgrades in an isolated
@@ -7,7 +12,7 @@ listener and performs no database migration.
 
 ## Prepare database roles and configuration
 
-Use PostgreSQL 16 or 18 on a private network. Create a dedicated database owned by
+Use PostgreSQL 18 on a private network. Create a dedicated database owned by
 a migration/operator login without superuser, database-creation or role-creation
 privileges. Create a second runtime login without those privileges, without
 membership in the owner role, and without schema CREATE. Set credentials through
@@ -36,10 +41,10 @@ The following values are placeholders, not usable credentials:
 ```dotenv
 DATABASE_URL=postgresql+psycopg://core_runtime:REPLACE@database.internal:5432/contitext
 CONTITEXT_RESOURCE_URL=https://context.example/mcp
-CONTITEXT_ISSUER_URL=https://authorization.example
 ```
 
-For external tokens also configure `CONTITEXT_INTROSPECTION_URL`,
+Database-issued `ctx_` credentials need no authorization server. Only for
+externally issued tokens set `CONTITEXT_ISSUER_URL=https://authorization.example` and also configure `CONTITEXT_INTROSPECTION_URL`,
 `CONTITEXT_INTROSPECTION_CLIENT_ID` and `CONTITEXT_INTROSPECTION_CLIENT_SECRET`.
 The trusted introspection endpoint must implement the claims and revocation
 contract in [remote MCP](remote-mcp.md). No token-supplied URL is fetched.

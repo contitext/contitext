@@ -13,7 +13,7 @@ def test_production_configuration_fails_closed() -> None:
 def test_sqlite_is_rejected() -> None:
     with pytest.raises(ConfigurationError, match="PostgreSQL"):
         Settings.from_env(
-            {"DATABASE_URL": "sqlite:///local.db", "CONTITEXT_AUTH_TOKENS": "{}"}
+            {"DATABASE_URL": "sqlite:///local.db"}
         )
 
 

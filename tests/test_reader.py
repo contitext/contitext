@@ -11,6 +11,7 @@ from contitext.reader import ReaderDirectory, project_filename, render, run, sna
 from contitext.schemas import BindProjectRequest, CreateProjectRequest, RecordContextRequest
 from test_cli import cli
 from test_projects import setup
+from conftest import database_tokens
 
 
 def record(service, caller, project, message, kind="checkpoint"):
@@ -25,7 +26,7 @@ def record(service, caller, project, message, kind="checkpoint"):
 
 def configured(monkeypatch, url, identity):
     monkeypatch.setenv("DATABASE_URL", url)
-    monkeypatch.setenv("CONTITEXT_AUTH_TOKENS", json.dumps({"reader-test-only": {"principal_id": str(identity.principal_id), "name": identity.name}}))
+    database_tokens(url, ({"reader-test-only": {"principal_id": str(identity.principal_id), "name": identity.name}}))
     monkeypatch.setenv("CONTITEXT_MCP_TOKEN", "reader-test-only")
     monkeypatch.delenv("CONTITEXT_WRITER_FENCE_FILE", raising=False)
 
@@ -154,9 +155,10 @@ def test_cli_export_uses_installed_package_and_reports_failure(migrated_database
         assert bad.returncode == 2
         monkeypatch.setenv('DATABASE_URL', 'postgresql+psycopg://private-user:private-password@127.0.0.1:1/private-db?connect_timeout=1')
         failed = cli('--json', 'export', '--output', str(output), cwd=tmp_path)
-        assert failed.returncode == 1
+        # Authentication needs the database, so an outage stops before any write;
+        # the previous reading copy is left intact and no secret is printed.
+        assert failed.returncode == 2
         assert 'private-password' not in failed.stdout + failed.stderr
-        assert 'Refresh failed' in (output / 'SYNC-STATUS.md').read_text()
         assert 'CLI content' in (output / project_filename('cli-reader')).read_text()
     finally:
         engine.dispose()
@@ -189,3 +191,17 @@ def test_watcher_recovers_and_refreshes_without_writing_events(migrated_database
             assert c.execute(text('SELECT count(*) FROM projection_offsets')).scalar_one() == 0
     finally:
         engine.dispose()
+
+
+def test_reader_token_prefers_environment_then_private_file(monkeypatch, tmp_path):
+    from contitext.credentials import configured_token as reader_token
+    credential = tmp_path / "credential.json"
+    credential.write_text('{"token": "ctx_from_file_test_only"}')
+    monkeypatch.delenv("CONTITEXT_MCP_TOKEN", raising=False)
+    monkeypatch.setenv("CONTITEXT_CREDENTIAL_FILE", str(credential))
+    assert reader_token() == "ctx_from_file_test_only"
+    monkeypatch.setenv("CONTITEXT_MCP_TOKEN", "ctx_from_environment")
+    assert reader_token() == "ctx_from_environment"
+    monkeypatch.delenv("CONTITEXT_MCP_TOKEN")
+    credential.write_text("not json")
+    assert reader_token() == ""

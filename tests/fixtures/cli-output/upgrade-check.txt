@@ -4,4 +4,4 @@ Schema     0013_lifecycle (target 0013_lifecycle)
 Data       12 projects · 869 events · 47 bindings · 1 principal
 Workspace  legacy (collaboration rules not activated)
 - This check is not a backup. Stop all writers and verify recovery first.
-Full snapshot with hashes: contitext upgrade-check --json
+Full snapshot with hashes: contitext server upgrade --check --json

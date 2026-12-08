@@ -139,12 +139,12 @@ def test_unrepairable_permissions_are_actionable_in_local_commands(cache, monkey
     monkeypatch.setattr(u.os, 'fchmod', lambda *a: (_ for _ in ()).throw(PermissionError('private system detail')))
     expected = f'update check unavailable: cache directory not private ({cache.parent})'
     assert u.check(fetch=lambda: pytest.fail('no network on unrepairable cache'))['error'] == expected
-    for command in ('version', 'update-check'):
-        main(['--json', command]); result = capsys.readouterr()
+    for command in (['version'], ['upgrade', '--check']):
+        main(['--json', *command]); result = capsys.readouterr()
         assert expected in result.out and not result.err and 'private system detail' not in result.out
-        main([command, '--json']); result = capsys.readouterr()
+        main([*command, '--json']); result = capsys.readouterr()
         data = json.loads(result.out)
-        assert (data['update'] if command == 'version' else data)['error'] == expected
+        assert (data['update'] if command == ['version'] else data)['error'] == expected
         assert not result.err
 
 
@@ -165,15 +165,13 @@ def test_old_announcement_cache_is_not_publication_evidence(cache):
 
 
 def test_doctor_includes_last_check_without_making_a_request(cache, monkeypatch, capsys):
-    from contitext.cli import main
     u.check(fetch=lambda: '0.11.0', now=100000)
     monkeypatch.delenv('DATABASE_URL', raising=False)
     monkeypatch.delenv('CONTITEXT_TEST_DATABASE_URL', raising=False)
     monkeypatch.setattr(u, 'check', lambda **kw: pytest.fail('doctor must only read cached status'))
-    with pytest.raises(SystemExit) as error:
-        main(['--json', 'doctor'])
-    assert error.value.code == 1
-    report = json.loads(capsys.readouterr().out)
+    from contitext.diagnostics import doctor
+    report = doctor()
+    assert report['ok'] is False
     assert report['version'] == __version__ and 'build_commit' in report and report['install_method']
     assert report['update']['status'] == 'update_available' and report['update']['checked_at'] == 100000
     assert report['update']['latest_version'] == '0.11.0'

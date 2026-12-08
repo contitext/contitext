@@ -56,6 +56,7 @@ def arguments(commands):
     parser.add_argument('--connector-only', action='store_true', help='With an explicit target, attest this installation is only a connector when detection is unknown. Cannot override detected Core use.')
     parser.add_argument('--json', action='store_true', help='Print only JSON on stdout.')
     parser.add_argument('--dry-run', action='store_true', help='Resolve the version and show the plan without installing or refreshing instructions.')
+    parser.add_argument('--check', action='store_true', help='Only check whether a newer release exists (cached for 24 hours); never install.')
 
 
 def resolve(target):
@@ -361,12 +362,12 @@ def upgrade(target=None, *, dry_run=False, connector_only=False):
                         result['operator_steps'] = [
                             'Back up and verify the database; stop writers and all Core/MCP processes.',
                             'Install the selected version using its version-specific upgrade guide.',
-                            'Run contitext migrate with the operator configuration, then contitext doctor.',
+                            'On the server run contitext server upgrade, then contitext server status.',
                             'Verify integrity before restarting services and reloading MCP connections.']
                         raise UpgradeError('Cross-series automatic upgrade refused: ' +
                             ('this installation is configured for Core.' if usage['status'] == 'core' else
                              'connector-only use could not be established. Use --connector-only only if you have verified this installation never runs Core.') +
-                            ' Back up before installing the new Core, then run contitext migrate and restart. See ' + upgrade_guide(target))
+                            ' Back up before installing the new Core, then run contitext server upgrade on the server. See ' + upgrade_guide(target))
                 result['phase'] = 'plan'
                 old_python = integration_python()
                 accepted = list(dict.fromkeys([sys.executable, str(Path(sys.prefix) / 'bin/python'), old_python]))

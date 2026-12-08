@@ -38,7 +38,9 @@ from contitext.urls import secure_url
 @dataclass(frozen=True)
 class RemoteSettings:
     resource_url: str
-    issuer_url: str
+    # Only needed for externally issued (introspected) tokens. Database-issued
+    # ctx_ credentials work without an authorization server.
+    issuer_url: str | None = None
     introspection_url: str | None = None
     introspection_client_id: str | None = None
     introspection_client_secret: str | None = field(default=None, repr=False)
@@ -54,6 +56,8 @@ class RemoteSettings:
                 object.__setattr__(self, name, secure_url(value))
         if urlsplit(self.resource_url).path != '/mcp':
             raise ValueError('the resource URL must end with /mcp')
+        if self.introspection_url and not self.issuer_url:
+            raise ValueError('token introspection requires CONTITEXT_ISSUER_URL')
         if self.introspection_url and (not self.introspection_client_id or not self.introspection_client_secret):
             raise ValueError('introspection requires an explicit client ID and secret')
         if not 1024 <= self.max_body_bytes <= 4194304 or not 1 <= self.request_timeout <= 60:
@@ -61,7 +65,7 @@ class RemoteSettings:
 
     @classmethod
     def from_env(cls):
-        return cls(resource_url=os.environ['CONTITEXT_RESOURCE_URL'], issuer_url=os.environ['CONTITEXT_ISSUER_URL'],
+        return cls(resource_url=os.environ['CONTITEXT_RESOURCE_URL'], issuer_url=os.environ.get('CONTITEXT_ISSUER_URL') or None,
             introspection_url=os.environ.get('CONTITEXT_INTROSPECTION_URL'),
             introspection_client_id=os.environ.get('CONTITEXT_INTROSPECTION_CLIENT_ID'),
             introspection_client_secret=os.environ.get('CONTITEXT_INTROSPECTION_CLIENT_SECRET'),
@@ -279,7 +283,9 @@ def create_remote_app(factory, settings: RemoteSettings, *, introspection_client
     from contitext.instance import instance_id
     server = create_mcp_server(service, request_identity,
         instance_id=instance_id(factory), run_in_threads=True, token_verifier=verifier,
-        auth=AuthSettings(issuer_url=settings.issuer_url,resource_server_url=settings.resource_url,
+        # The SDK requires an issuer value; without an external issuer it is never
+        # advertised (see resource_metadata below) and no authorization routes exist.
+        auth=AuthSettings(issuer_url=settings.issuer_url or origin.scheme+'://'+origin.netloc,resource_server_url=settings.resource_url,
                           required_scopes=['contitext'],validate_token_resource=True),
         stateless_http=True,json_response=True,max_request_body_size=settings.max_body_bytes,
         transport_security=TransportSecuritySettings(allowed_hosts=list(settings.allowed_hosts or (origin.netloc,)),
@@ -316,6 +322,42 @@ def create_remote_app(factory, settings: RemoteSettings, *, introspection_client
                 headers={'Retry-After':str(error.retry_after)} if error.retry_after else {})
         except ValueError:
             return JSONResponse({'error':'invalid_export_request'},422)
+        except (SQLAlchemyError, AuditUnavailableError):
+            return JSONResponse({'error':'storage_unavailable'},503)
+
+    @server.custom_route('/v1/projects/{project:path}/events', methods=['GET'])
+    async def events(request: Request):
+        # `contitext context log`: the timeline newest first, with the identity pins.
+        from functools import partial
+        from contitext.auth import GrantDeniedError, ProjectNotFoundError
+        from contitext.schemas import EventKind
+        token=get_access_token()
+        if not isinstance(token,CoreAccessToken):
+            return JSONResponse({'error':'authentication_required'},401)
+        if 'contitext' not in token.scopes or token.identity.purpose != 'context':
+            return JSONResponse({'error':'insufficient_scope'},403)
+        try:
+            limit=int(request.query_params.get('limit','20'))
+            kinds=[EventKind(k).value for k in request.query_params.getlist('kind')] or None
+            if not 1 <= limit <= 100:
+                raise ValueError('limit')
+        except ValueError:
+            return JSONResponse({'error':'invalid_events_request'},422)
+        try:
+            from contitext.management_http import _pins
+            from contitext.management_v1 import ManagementConflictError
+            pins = await anyio.to_thread.run_sync(partial(_pins, factory, token.identity, request.headers))
+            page=await anyio.to_thread.run_sync(partial(service.list_events,token.identity,request.path_params['project'],
+                limit=limit,cursor=request.query_params.get('cursor'),kinds=kinds),abandon_on_cancel=True)
+            return JSONResponse(page.model_dump(mode='json'), headers=pins)
+        except ManagementConflictError:
+            return JSONResponse({'error':'connection_identity_changed'},409)
+        except ProjectNotFoundError:
+            return JSONResponse({'error':'project_not_found'},404)
+        except GrantDeniedError:
+            return JSONResponse({'error':'insufficient_scope'},403)
+        except ValueError:
+            return JSONResponse({'error':'invalid_events_request'},422)
         except (SQLAlchemyError, AuditUnavailableError):
             return JSONResponse({'error':'storage_unavailable'},503)
 
@@ -382,9 +424,11 @@ def create_remote_app(factory, settings: RemoteSettings, *, introspection_client
     from mcp.server.auth.routes import cors_middleware
     from starlette.routing import Route
     async def resource_metadata(request: Request):
-        return JSONResponse({'resource': settings.resource_url,
-            'authorization_servers': [settings.issuer_url],
-            'scopes_supported': ['contitext'], 'bearer_methods_supported': ['header']})
+        metadata = {'resource': settings.resource_url,
+            'scopes_supported': ['contitext'], 'bearer_methods_supported': ['header']}
+        if settings.issuer_url:
+            metadata['authorization_servers'] = [settings.issuer_url]
+        return JSONResponse(metadata)
     app.router.routes.insert(0, Route('/.well-known/oauth-protected-resource/mcp',
         endpoint=cors_middleware(resource_metadata, ['GET', 'OPTIONS']), methods=['GET', 'OPTIONS']))
     original_lifespan = app.router.lifespan_context

@@ -11,6 +11,7 @@ from contitext.management_v1 import (ManagementV1,MembershipChange,ProjectAccess
     ManagementConflictError,OwnershipDependencyError,AccessState)
 from contitext.models import Principal,ProjectACL,WorkspaceMember,ManagementOperation,Workspace,Project,OperationAudit
 from contitext.repository import IdempotencyConflictError
+from contitext.resolution import ResolutionError
 from test_actors import actors,OPS
 
 MANAGE=OPS|{'project_manage','workspace_manage','workspace_leave','project_leave'}
@@ -283,3 +284,169 @@ def test_runtime_role_can_manage_only_through_explicit_api_checks(actors,migrate
         with engine.begin() as connection:
             connection.execute(text(f'DROP OWNED BY {role}'));connection.execute(text(f'DROP ROLE {role}'))
         engine.dispose()
+
+
+def test_owner_renames_a_project_and_only_its_display_name_changes(actors):
+    from contitext.management_v1 import ProjectRename
+    ids,factory,repo,credential,api,human,other=identities(actors)
+    renamed=api.rename_project(human,'team/project',ProjectRename(display_name='Launch plan'))
+    assert renamed.changed and renamed.project_id=='team/project' and renamed.display_name=='Launch plan'
+    again=api.rename_project(human,'team/project',ProjectRename(display_name='Launch plan'))
+    assert not again.changed and again.previous_display_name=='Launch plan'
+    reader,_,_=credential('reader',ops=MANAGE)
+    with pytest.raises((ProjectNotFoundError,GrantDeniedError)):
+        api.rename_project(reader,'team/project',ProjectRename(display_name='Taken over'))
+    with factory() as session:
+        project=session.get(Project,ids['project'])
+        assert (project.slug,project.display_name)==('project','Launch plan')
+        assert session.scalar(select(func.count()).select_from(OperationAudit).where(
+            OperationAudit.operation=='management.project_rename',OperationAudit.outcome=='success'))==1
+    with factory.begin() as session:
+        session.get(Project,ids['project']).lifecycle_state='archived'
+    with pytest.raises(ManagementConflictError,match='read-only'):
+        api.rename_project(human,'team/project',ProjectRename(display_name='Archived'))
+    for bad in ('   ','two\nlines','x'*257):
+        with pytest.raises(ValueError):
+            ProjectRename(display_name=bad)
+
+
+def test_rename_over_http_needs_a_management_credential(actors):
+    from datetime import datetime,timedelta,timezone
+    import httpx
+    from contitext.credentials import issue
+    from test_remote_mcp import running_server
+    ids,factory,repo,credential,api,human,other=identities(actors)
+    with running_server(factory) as url:
+        tokens={}
+        with factory.begin() as session:
+            for purpose,ops in (('management',MANAGE),('agent',OPS)):
+                _,tokens[purpose]=issue(session,ids['human'],purpose,expires_at=datetime.now(timezone.utc)+timedelta(hours=1),
+                    workspace_ids={ids['workspace']},operations=ops,resource=url,authorization_policy='collaboration-v1')
+        path='/v1/management/projects/team/project/name'
+        with httpx.Client(base_url=url.removesuffix('/mcp'),trust_env=False) as http:
+            denied=http.put(path,json={'display_name':'Nope'},headers={'Authorization':'Bearer '+tokens['agent']})
+            assert denied.status_code==403 and denied.json()=={'error':'insufficient_scope'}
+            result=http.put(path,json={'display_name':'Renamed'},headers={'Authorization':'Bearer '+tokens['management']})
+            assert result.status_code==200,result.text
+            assert result.json()=={'project_id':'team/project','display_name':'Renamed','previous_display_name':'project','changed':True}
+            assert http.put(path,json={'display_name':'Renamed','extra':1},
+                            headers={'Authorization':'Bearer '+tokens['management']}).status_code==422
+
+
+def test_owner_finds_people_by_exact_name_and_member_lists_carry_names(actors):
+    from datetime import datetime,timezone
+    ids,factory,repo,credential,api,human,other=identities(actors)
+    alice,twin,gone,leaving=uuid4(),uuid4(),uuid4(),uuid4()
+    with factory.begin() as session:
+        session.add_all([Principal(id=alice,name='Alice',actor_kind='human'),
+                         Principal(id=twin,name='Twin',actor_kind='human'),Principal(id=uuid4(),name='Twin',actor_kind='agent'),
+                         Principal(id=gone,name='Gone',actor_kind='human',erased_at=datetime.now(timezone.utc)),
+                         Principal(id=leaving,name='Leaving',actor_kind='human',deletion_requested_at=datetime.now(timezone.utc),
+                                   deletion_execute_after=datetime.now(timezone.utc),deletion_request_id=uuid4())])
+    found=api.people(human,'team',name='Alice').people
+    assert [(p.principal_id,p.name,p.workspace_role) for p in found]==[(alice,'Alice',None)]
+    assert len(api.people(human,'team',name='Twin').people)==2
+    assert api.people(human,'team',name='alice').people==[]  # Exact, case-sensitive.
+    assert api.people(human,'team',name='Gone').people==[] and api.people(human,'team',name='Leaving').people==[]
+    with pytest.raises(ValueError):api.people(human,'team',name=' ')
+    with pytest.raises(ProjectNotFoundError):api.people(other,'team',name='Alice')  # Only workspace owners ask.
+    api.change_member(human,'team',member_request(api.members(human,'team'),alice,'member'))
+    assert api.people(human,'team',name='Alice').people[0].workspace_role=='member'
+    names={m.principal_id:m.name for m in api.members(human,'team').members}
+    assert names[alice]=='Alice' and names[ids['human']]
+    assert all(m.name for m in api.access(human,'team/project').members)
+
+
+def test_people_lookup_over_http_takes_only_a_name(actors):
+    from fastapi.testclient import TestClient
+    from contitext.api import create_app
+    from contitext.credentials import DatabaseTokenStore
+    from contitext.service import ContextService
+    from test_actors import RESOURCE
+    ids,factory,repo,credential,api,human,other=identities(actors)
+    _,_,token=credential('human',ops=MANAGE)
+    client=TestClient(create_app(service=ContextService(repo),token_store=DatabaseTokenStore(factory,resource=RESOURCE)))
+    headers={'Authorization':'Bearer '+token}
+    path='/v1/management/workspaces/team/people'
+    with factory() as session:name=session.get(Principal,ids['reader']).name
+    found=client.get(path,headers=headers,params={'name':name})
+    assert found.status_code==200 and found.headers['x-contitext-principal']==str(ids['human'])
+    assert [p['principal_id'] for p in found.json()['people']]==[str(ids['reader'])]
+    assert client.get(path,headers=headers).status_code==422
+    assert client.get(path,headers=headers,params={'name':name,'limit':5}).status_code==422
+
+
+def test_share_session_against_a_real_server_by_name(actors,tmp_path):
+    """`contitext share` end to end: name lookup, admission, grant, list and removal."""
+    from datetime import datetime,timedelta,timezone
+    import json
+    from contitext.credentials import issue
+    from contitext.instance import instance_id
+    from contitext.lifecycle_cli import Remote
+    from contitext.share_cli import Session
+    from test_remote_mcp import running_server
+    ids,factory,repo,credential,api,human,other=identities(actors)
+    newcomer=uuid4()
+    with factory.begin() as session:session.add(Principal(id=newcomer,name='Newcomer',actor_kind='human'))
+    with running_server(factory) as url:
+        with factory.begin() as session:
+            _,token=issue(session,ids['human'],'management',expires_at=datetime.now(timezone.utc)+timedelta(hours=1),
+                workspace_ids={ids['workspace']},operations=MANAGE,resource=url,authorization_policy='collaboration-v1')
+        file=tmp_path/'admin.json';file.write_text(json.dumps({'token':token}));file.chmod(0o600)
+        profile={'url':url,'credential_file':str(file),
+                 '_contitext':{'instance_id':str(instance_id(factory)),'principal_id':str(ids['human'])}}
+        share=Session(Remote(profile),'team','team/project','hub',me=str(ids['human']))
+        with pytest.raises(ResolutionError,match='Newcomer is not in workspace team'):
+            share.add('Newcomer','reader')
+        added=share.add('Newcomer','reader',add_member=True)
+        assert added=={'user':'Newcomer','role':'reader','previous_role':None,'added_to_workspace':True}
+        assert share.add('Newcomer','writer')['previous_role']=='reader'
+        listed={m['name']:m['role'] for m in share.list()['members']}
+        assert listed['Newcomer']=='writer'
+        assert share.remove('Newcomer')['previous_role']=='writer'
+        with factory() as session:
+            assert session.get(ProjectACL,(ids['project'],newcomer)) is None
+            assert session.get(WorkspaceMember,(ids['workspace'],newcomer)).role=='member'
+
+
+def test_import_sends_its_requests_with_the_paired_management_credential(actors,tmp_path):
+    """Agent credentials lack project_import; the paired management credential imports."""
+    from datetime import datetime,timedelta,timezone
+    import json
+    from contitext.actors import COLLABORATION_OPERATIONS
+    from contitext.credentials import issue
+    from contitext.instance import instance_id
+    from contitext.package_cli import PortabilityError, Remote, import_one
+    from contitext.server_setup import AGENT_OPERATIONS
+    from test_package_cli import args
+    from test_packages import package
+    from test_remote_mcp import running_server
+    ids,factory,*_=identities(actors)
+    path,_=package(tmp_path)
+    with running_server(factory) as url:
+        expires=datetime.now(timezone.utc)+timedelta(hours=1)
+        with factory.begin() as session:
+            _,agent=issue(session,ids['human'],'Agent',expires_at=expires,workspace_ids={ids['workspace']},
+                operations=AGENT_OPERATIONS,resource=url,authorization_policy='collaboration-v1')
+            _,admin=issue(session,ids['human'],'Management',expires_at=expires,workspace_ids={ids['workspace']},
+                operations=sorted(COLLABORATION_OPERATIONS),resource=url,authorization_policy='collaboration-v1',
+                purpose='human_management')
+        def profile(name,token):
+            file=tmp_path/f'{name}.json';file.write_text(json.dumps({'token':token}));file.chmod(0o600)
+            return {'url':url,'credential_file':str(file),
+                    '_contitext':{'instance_id':str(instance_id(factory)),'principal_id':str(ids['human'])}}
+        alone=Remote('hub',profile('agent',agent))
+        try:
+            with pytest.raises(PortabilityError,match='403: insufficient_scope'):
+                import_one(alone,path,args(tmp_path/'a'),'team/refused')
+        finally:
+            alone.close()
+        paired=Remote('hub',profile('agent',agent),profile('admin',admin))
+        try:
+            options=args(tmp_path/'b');options.wait=30
+            result=import_one(paired,path,options,'team/imported')
+        finally:
+            paired.close()
+    assert result['state']=='completed'
+    with factory() as session:
+        assert session.scalar(select(Project).where(Project.slug=='imported')) is not None

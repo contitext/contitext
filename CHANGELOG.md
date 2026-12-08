@@ -1,5 +1,166 @@
 # Changelog
 
+## 0.13.0 — 2026-12-08
+
+- Chat: one message can hold several commands, one per line, which run in
+  order; for example `contitext: use team/launch` followed by
+  `contitext: status`. A command line may start with mentions such as
+  `@claude`. Lines in code blocks or quotes never run. If any command in the
+  message is invalid, none runs. New reference parsers `parse_chat_message`
+  and `parseChatMessage`, with shared fixtures. Run `contitext agents install`
+  to give agents the new instructions.
+- One server shape: a self-hosted server is the Docker Compose deployment with
+  PostgreSQL 18, reached over HTTP like Contitext Cloud. The documentation no
+  longer describes running a native stdio server on your own PostgreSQL; the
+  `contitext` CLI from PyPI or Homebrew is the client. Installation,
+  self-hosting, getting started, Homebrew, agent installation and two-agent
+  guides are rewritten for 0.13.
+- Contitext is no longer published to the MCP Registry: `server.json` and the
+  Registry publishing job are removed.
+- `contitext server install` refuses a checkout whose directory name another
+  Compose deployment on the host already uses, because Compose names a
+  deployment after its directory and the second one would take over the first
+  one's containers and database.
+- `contitext agents install` without `--target` refreshes every agent that
+  already has Contitext, as the upgrade guidance and command output say.
+- `contitext server install` checks that its port is free before writing
+  anything and suggests a free one; when the first start fails, it removes what
+  it created so the same command can be run again.
+- `contitext server status` fails when the service container is not running.
+- Errors after the command line was parsed no longer print usage text.
+- `contitext connection add --profile` is listed in help and the command
+  reference; `contitext setup` no longer links to a missing page.
+- `contitext connection add --profile` without `--expect-instance` and
+  `--expect-principal` shows the server and account and asks you to confirm,
+  as `--url` does, instead of failing. Without a terminal, the error prints
+  the full command with both IDs.
+- `contitext connection remove` no longer says a credential "remains valid
+  until expiry" when the server has already revoked it: it says the server no
+  longer accepts the credential. When the server cannot be reached, it says
+  the credential may still be valid.
+- CI checks the Compose deployment over `/mcp` and that management routes
+  refuse unauthenticated calls, instead of the removed REST and OpenAPI routes.
+
+- Fix every terminal management command against a server. Listing a
+  management connection's projects asked for archived and trashed projects in
+  one request, which the server refuses, so `project rename`, `archive`,
+  `unarchive`, `delete`, `restore`, `purge` and `share` all failed. The CLI
+  also reported every definite server refusal during management as "response
+  was not confirmed"; it now shows the server's reason. A real-server test
+  runs these commands the way a person types them.
+- Sharing and renaming work on self-hosted servers. `server install` used to
+  create the workspace with pre-0.13 permissions, under which the server
+  refuses sharing and renaming; the CLI then wrongly said to use a management
+  credential. New workspaces now start with collaboration permissions, agent
+  credentials for people are issued for them, and the refusal names the fix:
+  the new `server workspace upgrade` switches an existing workspace after a
+  preview, keeping people's bounded credentials (same tokens) working.
+- `project rename` failed on every self-hosted server with "management is
+  temporarily unavailable": the server's database role was not allowed to
+  change a project's name. The real-server management test now runs as that
+  role, and covers sharing.
+- Recording to a project you can only read says so before sending anything,
+  instead of "the server did not confirm the record". A server's definite
+  refusal is no longer reported as an uncertain write.
+- Upgrading a 0.12 server: `server backup` backs up the old deployment,
+  `server install --restore BACKUP` starts the 0.13 deployment from it
+  (projects, accounts and server identity kept), `server user classify` marks
+  pre-0.13 accounts as people or agents, and `server user add --existing`
+  makes an existing account a workspace owner. The upgrade guide is rewritten
+  around these steps and was rehearsed on a copy of a real 0.12 deployment.
+- The Compose deployment uses PostgreSQL 18, like the 0.11 and 0.12 installer,
+  so their backups restore into it.
+- `context log` shows who wrote each entry (their account name) instead of
+  the agent label, which was `contitext-cli` for everyone.
+- People are found by name, and names can repeat. `share add` for an account
+  that is not in the workspace now shows whose account it is and asks for
+  `--account ID` to confirm. `server user add` with a taken name shows that
+  account and both ways forward: `--existing` adds the returning person's
+  account to a workspace; a different person needs a distinguishing name.
+- `connection remove` says that it revokes the connection's credential on the
+  server, before and after, and no longer prints the preview again when
+  `--confirm` is given. Its documentation said only local data was removed.
+- Readable output for `server user add` and `server credential issue`,
+  `rotate` and `revoke`.
+- `account delete` uses the management connection paired with the chosen
+  connection, like the project commands, and says how to add one.
+- `project import` and `copy` stop before exporting or uploading anything when
+  no management connection is paired with the destination.
+- Readable output for `connection add` and `rename`, `project create`, the
+  lifecycle commands and their `--dry-run` previews, `project export` and
+  `verify` (which now count notes), an empty trash, `server status`,
+  `server user list` and `server credential list`. Lifecycle commands no
+  longer print the saved request path unless the response is uncertain.
+- Clearer refusals: a taken connection name (checked before contacting the
+  server), a taken project name, an existing export file, writing to an
+  archived project, and `purge`, `restore` or `unarchive` on a project in the
+  wrong state. Server refusals no longer name internal tools.
+- Connections added before 0.13 show their SSH host instead of "local
+  command", and a short account ID until `connection check` learns and keeps
+  the account name.
+- In a `contitext-next` candidate, `setup` suggests only the agents a
+  candidate can install.
+
+- Fix `contitext project import` and `copy` against a server: importing needs
+  the `project_import` operation, which agent credentials do not carry, so the
+  server refused them and the CLI reported an unconfirmed response instead of
+  the refusal. Import requests now use the management connection paired with
+  the destination (same server and account); reads stay on the agent
+  credential. Without one, the command says how to add it. Server refusals
+  during an import are no longer reported as unconfirmed responses.
+- Rewrite `docs/commands.md` as the 0.13 command reference: every visible
+  terminal command with its options, management credentials, chat commands,
+  and renamed and removed commands. A test parses every example in it and
+  fails when a visible command is not documented.
+- Add the preview management endpoint
+  `PUT /v1/management/projects/{workspace}/{project}/name` used by
+  `contitext project rename`. It needs a management credential with project
+  management rights, refuses archived projects and records an audit event only
+  when the name changes. The REST contract snapshot gains this route.
+- Add the preview read endpoint `GET /v1/projects/{project}/events`, a
+  project's events newest first with `limit`, `cursor` and repeatable `kind`
+  filters. It needs read access, returns the instance and account identity
+  headers like the management API, and backs `contitext context log`. Both
+  the REST app and the deployed HTTP server (`contitext server run`) serve it.
+- Add terminal `contitext context show|log|search|record`. `record` writes a
+  note, decision or question through a dedicated `terminal:<project>` scope, so
+  chat bindings are untouched; an unconfirmed write prints a retry command that
+  reuses its idempotency key.
+- Add the preview `GET /v1/management/workspaces/{workspace}/people?name=`
+  lookup: active human or agent accounts with exactly that name (at most 10),
+  with their role in the workspace. Only workspace owners with a management
+  credential may ask. Management member lists now include each member's name.
+- Add `contitext share list|add|remove|leave`, which names people by account
+  name (or account ID) and reads fresh revisions before every change. Adding
+  someone outside the project's workspace requires `--add-member`, because
+  workspace members can create projects there. `--workspace W` manages a
+  workspace's members with the same commands. The 0.12 `contitext sharing`
+  command is hidden and prints its replacement; it is removed in 0.14.
+- Email addresses are not looked up: Core stores no email. Contitext Cloud will
+  map them when its accounts exist.
+- Add `contitext agents install|status|remove`. The adapter installer now ships
+  in the package (scripts remain as compatibility entry points). `status`
+  compares each agent's MCP entries and instructions with this computer's
+  connections and reports when a refresh is needed. `remove` takes out only the
+  entries, launchers and instruction blocks Contitext wrote, keeps a backup, and
+  refuses if any other setting would change. Lifecycle hooks keep their
+  separate advanced commands.
+- Add `contitext setup` (also shown by plain `contitext`): an offline view of
+  what is set up on this computer and the next command to run.
+- With `CONTITEXT_HOME` set (a `contitext-next` candidate), `agents
+  install|status|remove` work in `$CONTITEXT_HOME/agents` and accept only
+  Claude Code and Codex, whose configuration directories `CLAUDE_CONFIG_DIR`
+  and `CODEX_HOME` can move. Install prints the command to start a sandboxed
+  session; the real agent settings are never read or changed.
+- A `contitext-next` candidate names itself in usage lines and command hints
+  (`contitext-next project list`), so following a hint never runs the
+  installed release. `scripts/install-next.sh` sets `CONTITEXT_PROGRAM` for
+  this; chat syntax, paths and JSON field names are unchanged.
+- Chat: add `contitext: connections`. `contitext: status` now covers `current`
+  and `get`, which still work after a notice until 0.14. Both reference parsers
+  return `command: "status"` with `deprecated_alias` and `notice` for them, and
+  their help no longer lists them; the chat grammar snapshot records this.
+
 ## 0.12.0 — 2026-12-06
 
 - Permit operator cancellation of blocked account deletions after the normal

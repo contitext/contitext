@@ -123,14 +123,18 @@ def test_failed_account_does_not_block_other_due_account(actors, monkeypatch):
 def test_maintenance_output_and_exit_signal_partial_failure(monkeypatch, capsys, alias, machine, errors, blocked):
     from contitext.cli import main
     result = {'imports_expired': 0, 'accounts_deleted': 0, 'accounts_blocked': blocked, 'errors': errors}
-    monkeypatch.setattr('contitext.package_cli.run' if alias else 'contitext.lifecycle_cli.run', lambda args: result)
-    argv = ['project','import-maintenance'] if alias else ['maintenance']
-    argv += ['--local-operator'] + (['--json'] if machine else [])
+    monkeypatch.setattr('contitext.server_cli.run', lambda args: result)
+    # The 0.12 spelling still runs, with a note on stderr.
+    argv = ['maintenance', '--local-operator'] if alias else ['server', 'maintenance']
+    argv += ['--json'] if machine else []
     if errors or blocked:
         with pytest.raises(SystemExit) as error: main(argv)
         assert error.value.code == 1
     else: main(argv)
     output = capsys.readouterr()
+    if alias:
+        assert 'is now `contitext server maintenance`' in output.err
+        output = type(output)(output.out, output.err.split('\n', 1)[1])
     if machine:
         assert json.loads(output.out) == result and not output.err
     elif errors or blocked:

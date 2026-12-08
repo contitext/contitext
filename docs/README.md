@@ -3,10 +3,12 @@
 ## Getting started
 
 - [First-use tutorial](getting-started.md)
-- [Installation options](installation.md)
-- [Two agents and a handoff](two-agents.md)
-- [Client coverage and limitations](agent-coverage.md)
-- [Self-hosting](self-hosting.md) and [remote self-hosting](remote-self-hosting.md)
+- [Installation](installation.md)
+- [Agent settings](agent-installation.md) and [client coverage](agent-coverage.md)
+- [Self-hosting](self-hosting.md)
+- [Upgrading to 0.13](upgrading-to-0.13.md)
+- [0.13.0 acceptance: what was tested and where](acceptance-0.13.0.md)
+- [Command reference](commands.md)
 - [Version visibility and manual upgrades](upgrading.md)
 - [Project packages and create-only import](project-import.md)
 
@@ -18,6 +20,7 @@
 - [Named connections and conversation routes](connections.md)
 - [Context assembly](context-assembly.md)
 - [Collaboration authority](collaboration-actors.md)
+- [Running Core as a hosted service](remote-self-hosting.md) and [remote MCP](remote-mcp.md)
 - [Security policy](../SECURITY.md)
 
 ## Earlier release validation

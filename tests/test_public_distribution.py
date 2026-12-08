@@ -18,19 +18,26 @@ def test_bootstrap_uses_fresh_credentials_and_preserves_existing_config(tmp_path
     shutil.copyfile(ROOT / "scripts/bootstrap.py", script)
     package = tmp_path / "src" / "contitext"
     package.mkdir(parents=True)
-    for name in ("__init__.py", "onboarding.py"):
+    for name in ("__init__.py", "server_setup.py", "urls.py"):
         shutil.copyfile(ROOT / "src" / "contitext" / name, package / name)
-    run = subprocess.run([sys.executable, str(script)], capture_output=True, text=True)
-    assert run.returncode == 0
+    for name in ("compose.yaml", "Dockerfile"):
+        (tmp_path / name).write_text("")
+    run = subprocess.run([sys.executable, str(script), "--no-start"], capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
     config = tmp_path / ".env"
     first = config.read_bytes()
     assert config.stat().st_mode & 0o777 == 0o600
     values = dict(line.split("=", 1) for line in first.decode().splitlines() if line and not line.startswith("#"))
-    token = values["CONTITEXT_MCP_TOKEN"].strip("'")
-    store = json.loads(values["CONTITEXT_AUTH_TOKENS"].strip("'"))
-    assert len(token) >= 32 and token in store
+    assert "CONTITEXT_AUTH_TOKENS" not in values and "CONTITEXT_AUTH_MODE" not in values
+    assert "CONTITEXT_MCP_TOKEN" not in values
+    token = json.loads((tmp_path / "agent-credential.json").read_text())["token"]
+    seed = json.loads(values["CONTITEXT_SEED_JSON"].strip("'"))
+    import hashlib
+    assert token.startswith("ctx_") and len(token) >= 32
+    assert seed["credentials"][0]["token_sha256"] == hashlib.sha256(token.encode()).hexdigest()
+    assert token not in first.decode()
     assert token not in run.stdout and token not in run.stderr
-    repeated = subprocess.run([sys.executable, str(script)], capture_output=True)
+    repeated = subprocess.run([sys.executable, str(script), "--no-start"], capture_output=True)
     assert repeated.returncode != 0
     assert config.read_bytes() == first
 

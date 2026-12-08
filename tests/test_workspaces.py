@@ -23,7 +23,6 @@ from contitext.repository import BindingConflictError, BindingNotFoundError, Rep
 from contitext.schemas import BindProjectRequest, CreateProjectRequest, HandoffRequest, RecordContextRequest
 from contitext.service import ContextService
 from contitext.workspaces import change_membership, create_workspace, WorkspaceNotFoundError
-from test_cli import cli
 
 
 @pytest.fixture
@@ -193,28 +192,6 @@ def test_namespace_projection_and_reader_do_not_collide(spaces, tmp_path):
     assert project_filename(pages[0]["id"]) != project_filename(pages[1]["id"])
 
 
-def test_workspace_cli_membership_requires_owner_and_preserves_last_owner(spaces, tmp_path, monkeypatch):
-    engine, factory, owner, visitor, outsider, service, one, two = spaces
-    monkeypatch.setenv("DATABASE_URL", str(engine.url.render_as_string(hide_password=False)))
-    monkeypatch.setenv("CONTITEXT_AUTH_TOKENS", json.dumps({"owner-token": {"principal_id": str(owner.principal_id), "name": owner.name}, "visitor-token": {"principal_id": str(visitor.principal_id), "name": visitor.name}}))
-    monkeypatch.setenv("CONTITEXT_MCP_TOKEN", "visitor-token")
-    denied = cli("workspace", "member", "grant", "one", str(outsider.principal_id), cwd=tmp_path)
-    assert denied.returncode == 2 and "workspace not found" in denied.stderr
-    monkeypatch.setenv("CONTITEXT_MCP_TOKEN", "owner-token")
-    created = cli("workspace", "create", "three", "--name", "Workspace Three", cwd=tmp_path)
-    assert created.returncode == 0, created.stderr
-    with pytest.raises(BindingNotFoundError):
-        service.current_project(owner, "not-selected")
-    granted = cli("workspace", "member", "grant", "one", str(outsider.principal_id), cwd=tmp_path)
-    assert granted.returncode == 0, granted.stderr
-    assert service.list_projects(outsider).projects == []
-    for action in ("revoke", "grant"):
-        result = cli("workspace", "member", action, "one", str(owner.principal_id), cwd=tmp_path)
-        assert result.returncode == 2 and "last workspace owner" in result.stderr
-    access = cli("access", "grant", "two/research", str(outsider.principal_id), "--role", "reader", cwd=tmp_path)
-    assert access.returncode == 2 and "membership" in access.stderr
-
-
 def test_concurrent_owner_removals_leave_one_owner(spaces):
     engine, factory, owner, visitor, outsider, service, one, two = spaces
     with factory.begin() as session:
@@ -249,9 +226,12 @@ def test_revocation_waits_for_authorized_write_then_denies_next_call(spaces, mon
             with factory.begin() as session:
                 change_membership(session, "one", owner.principal_id, visitor.principal_id, None)
         else:
-            from types import SimpleNamespace
-            from contitext.admin import manage
-            manage(SimpleNamespace(command="access", action="revoke", project_id="one/research", principal_id=visitor.principal_id))
+            from sqlalchemy import delete
+            from contitext.models import Project, ProjectACL
+            with factory.begin() as session:
+                project = session.scalar(select(Project.id).where(Project.workspace_id == one, Project.slug == "research"))
+                session.execute(delete(ProjectACL).where(ProjectACL.project_id == project,
+                                                         ProjectACL.principal_id == visitor.principal_id))
     try:
         with ThreadPoolExecutor(max_workers=2) as pool:
             writing = pool.submit(record, service, visitor, "one/research")

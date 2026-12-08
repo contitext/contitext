@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 import base64
+from datetime import datetime
 import hashlib
 import json
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select, text
 from sqlalchemy.orm import aliased
 
@@ -50,6 +51,26 @@ class ProjectLeave(Request):
     expected_access_revision: UUID
 
 
+class ProjectRename(BaseModel):
+    model_config = ConfigDict(extra='forbid', frozen=True)
+    display_name: str = Field(min_length=1, max_length=256)
+
+    @field_validator('display_name')
+    @classmethod
+    def nonblank(cls, value: str) -> str:
+        if not value.strip() or any(ord(c) < 32 for c in value):
+            raise ValueError('display_name must be a single non-blank line')
+        return value
+
+
+class ProjectRenamed(BaseModel):
+    """Setting the same name again is a no-op, so retries need no operation record."""
+    project_id: str
+    display_name: str
+    previous_display_name: str
+    changed: bool
+
+
 class Receipt(BaseModel):
     """Historical applied result, never a claim of continuing authorization."""
     operation_id: UUID
@@ -68,6 +89,21 @@ class Member(BaseModel):
     actor_kind: str
     role: str
     membership_generation: UUID
+    name: str | None = None
+
+
+class Person(BaseModel):
+    """An account found by exact name, for choosing whom to share with."""
+    principal_id: UUID
+    name: str
+    actor_kind: str
+    workspace_role: str | None
+    created_at: datetime | None = None
+
+
+class People(BaseModel):
+    workspace_id: UUID
+    people: list[Person]
 
 
 class Recipient(BaseModel):
@@ -85,15 +121,19 @@ class AccessState(BaseModel):
     next_cursor: str | None = None
 
 
+class CollaborationPolicyRequired(GrantDeniedError):
+    """The workspace or credential predates collaboration permissions; an operator switches it on the server."""
+
+
 def _strict(identity, operation):
     identity.require_operation(operation)
     if identity.authorization_policy != 'collaboration-v1':
-        raise GrantDeniedError('current human collaboration authority is required')
+        raise CollaborationPolicyRequired('current human collaboration authority is required')
 
 
 def _policy(workspace):
     if workspace.authorization_policy != 'collaboration-v1':
-        raise GrantDeniedError('activate collaboration policy before remote sharing')
+        raise CollaborationPolicyRequired(f'workspace {workspace.slug} needs collaboration permissions')
 
 
 def _lock_principals(session, identity, target=None):
@@ -127,12 +167,12 @@ def _page(rows, *, viewer, workspace, project, limit, cursor):
 
 
 def _state(session, identity, workspace, project, *, limit, cursor, recipient=None):
-    rows=select(Principal.id,Principal.actor_kind,WorkspaceMember.role,WorkspaceMember.generation).select_from(WorkspaceMember).join(Principal)
+    rows=select(Principal.id,Principal.actor_kind,WorkspaceMember.role,WorkspaceMember.generation,Principal.name).select_from(WorkspaceMember).join(Principal)
     rows=rows.where(WorkspaceMember.workspace_id==workspace.id,Principal.erased_at.is_(None))
     if project:
         rows=rows.join(ProjectACL,(ProjectACL.principal_id==Principal.id)&(ProjectACL.project_id==project.id)
             &(ProjectACL.membership_generation==WorkspaceMember.generation))
-        rows=rows.with_only_columns(Principal.id,Principal.actor_kind,ProjectACL.role,WorkspaceMember.generation)
+        rows=rows.with_only_columns(Principal.id,Principal.actor_kind,ProjectACL.role,WorkspaceMember.generation,Principal.name)
     statement,scope=_page(rows,viewer=identity.principal_id,workspace=workspace,project=project,limit=limit,cursor=cursor)
     values=session.execute(statement).all()
     next_cursor=None
@@ -140,7 +180,7 @@ def _state(session, identity, workspace, project, *, limit, cursor, recipient=No
         next_cursor=base64.urlsafe_b64encode(json.dumps({'scope':scope,'after':str(values[limit-1][0])}).encode()).decode().rstrip('=')
     return AccessState(workspace_id=workspace.id,project_id=project.id if project else None,
         membership_revision=workspace.membership_revision,access_revision=project.access_revision if project else None,
-        members=[Member(principal_id=p,actor_kind=k,role=r,membership_generation=g) for p,k,r,g in values[:limit]],
+        members=[Member(principal_id=p,actor_kind=k,role=r,membership_generation=g,name=n) for p,k,r,g,n in values[:limit]],
         recipient=recipient,next_cursor=next_cursor)
 
 
@@ -208,6 +248,23 @@ class ManagementV1:
                 if member is None: raise ManagementConflictError('recipient must be an active workspace member')
                 recipient=Recipient(principal_id=recipient_id,membership_generation=member.generation)
             return _state(session,identity,workspace,target,limit=limit,cursor=cursor,recipient=recipient)
+
+    @audited('management.people')
+    def people(self, identity, workspace, *, name):
+        """Active accounts with exactly this name; only workspace owners may ask."""
+        _strict(identity,'workspace_manage')
+        if not isinstance(name,str) or not name.strip() or len(name)>256 or '\n' in name:
+            raise ValueError('name must be a non-empty single line')
+        with transaction(self._session_factory,identity,'management.people') as session:
+            _lock_principals(session,identity)
+            target=self._workspace(session,identity,workspace,'workspace_manage')
+            rows=session.execute(select(Principal.id,Principal.name,Principal.actor_kind,WorkspaceMember.role,Principal.created_at)
+                .outerjoin(WorkspaceMember,(WorkspaceMember.principal_id==Principal.id)&(WorkspaceMember.workspace_id==target.id))
+                .where(Principal.name==name.strip(),Principal.erased_at.is_(None),Principal.deletion_requested_at.is_(None),
+                       Principal.actor_kind.in_(('human','agent')))
+                .order_by(Principal.id).limit(10)).all()
+            return People(workspace_id=target.id,people=[Person(principal_id=p,name=n,actor_kind=k,workspace_role=r,created_at=c)
+                                                        for p,n,k,r,c in rows])
 
     @audited('management.workspace_self')
     def workspace_self(self, identity, workspace):
@@ -368,3 +425,25 @@ class ManagementV1:
             member=session.get(WorkspaceMember,(w.id,target.id))
             return self._project_grant(session,w,p,target,None,member.generation)
         return self._run(identity,'project_leave',project,request,authorize,execute)
+
+    @audited('management.project_rename')
+    def rename_project(self, identity, project, request: ProjectRename):
+        """Change a project's display name; owners only, never its reference or history."""
+        _strict(identity,'project_manage')
+        if self._writer_fence_file is not None and self._writer_fence_file.exists():
+            from contitext.service import WriterFencedError
+            raise WriterFencedError('writers are fenced for database maintenance')
+        with self._session_factory.begin() as session:
+            _lock_principals(session,identity)
+            workspace,target=self._project(session,identity,project,'project_manage',mutate=True)
+            session.execute(select(Project.id).where(Project.id==target.id).with_for_update()).scalar_one()
+            session.refresh(target)
+            if target.lifecycle_state!='active':
+                raise ManagementConflictError('archived projects are read-only; unarchive the project first')
+            previous=target.display_name
+            if previous!=request.display_name:
+                target.display_name=request.display_name
+                success(session,identity,'management.project_rename',workspace_id=workspace.id,
+                        project_id=target.id,visibility='project')
+            return ProjectRenamed(project_id=f'{workspace.slug}/{target.slug}',display_name=request.display_name,
+                                  previous_display_name=previous,changed=previous!=request.display_name)

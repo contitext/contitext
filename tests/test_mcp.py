@@ -24,6 +24,7 @@ from contitext.db import create_session_factory
 from contitext.mcp_server import create_mcp_server
 from contitext.repository import Repository
 from contitext.service import ContextService
+from conftest import database_tokens
 
 
 TOOLS = ["project_bind", "project_current", "context_get", "context_search", "context_record", "context_handoff", "project_list", "project_create"]
@@ -108,11 +109,10 @@ def test_mcp_http_semantics_and_acl_are_identical(migrated_database_url: str) ->
 def test_real_stdio_initialize_list_and_calls(migrated_database_url: str, server_args: list[str] | None) -> None:
     engine, principal, _, _ = setup(migrated_database_url)
     engine.dispose()
-    auth_json = json.dumps({"stdio-token": {"principal_id": str(principal.principal_id), "name": principal.name}})
+    database_tokens(migrated_database_url, {"stdio-token": {"principal_id": str(principal.principal_id), "name": principal.name}})
     env = os.environ.copy()
     env.update({
         "DATABASE_URL": migrated_database_url,
-        "CONTITEXT_AUTH_TOKENS": auth_json,
         "CONTITEXT_MCP_TOKEN": "stdio-token",
     })
 
@@ -120,10 +120,8 @@ def test_real_stdio_initialize_list_and_calls(migrated_database_url: str, server
         command = sys.executable
         args = server_args
         if args is None:
-            manifest = json.loads((Path(__file__).resolve().parents[1] / "server.json").read_text())
-            package = manifest["packages"][0]
-            command = str(Path(sys.executable).with_name(package["identifier"]))
-            args = [argument["value"] for argument in package["packageArguments"]]
+            command = str(Path(sys.executable).with_name("contitext"))
+            args = ["mcp"]
         params = StdioServerParameters(
             command=command,
             args=args,
@@ -173,12 +171,10 @@ def test_deployable_mcp_smoke_module_uses_official_stdio_client(migrated_databas
     engine, principal, _, _ = setup(migrated_database_url)
     engine.dispose()
     token = "module-smoke-token"
+    database_tokens(migrated_database_url, {token: {"principal_id": str(principal.principal_id), "name": principal.name}})
     env = os.environ.copy()
     env.update({
         "DATABASE_URL": migrated_database_url,
-        "CONTITEXT_AUTH_TOKENS": json.dumps({
-            token: {"principal_id": str(principal.principal_id), "name": principal.name},
-        }),
         "CONTITEXT_MCP_TOKEN": token,
         "CONTITEXT_SMOKE_PROJECT_ID": "alpha",
     })

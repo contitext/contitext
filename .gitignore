@@ -21,6 +21,8 @@ client.json
 
 # Local client connection files and private credential overlays.
 client-*.json
+agent-credential.json
+agent-connection.json
 private-clients/
 
 # Generated, immutable distribution build identity.

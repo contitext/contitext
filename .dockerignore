@@ -14,3 +14,5 @@ client.json
 
 private-clients
 client-*.json
+agent-credential.json
+agent-connection.json

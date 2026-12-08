@@ -1,9 +1,1 @@
-work · team/launch: OK
-Connection: work
-Reference: team/launch
-Lifecycle state: archived
-Lifecycle changed at: 2026-12-05T00:00:00Z
-Other members: 2
-Message: It is now read-only.
-- contitext: unarchive team/launch
-Full details: add --json.
+Archived work · launch. It is read-only and hidden from `contitext project list`; members can still read it. Undo: contitext project unarchive launch --confirm launch
