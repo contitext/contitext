@@ -47,6 +47,9 @@ def install_arguments(install) -> None:
     install.add_argument("--name", default=None, help="Initial project display name.")
     install.add_argument("--port", type=int, default=DEFAULT_PORT, help="Loopback port for the service.")
     install.add_argument("--url", default=None, help="Public https://…/mcp address when an HTTPS front end is used.")
+    install.add_argument("--restore", type=Path, metavar="BACKUP",
+                         help="Start from a database backup of an earlier deployment (a pg_dump file) instead of a "
+                              "new database. Its projects, accounts and server identity are kept; nothing is seeded.")
     install.add_argument("--no-start", action="store_true", help="Only write the configuration.")
     install.add_argument("--verbose", action="store_true", help="Show Docker Compose output.")
 
@@ -208,6 +211,69 @@ def _instance_id(directory: Path) -> str | None:
         return None
 
 
+def restore_install(directory: Path, env: Path, backup: Path, url: str, verbose=False) -> dict:
+    """Fill the new database from a backup, then start; prepare() migrates it and adds the runtime role."""
+    def failed(step, exc):
+        detail = (getattr(exc, "stderr", "") or "").strip().splitlines()[-3:]
+        return SetupError(f"{step} failed; nothing else was started. To retry from scratch, in {directory} run: "
+                          f"docker compose down -v && rm .env (this removes only the new, partly filled database). "
+                          "Last output: " + " | ".join(detail))
+    try:
+        _compose(directory, "up", "-d", "--wait", "postgres", capture=not verbose)
+    except subprocess.CalledProcessError as exc:
+        raise failed("starting the database", exc) from None
+    with backup.open("rb") as stream:
+        custom = stream.read(5) == b"PGDMP"
+    command = ('pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --no-acl --exit-on-error' if custom
+               else 'psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"')
+    docker = shutil.which("docker")
+    with backup.open("rb") as stream:
+        result = subprocess.run([docker, "compose", "exec", "-T", "postgres", "sh", "-c", command], cwd=directory,
+                                stdin=stream, capture_output=True)
+    if result.returncode != 0:
+        error = subprocess.CalledProcessError(result.returncode, command)
+        error.stderr = result.stderr.decode("utf-8", "replace")
+        raise failed(f"restoring {backup.name}", error)
+    try:
+        _compose(directory, "up", "-d", "--build", "--wait", capture=not verbose)
+    except subprocess.CalledProcessError as exc:
+        raise failed("starting the deployment", exc) from None
+    found = _compose(directory, "exec", "-T", "postgres", "sh", "-c",
+                     'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tA -F "|" -c "'
+                     "SELECT 'account', name, actor_kind FROM principals WHERE erased_at IS NULL "
+                     "UNION ALL SELECT 'workspace', slug, authorization_policy FROM workspaces "
+                     "UNION ALL SELECT 'projects', count(*)::text, '' FROM projects WHERE lifecycle_state <> 'purged' "
+                     "UNION ALL SELECT 'ownerless', w.slug, '' FROM workspaces w WHERE NOT EXISTS (SELECT 1 FROM "
+                     "workspace_members m JOIN principals p ON p.id = m.principal_id WHERE m.workspace_id = w.id "
+                     "AND m.role = 'owner' AND p.actor_kind IN ('human', 'legacy'))\"",
+                     capture=True, check=False).stdout.splitlines()
+    rows = [line.split("|") for line in found if line.count("|") == 2]
+    accounts = [(name, kind) for what, name, kind in rows if what == "account"]
+    legacy = [w for what, w, policy in rows if what == "workspace" and policy != "collaboration-v1"]
+    quoted = lambda name: json.dumps(name) if " " in name else name  # noqa: E731
+    steps = [f"Mark each account from before 0.13 as a person (or --agent): contitext server user classify "
+             f"{quoted(name)} --human" for name, kind in accounts if kind == "legacy"]
+    people = [name for name, kind in accounts if kind in {"human", "legacy"}]
+    for what, slug, _ in rows:
+        if what == "ownerless":
+            who = quoted(people[0]) if len(people) == 1 else "NAME"
+            steps.append(f"Make a person the owner of workspace {slug}: contitext server user add {who} --existing "
+                         f"--workspace {slug} --role owner")
+    if legacy:
+        steps.append("Let the restored workspaces share and rename (preview first): contitext server workspace upgrade")
+    credential = directory / CREDENTIAL_FILE
+    if people:
+        steps.append(f"Give a person a credential: contitext server credential issue {quoted(people[0])} "
+                     f"--output {credential}")
+    steps.append(f"Connect from another machine: contitext connection add NAME --ssh THIS_HOST --server-dir {directory}")
+    # Like a new install: the connection profile names the service URL and the default credential file.
+    _write_private(directory / PROFILE_FILE, json.dumps({"url": url, "credential_file": str(credential)}, indent=2) + "\n")
+    return {"configuration": str(env), "url": url, "restored": str(backup), "started": True,
+            "instance_id": _instance_id(directory),
+            "projects": next((int(n) for what, n, _ in rows if what == "projects"), None),
+            "accounts": [name for name, _ in accounts], "next": steps}
+
+
 def install(args) -> dict:
     """Write configuration in a source checkout and start the deployment."""
     directory = Path(args.directory).resolve()
@@ -220,6 +286,18 @@ def install(args) -> dict:
                              "Remove the deployment first to start over.")
     values, summary, token = configuration(workspace=args.workspace, project=args.project, project_name=args.name,
                                            user=args.user, port=args.port, url=args.url)
+    backup = getattr(args, "restore", None)
+    if backup is not None:
+        backup = Path(backup).expanduser().resolve()
+        if not backup.is_file():
+            raise SetupError(f"{backup} is not a file; give the backup made from the earlier deployment")
+        if args.no_start:
+            raise SetupError("--restore starts the database to fill it; leave out --no-start")
+        # The backup brings its own accounts and projects; the first-run seed and its credential do not apply.
+        values.pop("CONTITEXT_SEED_JSON")
+        values.pop("CONTITEXT_SMOKE_PROJECT_ID")
+        write_configuration(env, values)
+        return restore_install(directory, env, backup, values["CONTITEXT_RESOURCE_URL"], args.verbose)
     write_configuration(env, values)
     # Agents on this machine use the loopback address; the credential is bound
     # to the configured service URL, which the Host header carries.

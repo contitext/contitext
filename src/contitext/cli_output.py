@@ -527,10 +527,30 @@ def server_users(value):
     return table(["USER", "KIND", "WORKSPACES", "ID"], rows, "users")
 
 
+def server_installed(value):
+    if not value["started"]:
+        return [f"Wrote the configuration: {text(value.get('configuration'))}. Nothing was started.",
+                "Start it with: docker compose up -d --build --wait"]
+    if value.get("restored"):
+        lines = [f"Started a 0.13 deployment from the backup {text(value['restored'])}: "
+                 f"{counted(value.get('projects') or 0, 'projects')}, accounts: "
+                 f"{', '.join(text(a) for a in value.get('accounts') or []) or 'none'}.",
+                 f"  Server {text(value.get('instance_id'))} (the same identity as before), {text(value.get('url'))}"]
+    else:
+        lines = [f"Started a new deployment: workspace {text(value.get('workspace'))}, "
+                 f"project {text(value.get('project_reference'))}.",
+                 f"  Server {text(value.get('instance_id'))}, {text(value.get('url'))}"]
+    steps = value.get("next") or []
+    return [*lines, *(["", "Next:"] if steps else []), *(f"  {i}. {text(step)}" for i, step in enumerate(steps, 1))]
+
+
 def server_user_added(value):
     kind = "person" if value.get("kind") == "human" else "agent identity"
     who = f"{text(value['user'])} ({kind}, {text(value['user_id'])[:8]}…)"
-    if value.get("existing"):
+    if value.get("existing") and value.get("previous_role"):
+        lines = [f"{who} is now {text(value['role'])} of workspace {text(value['added_to'])} "
+                 f"(was {text(value['previous_role'])})."]
+    elif value.get("existing"):
         lines = [f"Added the existing account {who} to workspace {text(value['added_to'])} as {text(value['role'])}."]
     elif value.get("added_to"):
         lines = [f"Created {who} in workspace {text(value['added_to'])} as {text(value['role'])}."]
@@ -605,7 +625,8 @@ def workspace_upgrade(value):
 
 
 SERVER_OUTPUT = {"status": "doctor", "maintenance": "maintenance", "instance": "instance",
-                 "credential": "credential", "user": "principal", "workspace": "workspace-upgrade"}
+                 "credential": "credential", "user": "principal", "workspace": "workspace-upgrade",
+                 "install": "server-install", "backup": "server-backup"}
 
 
 TEXT_KEYS = ("text", "summary", "decision", "question", "note", "content", "message", "title")
@@ -946,8 +967,19 @@ def render(args, value):
         return server_users(value)
     if command == "credential" and isinstance(value.get("credentials"), list):
         return server_credentials(value)
+    if command == "principal" and "user_id" in value and "changed" in value:
+        label = "a person" if value["kind"] == "human" else "an agent identity"
+        if not value["changed"]:
+            return [f"{text(value['user'])} is already {label}; nothing changed."]
+        return [f"{text(value['user'])} is now {label}.",
+                "Next, if its workspace is from before 0.13: contitext server workspace upgrade"]
     if command == "principal" and "user_id" in value and "users" not in value:
         return server_user_added(value)
+    if command == "server-backup" and value.get("backup"):
+        return [f"Backed up the database to {text(value['backup'])} ({value.get('bytes', 0):,} bytes, private).",
+                *("Next: " + text(step) for step in value.get("next", []))]
+    if command == "server-install" and value.get("started") is not None:
+        return server_installed(value)
     if command == "credential" and "credential_id" in value:
         return server_credential_changed(value)
     if command == "project" and action == "rename" and "display_name" in value:

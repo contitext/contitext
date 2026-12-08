@@ -48,6 +48,9 @@ def add_arguments(commands) -> None:
     upgrade.add_argument("--no-backup", action="store_true", help="Skip the database backup (not recommended).")
 
     actions.add_parser("status", help="Check the service, database, credentials and access without writing.")
+    actions.add_parser("backup", help="Back up the deployment's database to backups/ (also an earlier deployment's).",
+                       description="Writes a private pg_dump file under DIR/backups. Works on 0.13 deployments and on "
+                                   "earlier Docker Compose deployments, such as ~/.local/share/contitext/service.")
 
     user = actions.add_parser("user", help="Add or list the people and agents that use this server.")
     users = user.add_subparsers(dest="user_action", required=True, metavar="ACTION")
@@ -58,8 +61,15 @@ def add_arguments(commands) -> None:
     add.add_argument("--role", choices=["member", "owner"], default="member", help="Workspace role (default: member).")
     add.add_argument("--existing", action="store_true",
                      help="The person already has an account here (for example, they are returning): "
-                          "add that account to --workspace instead of creating a new one.")
+                          "add that account to --workspace, or change its --role there, instead of creating one.")
     users.add_parser("list", help="List users and their workspaces.")
+    classify = users.add_parser("classify", help="Say whether an account from before 0.13 is a person or an agent.",
+                                description="Accounts created before 0.13 were not marked as people or agents. "
+                                            "Collaboration workspaces need to know; classify each one once.")
+    classify.add_argument("name", help="User name or ID.")
+    kind = classify.add_mutually_exclusive_group(required=True)
+    kind.add_argument("--human", action="store_true", help="A person.")
+    kind.add_argument("--agent", action="store_true", help="An agent identity.")
 
     credential = actions.add_parser("credential", help="Issue, list, rotate or revoke credentials.")
     credentials = credential.add_subparsers(dest="credential_action", required=True, metavar="ACTION")
@@ -142,6 +152,11 @@ def run(args) -> dict:
     if action == "run":
         serve(args)
         return {}
+    if action == "backup":
+        directory = deployment(args)
+        path = backup_database(directory)
+        return {"backup": str(path), "bytes": path.stat().st_size,
+                "next": [f"Restore it into a new 0.13 deployment: contitext server install --restore {path}"]}
     if os.environ.get("DATABASE_URL"):
         return local(args)
     return delegate(args)
@@ -192,6 +207,8 @@ def container_argv(args) -> list[str]:
             raise ServerError("--snapshot and --compare write host files; run them inside the operator container")
     elif action == "user":
         argv.append(args.user_action)
+        if args.user_action == "classify":
+            argv += [args.name, "--human" if args.human else "--agent"]
         if args.user_action == "add":
             argv += [args.name, "--role", args.role]
             argv += ["--human"] if args.human else []
@@ -371,6 +388,8 @@ def local(args) -> dict:
         if action == "workspace":
             return upgrade_workspaces(factory, args)
         if action == "user":
+            if args.user_action == "classify":
+                return classify_user(factory, args)
             return add_user(factory, args) if args.user_action == "add" else list_users(factory)
         if action == "credential":
             return credential(factory, args)
@@ -439,11 +458,13 @@ def add_user(factory, args) -> dict:
                 raise ServerError(f"the existing account {name!r} is not a person; leave out --human")
             if not args.workspace:
                 raise ServerError("with --existing, name the workspace to add the account to: --workspace W")
-            if args.workspace in [slug for _, slug, _ in workspaces_of(session, existing.id)]:
-                raise ServerError(f"{name} is already in workspace {args.workspace}; "
+            if (args.workspace, args.role) in [(slug, role) for _, slug, role in workspaces_of(session, existing.id)]:
+                raise ServerError(f"{name} is already {args.role} of workspace {args.workspace}; "
                                   f"to give them a credential: contitext server credential issue {shown} --output FILE.json")
             principal = existing
+            previous = next((role for _, slug, role in workspaces_of(session, existing.id) if slug == args.workspace), None)
         else:
+            previous = None
             principal = Principal(id=uuid4(), name=name, actor_kind="human" if args.human else "agent")
             session.add(principal)
             session.flush()
@@ -451,6 +472,7 @@ def add_user(factory, args) -> dict:
         if args.workspace:
             change_membership(session, args.workspace, None, principal.id, args.role, operator=True)
         result = {"user": name, "user_id": str(principal.id), "kind": principal.actor_kind, "existing": existing is not None,
+                  "previous_role": previous,
                   "added_to": args.workspace, "role": args.role if args.workspace else None,
                   "workspaces": [{"workspace": slug, "role": role} for _, slug, role in workspaces_of(session, principal.id)]}
     hint = f"contitext server credential issue {shown} --output FILE.json"
@@ -474,6 +496,28 @@ def same_name(session, existing, shown, workspace) -> str:
             f"  Yes, they are returning:  contitext server user add {shown} --existing --workspace {where}\n"
             f"  No, a different person:   give them a distinguishing name, such as their full name: "
             f"contitext server user add \"FULL NAME\" --human --workspace {where}")
+
+
+def classify_user(factory, args) -> dict:
+    """Mark a pre-0.13 ("legacy") account as a person or an agent; classified accounts are not changed."""
+    from uuid import uuid4
+    from sqlalchemy import select, text
+    from contitext.audit import permission_success
+    from contitext.models import Principal
+    kind = "human" if args.human else "agent"
+    with factory.begin() as session:
+        # Same lock as provisioning and erasure: fences concurrent principal changes.
+        session.execute(text("SELECT pg_advisory_xact_lock(hashtextextended('contitext:provision', 0))"))
+        principal = session.scalar(select(Principal).where(Principal.id == find_user(session, args.name).id)
+                                   .with_for_update())
+        if principal.actor_kind != "legacy":
+            label = "a person" if principal.actor_kind == "human" else "an agent identity"
+            if principal.actor_kind == kind:
+                return {"user": principal.name, "user_id": str(principal.id), "kind": kind, "changed": False}
+            raise ServerError(f"{principal.name} is already {label}; only accounts from before 0.13 are classified here")
+        principal.actor_kind, principal.classification_revision = kind, uuid4()
+        permission_success(session, "principal_classify", subject_principal_id=principal.id)
+        return {"user": principal.name, "user_id": str(principal.id), "kind": kind, "changed": True}
 
 
 def list_users(factory) -> dict:

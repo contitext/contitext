@@ -466,10 +466,13 @@ operator container.
 | Command | What it does |
 | --- | --- |
 | `contitext server install [--user NAME] [--workspace W] [--project P --name N] [--port PORT] [--url URL]` | Configure and start a new deployment from a source checkout |
+| `contitext server install --restore BACKUP [--port PORT] [--url URL]` | Start a new 0.13 deployment from a backup of an earlier one, instead of a new database; see [upgrading to 0.13](upgrading-to-0.13.md) |
 | `contitext server status` | Check the service, database, schema and credentials without writing |
+| `contitext server backup` | Back up the deployment's database to a private file under `backups/`; also works in an earlier deployment's directory |
 | `contitext server upgrade [--check [--snapshot FILE \| --compare FILE]] [--no-backup]` | Back up the database, rebuild from this checkout and migrate; `--check` only compares |
 | `contitext server user add NAME [--human] [--workspace W] [--role member\|owner] [--existing]` | Create a person (`--human`) or an agent identity. When the name is taken it shows that account and asks: `--existing` adds that same account to the workspace (a returning person); a different person needs a distinguishing name |
 | `contitext server user list` | List users and their workspaces |
+| `contitext server user classify NAME --human\|--agent` | Mark an account created before 0.13 as a person or an agent |
 | `contitext server credential issue USER --output FILE [--management] [--days N] [--label L]` | Issue a credential to a new private file |
 | `contitext server credential list [--user USER]` | List credentials (never tokens) |
 | `contitext server credential rotate ID --output FILE` | Replace a credential; the old one stops working |

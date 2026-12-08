@@ -43,8 +43,9 @@ def plan(session, workspace) -> dict:
     for member in members:
         person = people[member.principal_id]
         if person.actor_kind == "legacy":
-            blockers.append(f"{person.name} is an account from before people and agents were told apart; "
-                            "remove it from the workspace first")
+            shown = f'"{person.name}"' if " " in person.name else person.name
+            blockers.append(f"{person.name} is an account from before 0.13; say whether it is a person: "
+                            f"contitext server user classify {shown} --human (or --agent)")
             continue
         if person.actor_kind != "human" and person.id not in sponsors:
             blockers.append(f"{person.name} is not a person and no person in this workspace sponsors it; "
@@ -61,7 +62,10 @@ def plan(session, workspace) -> dict:
     if any(m.role == "owner" and people[m.principal_id].actor_kind != "human" for m in members):
         blockers.append("only people can own the workspace")
     if not any(m.role == "owner" and people[m.principal_id].actor_kind == "human" for m in members):
-        blockers.append("the workspace needs a person as its owner")
+        humans = [people[m.principal_id].name for m in members if people[m.principal_id].actor_kind in {"human", "legacy"}]
+        who = (f'"{humans[0]}"' if " " in humans[0] else humans[0]) if len(humans) == 1 else "NAME"
+        blockers.append(f"the workspace needs a person as its owner: contitext server user add {who} --existing "
+                        f"--workspace {workspace.slug} --role owner")
     for project in session.scalars(select(Project).where(Project.workspace_id == workspace.id,
                                                          Project.lifecycle_state != "purged")):
         owners = session.scalars(select(ProjectACL.principal_id).where(ProjectACL.project_id == project.id,

@@ -23,6 +23,14 @@
 - Recording to a project you can only read says so before sending anything,
   instead of "the server did not confirm the record". A server's definite
   refusal is no longer reported as an uncertain write.
+- Upgrading a 0.12 server: `server backup` backs up the old deployment,
+  `server install --restore BACKUP` starts the 0.13 deployment from it
+  (projects, accounts and server identity kept), `server user classify` marks
+  pre-0.13 accounts as people or agents, and `server user add --existing`
+  makes an existing account a workspace owner. The upgrade guide is rewritten
+  around these steps and was rehearsed on a copy of a real 0.12 deployment.
+- The Compose deployment uses PostgreSQL 18, like the 0.11 and 0.12 installer,
+  so their backups restore into it.
 - `context log` shows who wrote each entry (their account name) instead of
   the agent label, which was `contitext-cli` for everyone.
 - People are found by name, and names can repeat. `share add` for an account

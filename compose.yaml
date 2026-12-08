@@ -1,12 +1,14 @@
 services:
   postgres:
-    image: postgres:16
+    # PostgreSQL 18 keeps its data under /var/lib/postgresql/18; earlier Contitext
+    # installers used 18 too, so their backups restore here (server install --restore).
+    image: postgres:18
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?run contitext server install}
       POSTGRES_DB: ${POSTGRES_DB:?run contitext server install}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run contitext server install}
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - postgres18-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 2s
@@ -88,4 +90,4 @@ services:
     restart: unless-stopped
 
 volumes:
-  postgres-data:
+  postgres18-data:

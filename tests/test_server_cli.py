@@ -224,7 +224,7 @@ def test_a_taken_name_asks_whether_it_is_the_same_person(migrated_database_url, 
     assert "workspaces: legacy (member); active credentials: 0). Is it the same person?" in message
     assert f'Yes, they are returning:  contitext server user add "{name}" --existing --workspace legacy' in message
     assert 'No, a different person:   give them a distinguishing name' in message
-    with pytest.raises(server_cli.ServerError, match="already in workspace legacy"):
+    with pytest.raises(server_cli.ServerError, match="already member of workspace legacy"):
         server("user", "add", name, "--existing", "--workspace", "legacy")
     returning = f"Bob {uuid4().hex[:6]}"
     assert shown(server("user", "add", returning, "--human"), "user", "add", returning)[0].endswith("It is in no workspace yet.")
@@ -247,3 +247,81 @@ def test_a_taken_name_asks_whether_it_is_the_same_person(migrated_database_url, 
 def server_cli_args(*argv):
     from contitext import cli
     return cli.build_parser().parse_args(["server", *argv])
+
+
+def test_an_account_from_before_013_is_classified_and_made_owner(migrated_database_url, monkeypatch):
+    from sqlalchemy import create_engine, text
+    from contitext.cli_output import render
+    from contitext.db import create_session_factory
+    from contitext.workspace_policy import switch
+    database_url = migrated_database_url
+    name = f"Old owner {uuid4().hex[:6]}"
+    with create_engine(database_url).begin() as connection:
+        principal = connection.scalar(text("INSERT INTO principals (id, name) VALUES (gen_random_uuid(), :n) RETURNING id"),
+                                      {"n": name})
+        connection.execute(text("INSERT INTO workspaces (id, slug, display_name) VALUES (gen_random_uuid(), :s, 'Old') "),
+                           {"s": "old-" + name[-6:]})
+        connection.execute(text("INSERT INTO workspace_members (workspace_id, principal_id, role) "
+                                "SELECT id, :p, 'member' FROM workspaces WHERE slug = :s"), {"p": principal, "s": "old-" + name[-6:]})
+    slug = "old-" + name[-6:]
+
+    def server(*argv):
+        return server_cli.run(database_args(database_url, monkeypatch, "server", *argv))
+
+    factory = create_session_factory(create_engine(database_url))
+    blockers = switch(factory, slug)["workspaces"][0]["blockers"]
+    assert f'{name} is an account from before 0.13; say whether it is a person: contitext server user classify "{name}" --human (or --agent)' in blockers
+    classified = server("user", "classify", name, "--human")
+    assert render(server_cli_args("user", "classify", name, "--human"), classified)[0] == f"{name} is now a person."
+    assert server("user", "classify", name, "--human")["changed"] is False
+    with pytest.raises(server_cli.ServerError, match="is already a person"):
+        server("user", "classify", name, "--agent")
+    blockers = switch(factory, slug)["workspaces"][0]["blockers"]
+    assert blockers == [f'the workspace needs a person as its owner: contitext server user add "{name}" --existing '
+                        f'--workspace {slug} --role owner']
+    owner = server("user", "add", name, "--existing", "--workspace", slug, "--role", "owner")
+    assert render(server_cli_args("user", "add", name), owner)[0].endswith(f"is now owner of workspace {slug} (was member).")
+    with pytest.raises(server_cli.ServerError, match=f"already owner of workspace {slug}"):
+        server("user", "add", name, "--existing", "--workspace", slug, "--role", "owner")
+    assert switch(factory, slug)["workspaces"][0]["blockers"] == []
+
+
+def test_install_from_a_backup_restores_instead_of_seeding(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from contitext import server_setup
+    from contitext.cli_output import render
+    (tmp_path / "compose.yaml").write_text("services: {}\n")
+    (tmp_path / "Dockerfile").write_text("FROM scratch\n")
+    backup = tmp_path / "old.dump"
+    backup.write_bytes(b"PGDMP...")
+    calls, restored = [], []
+
+    def compose(directory, *args, check=True, capture=False):
+        calls.append(args)
+        out = ("account|Old owner|legacy\nworkspace|legacy|legacy-v1\nprojects|12|\nownerless|legacy|\n"
+               if "SELECT 'account'" in " ".join(args) else "f93b94d0-3ac9-4671-98d2-f952f7aad30d\n")
+        return SimpleNamespace(stdout=out, returncode=0)
+
+    def run(argv, **kwargs):
+        restored.append((argv[-1], kwargs["stdin"].read()))
+        return SimpleNamespace(returncode=0, stderr=b"")
+
+    monkeypatch.setattr(server_setup, "_compose", compose)
+    monkeypatch.setattr(server_setup.subprocess, "run", run)
+    args = SimpleNamespace(directory=tmp_path, workspace="personal", project="welcome", name=None, user="Local owner",
+                           port=18791, url=None, no_start=False, verbose=False, restore=backup)
+    value = server_setup.install(args)
+    env = (tmp_path / ".env").read_text()
+    assert "CONTITEXT_SEED_JSON" not in env and "CONTITEXT_RUNTIME_DATABASE_URL" in env
+    assert restored == [(restored[0][0], b"PGDMP...")] and restored[0][0].startswith("pg_restore ")
+    assert calls[0] == ("up", "-d", "--wait", "postgres") and ("up", "-d", "--build", "--wait") in calls
+    assert not (tmp_path / "agent-credential.json").exists()
+    assert json.loads((tmp_path / "agent-connection.json").read_text())["credential_file"] == str(tmp_path / "agent-credential.json")
+    lines = render(server_cli_args("install"), value)
+    assert lines[0] == f"Started a 0.13 deployment from the backup {backup}: 12 projects, accounts: Old owner."
+    assert lines[4:] == [
+        '  1. Mark each account from before 0.13 as a person (or --agent): contitext server user classify "Old owner" --human',
+        '  2. Make a person the owner of workspace legacy: contitext server user add "Old owner" --existing --workspace legacy --role owner',
+        "  3. Let the restored workspaces share and rename (preview first): contitext server workspace upgrade",
+        f'  4. Give a person a credential: contitext server credential issue "Old owner" --output {tmp_path / "agent-credential.json"}',
+        f"  5. Connect from another machine: contitext connection add NAME --ssh THIS_HOST --server-dir {tmp_path}"]

@@ -1,102 +1,127 @@
 # Upgrading to 0.13
 
-0.13 is a breaking release. Contitext Core now authenticates **only** with
-credentials stored in its database. Configuration-file tokens
-(`CONTITEXT_AUTH_TOKENS`, `CONTITEXT_AUTH_MODE=config`) are no longer accepted:
-a service that still has them refuses to start and prints these steps.
+0.13 is a breaking release for servers. A 0.13 server:
 
-Deployments that already run with `CONTITEXT_AUTH_MODE=database` need no
-authentication change; the setting is accepted and has no effect, and can be
-removed.
+- accepts only credentials stored in its database. Configuration-file tokens
+  (`CONTITEXT_AUTH_TOKENS`) are refused at startup;
+- runs as one Docker Compose shape built from a source checkout, with
+  PostgreSQL 18 and a restricted runtime database role;
+- is reached over HTTP: through an SSH tunnel that the connection opens for
+  you, or at an HTTPS address. The 0.12 SSH stdio entry is gone.
 
-## Move configuration-file tokens into the database
+The database schema is the same as 0.12. Your projects, history, accounts and
+the server's identity carry over unchanged. Upgrading means moving the data
+into a new 0.13 deployment, then reconnecting each computer.
 
-Run these steps once, on the Core host, with the 0.13 package installed and the
-service stopped. Every existing agent keeps its current token; only where the
-server looks the token up changes.
+This guide was rehearsed on a copy of a real 0.12 deployment: the one the 0.11
+and 0.12 installer creates under `~/.local/share/contitext/service`. That copy
+had config-file tokens, an SSH stdio entry, PostgreSQL 18 and 12 projects.
 
-1. **Back up the database** with your usual procedure and verify the backup.
-2. **Apply migrations** with the existing configuration file:
+## On the server
 
-   ```sh
-   contitext --env-file /absolute/path/server.env migrate
-   ```
+Plan about 15 minutes; the first build takes most of it. Agents cannot write
+from the moment you stop the old service until you reconnect them.
 
-3. **Import the tokens.** `import-config` is the only command that still reads
-   `CONTITEXT_AUTH_TOKENS`. It stores each token's hash for the same principal,
-   is safe to repeat, and never revives a revoked credential:
-
-   ```sh
-   contitext --env-file /absolute/path/server.env credential import-config
-   ```
-
-   Expected output: `{"imported": N, "existing": 0}` on the first run.
-
-4. **Edit the configuration file:** delete the `CONTITEXT_AUTH_TOKENS` and
-   `CONTITEXT_AUTH_MODE` lines. Keep `CONTITEXT_MCP_TOKEN` and everything else.
-5. **Start the service** and check one existing agent connection:
+1. **Install the 0.13 CLI.** The 0.12 `contitext upgrade` refuses to cross to
+   0.13 on a server, by design. Install it next to the old one:
 
    ```sh
-   contitext --env-file /absolute/path/server.env doctor
+   python3 -m venv ~/.local/share/contitext/client-0.13.0
+   ~/.local/share/contitext/client-0.13.0/bin/python -m pip install contitext==0.13.0
+   ln -sfn client-0.13.0 ~/.local/share/contitext/client-current
+   contitext --version
    ```
 
-If step 3 reports that a credential refers to an unprovisioned principal, the
-token map names a principal that does not exist in the database. Create it with
-`contitext principal create` using the same ID, or remove that entry from the map,
-then repeat step 3.
+   The last line should print `0.13.0`. If `contitext` was installed another
+   way (`pip`, `pipx`, Homebrew), upgrade it with that tool instead.
 
-## Docker Compose deployments
-
-New deployments use `contitext server install` (or `python3 scripts/bootstrap.py`)
-and need none of the steps below. The 0.13 `compose.yaml` has one deployment
-shape:
-
-- `operator`, a one-off step that runs `contitext server prepare` with the
-  database owner role on every start: migrations, the restricted runtime role
-  and the first-run seed;
-- `app`, which serves MCP, management, lifecycle, import and export over HTTP
-  with the restricted runtime role, on `127.0.0.1:${CONTITEXT_PORT}`.
-
-Agents connect over HTTP with a named connection. The 0.12 `docker compose exec`
-stdio entry is not part of this shape.
-
-To upgrade a Compose deployment created by an earlier bootstrap:
-
-1. **Back up the database** and verify the backup.
-2. **Stop the service:** `docker compose stop app`.
-3. **Edit `.env`.** Keep `POSTGRES_*` and the seed. Add:
+2. **Stop the old service and back it up.** Run this in the old deployment
+   directory, `~/.local/share/contitext/service` for the 0.11/0.12 installer:
 
    ```sh
-   CONTITEXT_OWNER_DATABASE_URL='<the existing DATABASE_URL>'
-   CONTITEXT_RUNTIME_DATABASE_URL='postgresql+psycopg://contitext_runtime:<new random password>@postgres:5432/contitext'
-   CONTITEXT_PORT='18791'
-   CONTITEXT_RESOURCE_URL='http://127.0.0.1:18791/mcp'
-   CONTITEXT_ALLOWED_HOSTS='127.0.0.1:18791'
+   cd ~/.local/share/contitext/service
+   docker compose stop app reader
+   contitext server backup
    ```
 
-   Generate the password with `python3 -c "import secrets; print(secrets.token_hex(24))"`.
-4. **Update the checkout** to 0.13 and start it: `docker compose up -d --build --wait`.
-   The `operator` step migrates and provisions the runtime role.
-5. **Issue an HTTP credential for each agent account.** Configuration-file tokens
-   were never valid over HTTP. Look up the IDs with
-   `docker compose run --rm operator contitext --json principal list` and
-   `... workspace list`, then for each account:
+   The backup is a private file under `backups/`. The command prints its path
+   and the next step.
+
+3. **Get the 0.13 source** in a new directory, for example:
 
    ```sh
-   docker compose run --rm operator contitext --json credential issue PRINCIPAL_UUID "Agents" \
-     --resource http://127.0.0.1:18791/mcp --workspace WORKSPACE_UUID --expires-in 31536000 \
-     --operation project_list --operation project_create --operation project_bind \
-     --operation project_current --operation context_get --operation context_search \
-     --operation context_record --operation context_handoff
+   git clone --branch v0.13.0 --depth 1 https://github.com/contitext/contitext ~/contitext-server
+   cd ~/contitext-server
    ```
 
-   Save the printed token as `{"token": "..."}` in a private (mode 0600) file and
-   enroll it with `contitext connection add` (see [connections](connections.md)).
-6. **Remove** `CONTITEXT_AUTH_TOKENS`, `CONTITEXT_AUTH_MODE` and
-   `CONTITEXT_MCP_TOKEN` from `.env`, and restart with `docker compose up -d --wait`.
+4. **Create the 0.13 deployment from the backup**, with the path that step 2
+   printed:
+
+   ```sh
+   contitext server install --restore BACKUP_FILE
+   ```
+
+   It prints your project count, the accounts it found and the server identity,
+   which is the same as before. It then lists the next commands with your names
+   and paths filled in. Run them in order. Typically:
+
+   ```sh
+   contitext server user classify "Your account" --human
+   contitext server user add "Your account" --existing --workspace legacy --role owner
+   contitext server workspace upgrade                 # preview
+   contitext server workspace upgrade --confirm all
+   contitext server credential issue "Your account" --output DIR/agent-credential.json
+   ```
+
+   - `classify`: accounts created before 0.13 are not marked as a person or an
+     agent. Mark yours as a person.
+   - `user add --existing --role owner`: many 0.12 workspaces have no owner.
+     Make yourself the owner. The `workspace upgrade` preview says so if it is
+     needed.
+   - `workspace upgrade`: switches the workspace to collaboration permissions,
+     so sharing and renaming work.
+   - `credential issue`: gives you a 0.13 credential. Saved as
+     `agent-credential.json` in the deployment directory (`DIR`), it is the
+     default for SSH connections.
+
+   The service listens on `127.0.0.1:18791`. Use `--port` for another port, or
+   `--url https://…/mcp` behind an HTTPS front end.
+
+5. **Check it:** `contitext server status`.
+
+## On each computer that connects
+
+1. **Upgrade the CLI:** `contitext upgrade latest`. On a computer that only
+   connects to servers, add `--connector-only` if the command asks for it.
+2. **Replace the old connection.** It used SSH stdio, which 0.13 does not have:
+
+   ```sh
+   contitext connection remove personal --confirm personal
+   contitext connection add personal --ssh SERVER_HOST --server-dir DIR
+   contitext project list
+   ```
+
+   - Use your connection's name in place of `personal`.
+   - `DIR` is the full path of the 0.13 deployment directory on the server, as
+     `server install` printed it.
+   - The project list should show every project you had.
+3. **Refresh agents:** `contitext agents install`, then reload or restart the
+   agent apps. In each chat, choose the project again with
+   `contitext: use PROJECT`.
+
+## The old deployment
+
+Leave it stopped until you are satisfied, then remove it: `docker compose down`
+in its directory. This keeps its database volume. Keep the backup file.
 
 ## Rolling back
 
-Restore the backup taken in step 1 and reinstall the previous release together
-with the previous configuration file. Do not restore an old token map onto a
-0.13 database: credentials revoked since the backup would become valid again.
+Start the old deployment again: `docker compose start app reader` in its
+directory. Its data is as it was at the backup. Anything written to the 0.13
+deployment since then is not in it. Reconnect the computers with a 0.12 CLI.
+
+## Native deployments (your own PostgreSQL)
+
+0.13 runs only in the Docker Compose shape. Back up your database with
+`pg_dump -Fc`, then follow the server steps above from step 3, restoring that
+backup. The restore accepts `pg_dump` custom-format and plain SQL files.
