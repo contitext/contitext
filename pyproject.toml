@@ -25,13 +25,13 @@ dependencies = [
   "alembic>=1.13,<2.0",
   "packaging>=24,<27",
   "fastapi>=0.115,<1.0",
-  "mcp>=1.30,<2.0",
+  "mcp>=1.30,<3.0",
   # FastAPI 0.165.1 calls the positional get_logger API removed in OTel 1.46.
-  "opentelemetry-api>=1.44,<1.46",
+  "opentelemetry-api>=1.44,<1.47",
   "psycopg[binary]>=3.2.10,<4.0",
   "pydantic>=2.12,<3.0",
   "python-dotenv>=1.0,<2.0",
-  "sqlalchemy>=2.0.44,<2.1",
+  "sqlalchemy>=2.0.44,<2.2",
   "uvicorn>=0.30,<1.0",
 ]
 
@@ -47,8 +47,8 @@ contitext-mcp = "contitext.mcp_server:main"
 contitext-mcp-smoke = "contitext.mcp_smoke:main"
 
 [project.optional-dependencies]
-test = ["httpx>=0.27,<1.0", "pytest>=8.3,<9.0", "PyYAML>=6,<7", "setuptools>=77"]
-release = ["build>=1.2,<2.0", "twine>=6,<7"]
+test = ["httpx>=0.27,<1.0", "pytest>=8.3,<10.0", "PyYAML>=6,<7", "setuptools>=77"]
+release = ["build>=1.2,<2.0", "twine>=6,<8"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
