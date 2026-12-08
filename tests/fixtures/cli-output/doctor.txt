@@ -1,4 +1,4 @@
-Contitext doctor: 0 failed checks, warnings present
+Server status: 0 failed checks, warnings present
 Version       0.12.0
 Build commit  abc123
 Installation  pip

@@ -134,7 +134,30 @@ def test_confirmation_accepts_the_name_people_typed():
         confirm_exact("personal/notes", "plans", typed="notes")
 
 
+def pair_management(registry, tmp_path, monkeypatch):
+    credential = str(tmp_path / "token.json")
+    enroll(registry, "hub-admin", {"url": "http://127.0.0.1:18791/mcp", "ssh": "hub-2", "credential_file": credential},
+           management=True, monkeypatch=monkeypatch)
+    enroll(registry, "cloud-admin", {"url": "https://api.example.com/mcp", "credential_file": credential},
+           instance=OTHER_INSTANCE, management=True, monkeypatch=monkeypatch)
+
+
+def test_import_and_copy_without_management_stop_before_anything_starts(registry, server, monkeypatch, tmp_path):
+    package = tmp_path / "notes.ctxpkg"
+    package.write_bytes(b"")
+    monkeypatch.setattr("contitext.package_cli.verify_package",
+                        lambda path: {"manifest": {"source": {"reference": "old/notes"}}})
+    started = []
+    monkeypatch.setattr("contitext.package_cli.run", lambda request: started.append(request.action) or {})
+    with pytest.raises(ResolutionError, match="^Importing needs management rights; hub is an agent connection"):
+        run(registry, "import", str(package), "--as", "restored", "--dry-run")
+    with pytest.raises(ResolutionError, match="^Copying needs management rights; cloud is an agent connection"):
+        run(registry, "copy", "notes", "--to", "cloud")
+    assert started == []  # Nothing was exported or imported, so no import state was saved.
+
+
 def test_import_reads_the_0_12_to_spelling_as_the_new_name(registry, server, monkeypatch, capsys, tmp_path):
+    pair_management(registry, tmp_path, monkeypatch)
     package = tmp_path / "notes.ctxpkg"
     package.write_bytes(b"")
     monkeypatch.setattr("contitext.package_cli.verify_package",
@@ -148,7 +171,8 @@ def test_import_reads_the_0_12_to_spelling_as_the_new_name(registry, server, mon
     assert seen["destination"] == "personal/notes" and seen["connection"] == "cloud"
 
 
-def test_copy_exports_then_imports_under_the_same_short_name(registry, server, monkeypatch):
+def test_copy_exports_then_imports_under_the_same_short_name(registry, server, monkeypatch, tmp_path):
+    pair_management(registry, tmp_path, monkeypatch)
     steps = []
 
     def portability(request):
@@ -202,4 +226,4 @@ def test_rename_sends_the_new_name_through_the_management_connection(registry, s
         run(registry, "rename", "notes", "  ")
     from contitext.cli_output import render
     lines = render(cli.build_parser().parse_args(["project", "rename", "notes", "x"]), result)
-    assert lines[0] == "Renamed personal/notes: Notes → Field notes"
+    assert lines[0] == "Renamed hub · notes: Notes → Field notes"

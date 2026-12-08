@@ -133,6 +133,10 @@ def record(profile, project, args):
         while isinstance(rejected, BaseExceptionGroup) and len(rejected.exceptions) == 1:
             rejected = rejected.exceptions[0]
         if isinstance(rejected, ToolRejected):
+            if "is archived and read-only" in str(rejected):
+                short = args.project
+                raise ResolutionError(f"{short} is archived and read-only; nothing was recorded. "
+                                      f"To write again: contitext project unarchive {short}") from None
             raise rejected from None
         retry = [a for a in sys.argv[1:] if not a.startswith("--idempotency-key")]
         if "--idempotency-key" in retry:

@@ -40,17 +40,19 @@ def doctor(*, connections_file=None) -> dict:
     try:
         with create_session_factory(engine)() as session:
             version = int(session.execute(text("SHOW server_version_num")).scalar_one())
-            check("postgresql", version >= 160000, "PostgreSQL 16 or newer is required")
+            check("postgresql", version >= 160000, f"PostgreSQL {version // 10000}" if version >= 160000 else
+                  f"PostgreSQL {version // 10000} found; 16 or newer is required")
             revision = session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-            check("schema", revision == HEAD_REVISION, "Expected schema: " + HEAD_REVISION)
+            check("schema", revision == HEAD_REVISION, f"{revision}, current" if revision == HEAD_REVISION else
+                  f"{revision}; this release needs {HEAD_REVISION}")
             if revision != HEAD_REVISION:
                 check("upgrade", False, "Rehearse the upgrade, then run contitext server upgrade (it backs up first); see docs/upgrading-to-0.8.md")
                 return {**runtime, "ok": False, "checks": checks}
             from contitext.credentials import configured_token
             token = configured_token()
             if not token:
-                check("mcp_identity", True, "No credential configured in this process; check an agent with "
-                      "contitext connection inspect --profile FILE")
+                check("mcp_identity", True, "agents sign in with their own credentials; "
+                      "check one from its computer: contitext connection check")
                 return {**runtime, "ok": all(item["ok"] for item in checks), "checks": checks}
             try:
                 identity = settings.credential_resolver(create_session_factory(engine)).resolve(token)

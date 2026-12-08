@@ -1,4 +1,4 @@
-Contitext doctor: 1 failed checks, warnings present
+Server status: 1 failed checks, warnings present
 Version       —
 Build commit  —
 Installation  —

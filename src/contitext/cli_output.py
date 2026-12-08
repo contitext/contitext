@@ -152,7 +152,7 @@ def size(value):
 
 
 def counted(number, noun):
-    singular = {"entries": "entry", "policies": "policy"}.get(
+    singular = {"entries": "entry", "policies": "policy", "people": "person"}.get(
         noun, noun[:-1] if noun.endswith("s") else noun
     )
     return f"{number} {singular if number == 1 else noun}"
@@ -393,15 +393,15 @@ def upgrade_check(value):
     return lines
 
 
+CHECK_NAMES = {"postgresql": "Database", "mcp_identity": "Agent sign-in", "schema": "Schema",
+               "configuration": "Configuration"}
+
+
 def doctor(value, args):
     checks = value.get("checks", [])
     undeliverable = value.get("undeliverable", {})
     failures = sum(not check["ok"] for check in checks)
-    lines = [
-        f"Contitext doctor: {failures} failed checks"
-        if failures
-        else "Contitext doctor: OK"
-    ]
+    lines = [f"Server status: {failures} failed checks" if failures else "Server status: OK"]
     lines += [
         f"Version       {text(value.get('version'))}",
         f"Build commit  {text(value.get('build_commit'))}",
@@ -426,7 +426,7 @@ def doctor(value, args):
         )
         lines.append(
             ("OK " if check["ok"] else "! ")
-            + label(check["check"])
+            + CHECK_NAMES.get(check["check"], label(check["check"]))
             + ": "
             + description
         )
@@ -440,7 +440,7 @@ def doctor(value, args):
         if unavailable:
             lines.append("! Some undeliverable directories could not be inspected.")
         if count or unavailable:
-            lines[0] = f"Contitext doctor: {failures} failed checks, warnings present"
+            lines[0] = f"Server status: {failures} failed checks, warnings present"
     elif undeliverable:
         lines.append("! Undeliverable write inventory unavailable.")
     if getattr(args, "undeliverable", False):
@@ -448,34 +448,105 @@ def doctor(value, args):
     return lines
 
 
-def package_report(value):
+def kinds_text(kinds):
+    names = {"note": "note", "decision": "decision", "question": "question", "checkpoint": "checkpoint",
+             "handoff": "handoff"}
+    parts = [counted(n, names.get(k, k) + "s") for k, n in (kinds or {}).items() if n]
+    return ", ".join(parts)
+
+
+def package_summary(manifest):
+    events = manifest.get("events", {})
+    line = "  " + counted(events.get("count", 0), "events")
+    if kinds_text(events.get("kinds")):
+        line += f" ({kinds_text(events['kinds'])})"
+    if events.get("bytes") is not None:
+        line += f", {size(events['bytes'])}"
+    if events.get("first_created_at") and events.get("last_created_at"):
+        line += f", {when(events['first_created_at'])} to {when(events['last_created_at'])}"
+    return line
+
+
+def package_report(value, connection=None):
+    """An export or a verification, in a few lines; every digest stays in --json."""
     manifest = value.get("manifest", {})
-    lines = ["Package verified" if value.get("verified") else "Package report"]
-    if value.get("path"):
-        lines.append("File: " + text(value["path"]))
     source = manifest.get("source", {})
-    lines.extend(
-        [
-            "Source: " + text(source.get("reference")),
-            "Source instance: " + text(source.get("instance_id")),
-        ]
-    )
-    lines.extend(details(manifest.get("events", {}), prefix="Events / "))
-    if manifest.get("events", {}).get("sha256"):
-        lines.append("Events SHA-256: " + manifest["events"]["sha256"])
-    lines.extend(details({"high_water": manifest.get("high_water")}, include_ids=True))
-    if value.get("later_appends_excluded"):
-        lines.append("- Events appended after the high-water mark are excluded.")
-    if value.get("authorship_verified") is False:
-        lines.append("- Integrity verified; the package does not prove authorship.")
-    if value.get("outside_references"):
-        lines.extend(
-            details(
-                {"outside_references": value["outside_references"]}, include_ids=True
-            )
-        )
+    project = text(source.get("reference"))
+    if value.get("path"):
+        where = f"{connection} · {project}" if connection else project
+        lines = [f"Exported {where} to {text(value['path'])}"]
+    else:
+        lines = [("Verified: " if value.get("verified") else "Not verified: ") + project
+                 + f" from server {text(source.get('instance_id'))}"]
+    lines.append(package_summary(manifest))
+    if value.get("verified"):
+        lines.append("  The file is complete and unchanged. It does not prove who wrote the events.")
+    references = (value.get("outside_references") or {}).get("count")
+    if references:
+        lines.append(f"  {counted(references, 'references')} point outside this project; "
+                     "see them with --json.")
     lines.extend(notices(value))
     return lines
+
+
+LIFECYCLE_DONE = {
+    "archive": "Archived {t}. It is read-only and hidden from `contitext project list`; members can still read it. "
+               "Undo: contitext project unarchive {p} --confirm {p}",
+    "unarchive": "Unarchived {t}. It is writable again.",
+    "delete": "Moved {t} to the trash. Restore it until {d}: contitext project restore {p} --confirm {p}",
+    "restore": "Restored {t} from the trash, with its full history.",
+    "purge": "Permanently deleted {t}. This cannot be undone.",
+}
+LIFECYCLE_PREVIEW = {
+    "archive": "Would archive {t}: it becomes read-only and hidden from `contitext project list`; members keep read access.",
+    "unarchive": "Would make {t} writable again.",
+    "delete": "Would move {t} to the trash: nobody can use it, and it can be restored until the server's retention period ends.",
+    "restore": "Would bring {t} back from the trash.",
+    "purge": "Would permanently delete {t} from the trash.",
+}
+
+
+def lifecycle_output(action, value, *, preview=False):
+    project = value.get("project_name") or str(value.get("reference", "")).rsplit("/", 1)[-1]
+    target = f"{text(value.get('for_connection') or value.get('connection'))} · {text(project)}"
+    others = max(len(value.get("members") or []) - 1, 0)
+    if preview:
+        lines = [LIFECYCLE_PREVIEW[action].format(t=target, p=project)]
+        if others and action in {"archive", "delete", "purge"}:
+            lines.append(f"  {counted(others, 'other members')} {'are' if others != 1 else 'is'} affected.")
+        lines.append("Nothing changed. To go ahead: contitext project " + action + f" {project}")
+    else:
+        lines = [LIFECYCLE_DONE[action].format(t=target, p=project, d=when(value.get("purge_after"))[:10])]
+    via = value.get("connection") if value.get("for_connection") not in {None, value.get("connection")} else None
+    return [*lines, *([f"(Sent with {via}, the management connection for {value['for_connection']}.)"] if via else [])]
+
+
+def server_users(value):
+    rows = [[u.get("user", ""), u.get("kind", ""), ", ".join(u.get("workspaces") or []) or "—", u.get("user_id", "")]
+            for u in value["users"]]
+    return table(["USER", "KIND", "WORKSPACES", "ID"], rows, "users")
+
+
+def credential_state(item):
+    from datetime import datetime, timezone
+    if item.get("revoked_at"):
+        return "revoked " + when(item["revoked_at"])[:10]
+    try:
+        if datetime.fromisoformat(item["expires_at"]) <= datetime.now(timezone.utc):
+            return "expired"
+    except (KeyError, TypeError, ValueError):
+        pass
+    return "active"
+
+
+def server_credentials(value):
+    purposes = {"context": "agent", "human_management": "management"}
+    rows = [[c.get("credential_id", ""), c.get("user") or c.get("principal_id", ""),
+             purposes.get(c.get("purpose"), c.get("purpose", "")), c.get("name") or "—",
+             when(c.get("created_at"))[:10], when(c.get("expires_at"))[:10], credential_state(c)]
+            for c in value["credentials"]]
+    return [*table(["ID", "USER", "KIND", "LABEL", "CREATED", "EXPIRES", "STATE"], rows, "credentials"),
+            "Revoke one with: contitext server credential revoke ID"]
 
 
 SERVER_OUTPUT = {"status": "doctor", "maintenance": "maintenance", "instance": "instance",
@@ -749,20 +820,25 @@ def render(args, value):
                 return ["No connections yet. Add one, for example:",
                         "  contitext connection add contitext-cloud --preset contitext-cloud --credential-file FILE",
                         "  contitext connection add NAME --ssh SERVER_HOST --server-dir /path/to/deployment"]
-            return table(
+            def account(v):
+                shown = v.get("account_name") or str(v.get("account", v.get("principal_id")))
+                return shown[:8] + "…" if not v.get("account_name") and len(shown) == 36 else shown
+            unnamed = any(not v.get("account_name") and len(str(v.get("account", v.get("principal_id")))) == 36
+                          for v in groups)
+            return [*table(
                 ["NAME", "DEFAULT", "ADDRESS", "ACCOUNT"],
                 [
                     [
                         v["name"],
                         "yes" if v.get("default") else "",
                         v.get("address", ""),
-                        (v.get("account_name") or v.get("account", v.get("principal_id")))
+                        account(v)
                         + (" (management)" if v.get("purpose") == "human_management" else ""),
                     ]
                     for v in groups
                 ],
                 "connections",
-            )
+            ), *(["Account names appear after: contitext connection check"] if unnamed else [])]
         if action == "check" and command == "connection":
             return connection_check(value)
         lines = []
@@ -775,10 +851,46 @@ def render(args, value):
             else:
                 lines += [text(name), "  FAILED: " + text(group.get("error", "unavailable"))]
         return lines
+    if command == "connection" and action == "add" and value.get("instance_id"):
+        kind = "management connection" if value.get("purpose") == "human_management" else "connection"
+        where = value.get("address") or ("ssh " + value["ssh"] if value.get("ssh") else "")
+        lines = [f"Added {kind} {text(value['name'])}" + (f" ({text(where)})" if where else "")
+                 + f", signed in as {text(value.get('account_name') or value.get('account'))}.",
+                 f"  Server {text(value['instance_id'])}"]
+        if value.get("purpose") == "human_management":
+            lines.append("  It is used only by this terminal, never by agents, and expires within 24 hours.")
+        else:
+            lines.append("Next: contitext project list")
+        return [*lines, *notices(value)]
+    if command == "connection" and action == "rename" and value.get("name"):
+        return [f"Renamed the connection to {text(value['name'])}. "
+                "Refresh agents that use it: contitext agents install", *notices(value)]
+    if command == "project" and action in LIFECYCLE_DONE and "lifecycle_state" in value:
+        return lifecycle_output(action, value, preview=getattr(args, "dry_run", False))
+    if command == "project" and action == "trash" and isinstance(value.get("projects"), list) and not value["projects"]:
+        return ["The trash is empty.", *notices(value)]
+    if command == "project" and action == "create" and "project_id" in value:
+        default = " (default connection)" if value.get("selection_source") == "default" else ""
+        short = str(value["project_id"]).rsplit("/", 1)[-1]
+        return [f"Created {text(connection)} · {text(short)} ({display_name(value.get('display_name', ''))}){default}. "
+                f"You are its {text(value.get('role', 'owner'))}.",
+                f"Use it in a chat: contitext: use {text(short)}"]
+    if command == "project" and action == "copy" and "copied" in value:
+        events = f" ({counted(value['events'], 'events')})" if isinstance(value.get("events"), int) else ""
+        if value["copied"]:
+            return [f"Copied {text(value['from'])} to {text(value['to'])}{events}. The original is unchanged.",
+                    *notices(value)]
+        state = text(value.get("import", {}).get("state", "unknown"))
+        return [f"Copy of {text(value['from'])} to {text(value['to'])} is not complete: {state}.", *notices(value)]
+    if command == "principal" and isinstance(value.get("users"), list):
+        return server_users(value)
+    if command == "credential" and isinstance(value.get("credentials"), list):
+        return server_credentials(value)
     if command == "project" and action == "rename" and "display_name" in value:
         if not value.get("changed"):
             return [f"{text(value['project_id'])} is already named {display_name(value['display_name'])}."]
-        return [f"Renamed {text(value['project_id'])}: {display_name(value.get('previous_display_name', ''))} → "
+        return [f"Renamed {text(connection)} · {text(str(value['project_id']).rsplit('/', 1)[-1])}: "
+                f"{display_name(value.get('previous_display_name', ''))} → "
                 f"{display_name(value['display_name'])}", *notices(value)]
     if command == "project" and action == "show" and "project_id" in value:
         default = " (default connection)" if value.get("selection_source") == "default" else ""
@@ -800,9 +912,8 @@ def render(args, value):
             *notices(value),
         ]
     if "packages" in value:
-        return [line for item in value["packages"] for line in package_report(item)] + [
-            f"{len(value['packages'])} packages"
-        ]
+        lines = [line for item in value["packages"] for line in package_report(item, value.get("connection"))]
+        return lines if len(value["packages"]) == 1 else [*lines, counted(len(value["packages"]), "packages")]
     if "manifest" in value and "verified" in value:
         return package_report(value)
     if "imports" in value:

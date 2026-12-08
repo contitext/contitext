@@ -28,7 +28,8 @@ LIFECYCLE = {
     "purge": "Permanently delete a project that is in the trash.",
 }
 VERBS = {"import": "Importing", "copy": "Copying", "rename": "Renaming", "archive": "Archiving", "unarchive": "Unarchiving", "delete": "Deleting", "restore": "Restoring",
-         "purge": "Purging", "trash": "Listing the trash", "share": "Sharing"}
+         "purge": "Purging", "trash": "Listing the trash", "share": "Sharing",
+         "account": "Deleting your account"}
 CONNECTION_HELP = "Use this connection (default: the default connection, or the only one)."
 
 
@@ -148,7 +149,15 @@ def run(args) -> dict:
     source = args.connection_source
     if action == "create":
         reference = asyncio.run(new_reference(args.project, profile, name))
-        result = asyncio.run(_project_call(profile, SimpleNamespace(action="create", project_id=reference, name=args.name)))
+        from contitext.session_client import ToolRejected
+        try:
+            result = asyncio.run(_project_call(profile, SimpleNamespace(action="create", project_id=reference, name=args.name)))
+        except ToolRejected as error:
+            if "project ID is unavailable" not in str(error):
+                raise
+            raise ResolutionError(f"{name} already has a project named {args.project}, or the name is reserved; "
+                                  f"nothing was changed. Choose another name, or look at it: "
+                                  f"contitext project show {args.project}") from None
         return {**result, **selection_metadata(name, profile, source, result.get("project_id"))}
     projects = asyncio.run(_projects(profile, archived=True))
     if action == "export" and args.all:
@@ -180,7 +189,8 @@ async def _projects(profile, *, archived=False):
         for trash in (False, True):
             cursor = None
             while True:
-                page = await asyncio.to_thread(remote_list, profile, archived=archived, trash=trash, cursor=cursor)
+                page = await asyncio.to_thread(remote_list, profile, archived=archived and not trash, trash=trash,
+                                               cursor=cursor)  # The server lists the trash on its own.
                 values.extend(page["projects"])
                 cursor = page.get("next_cursor")
                 if not cursor:
@@ -264,6 +274,13 @@ def management_connection(args, action):
     raise ResolutionError(needs_management(path, base, entries[base], action))
 
 
+def _word(text):
+    """One shell word for a command inside single quotes: double-quoted when it has spaces."""
+    if text and all(c.isalnum() or c in "@%+=:,./_-" for c in text):
+        return text
+    return f'"{text}"' if not any(c in text for c in '"$`\\!\'') else shlex.quote(text)
+
+
 def needs_management(path, name, entry, action):
     from contitext.connections import entry_for
     profile = entry_for(path, name)[2]
@@ -277,8 +294,9 @@ def needs_management(path, name, entry, action):
     issue = ["contitext", "server", "credential", "issue", user, "--management", "--output", f"{directory}/{name}-admin.json"]
     if profile.get("ssh"):
         host = profile["ssh"]
+        remote = f"cd {_word(directory)} && " + " ".join(_word(part) for part in issue)
         lines += ["Issue a management credential on the server (it lasts 24 hours):",
-                  "  " + shlex.join(["ssh", host, f"cd {shlex.quote(directory)} && {shlex.join(issue)}"]),
+                  "  " + " ".join(["ssh", shlex.quote(host), f"'{remote}'" if "'" not in remote else shlex.quote(remote)]),
                   "Then add it here:",
                   "  " + shlex.join(["contitext", "connection", "add", f"{name}-admin", "--ssh", host, "--server-dir",
                                      directory, "--credential-file", f"{directory}/{name}-admin.json", "--management"])]
@@ -306,11 +324,20 @@ def lifecycle(args) -> dict:
         projects = asyncio.run(_projects(profile, archived=True))
         full = project_refs.resolve(args.project, [p["project_id"] for p in projects], name)
         item = next(p for p in projects if p["project_id"] == full)
+        state = item.get("lifecycle_state") or item.get("status")
+        if action in {"purge", "restore"} and state != "deleted":
+            raise ResolutionError(f"{args.project} is not in the trash, so there is nothing to {action}"
+                                  + (f". To delete it permanently, first: contitext project delete {args.project}"
+                                     if action == "purge" else ""))
+        if action == "unarchive" and state == "active":
+            raise ResolutionError(f"{args.project} is not archived; it is already writable")
         request.reference, request.typed = full, args.project
         request.describe = lambda state: describe(action, paired_from or name, args.project, item, state)
         result = lifecycle_cli.run(request)
     if paired_from:
         result["notice"] = f"Using {name}, the management connection for {paired_from}"
+    result["project_name"] = getattr(args, "project", None)
+    result["for_connection"] = paired_from or name
     return result
 
 
@@ -382,8 +409,19 @@ def importing_connection(path, name):
     return pairs[0] if pairs else None
 
 
+def importer(path, name, action):
+    """The paired management connection that will import, checked before any work starts."""
+    from contitext.connections import entry_for, load_registry
+    management = importing_connection(path, name)
+    if management is None:
+        from contitext.connection_presets import is_official
+        if not is_official(entry_for(path, name)[2]):  # Cloud decides for itself; see _import.
+            raise ResolutionError(needs_management(path, name, load_registry(path)["connections"][name], action))
+    return management
+
+
 def _import(request, action):
-    """Run an import, explaining a refusal that a management credential would fix."""
+    """Run an import, explaining a Cloud refusal that management would fix."""
     from contitext.package_cli import PortabilityError, run as portability
     try:
         return portability(request)
@@ -402,6 +440,7 @@ def import_packages(args) -> dict:
     connection, as_name = _destination(args, args.connection)
     probe = SimpleNamespace(connection=connection, connections_file=args.connections_file)
     name, _, profile = selected_for_cli(probe)
+    management = importer(args.connections_file, name, "import")
     destination = None
     if args.packages and not (args.mapping or args.resume):
         if len(args.packages) != 1:
@@ -413,8 +452,7 @@ def import_packages(args) -> dict:
     request = SimpleNamespace(action="import", packages=args.packages, destination=destination, name=args.name,
                               mapping=args.mapping, dry_run=args.dry_run, resume=args.resume, status=args.status,
                               abort=args.abort, state_dir=args.state_dir or state_dir() / "imports", wait=args.wait,
-                              connection=name, connections_file=args.connections_file,
-                              management=importing_connection(args.connections_file, name))
+                              connection=name, connections_file=args.connections_file, management=management)
     return {"connection": name, **_import(request, "import")}
 
 
@@ -430,6 +468,7 @@ def copy_project(args) -> dict:
     destination = asyncio.run(new_reference(args.as_name or project_refs.short(full), target_profile, target_name))
     if (target_name, destination) == (source_name, full):
         raise ResolutionError("the copy needs a different connection (--to) or a new name (--as)")
+    management = importer(args.connections_file, target_name, "copy")
     work = state_dir() / "copies"
     work.mkdir(mode=0o700, parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=work) as directory:
@@ -439,8 +478,7 @@ def copy_project(args) -> dict:
         imported = _import(SimpleNamespace(
             action="import", packages=[package], destination=destination, name=None, mapping=None, dry_run=False,
             resume=None, status=None, abort=None, state_dir=state_dir() / "imports", wait=args.wait,
-            connection=target_name, connections_file=args.connections_file,
-            management=importing_connection(args.connections_file, target_name)), "copy")
+            connection=target_name, connections_file=args.connections_file, management=management), "copy")
     result = imported["imports"][0]
     return {"copied": result.get("state") == "completed", "from": f"{source_name} · {full}",
             "to": f"{target_name} · {result.get('project_id', destination)}",

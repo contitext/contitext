@@ -457,7 +457,7 @@ def write_package(path, source, events, *, high_water, producer_version):
     """Stream to private temporary files; publish only a fully verified archive."""
     destination = Path(path).absolute()
     if destination.exists() or destination.is_symlink():
-        raise PackageError('output already exists')
+        raise PackageError(f'{destination} already exists; an export never overwrites a file. Choose another --output')
     with tempfile.TemporaryDirectory(prefix='.contitext-package-', dir=destination.parent) as directory:
         raw = Path(directory) / 'events.jsonl'
         fd = os.open(raw, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)

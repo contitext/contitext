@@ -266,9 +266,19 @@ async def enroll(path, name, source, expected_instance, expected_principal, *, t
     return await enroll_transport(path, name, load_connection(source), expected_instance, expected_principal, timeout=timeout, management=management)
 
 
+def _name_available(registry, name):
+    if name in registry['connections']:
+        raise ResolutionError(f'a connection named {name} already exists; choose another name, '
+                              'or see your connections: contitext connection list')
+    if len(registry['connections']) >= 100:
+        raise ResolutionError('this computer already has 100 connections, the limit; '
+                              'remove one first: contitext connection remove NAME')
+
+
 async def enroll_transport(path, name, transport, expected_instance, expected_principal, *, timeout=5, management=False,
                            server_dir=None):
     _name(name)
+    _name_available(load_registry(path), name)  # Before contacting the server.
     expected_instance, expected_principal = _uuid(expected_instance), _uuid(expected_principal)
     actual = await inspect_profile(transport, timeout, management=True) if management else await inspect_profile(transport, timeout)
     if management and actual.get('purpose') != 'human_management':
@@ -279,8 +289,7 @@ async def enroll_transport(path, name, transport, expected_instance, expected_pr
     _parent(path)
     with mapping_lock(path):
         registry = load_registry(path)
-        if name in registry['connections'] or len(registry['connections']) >= 100:
-            raise ResolutionError('connection name is unavailable or registry is full')
+        _name_available(registry, name)
         identifier = str(uuid4())
         # A UUID-named file remains stable through alias/default changes. Store
         # only transport and credential references, never credential contents.
@@ -302,6 +311,7 @@ async def enroll_transport(path, name, transport, expected_instance, expected_pr
             profile_path.unlink()
             raise
     return {'name': name, **identity, 'profile': str(profile_path), 'state': 'enrolled',
+            'address': address(transport), **({'purpose': 'human_management'} if management else {}),
             **({'account_name': account_name} if account_name else {})}
 
 
@@ -327,7 +337,16 @@ def address(profile):
     if 'url' in profile:
         url = urlsplit(profile['url'])
         return url.scheme + '://' + url.netloc
-    return 'local command'
+    command, args = profile.get('command'), profile.get('args') or []
+    if command and Path(command).name == 'ssh':
+        hosts = [a for i, a in enumerate(args) if not a.startswith('-') and (i == 0 or args[i - 1] not in SSH_VALUE_OPTIONS)]
+        if hosts:
+            return 'ssh ' + hosts[0]
+    return 'command ' + Path(command).name if command else 'local command'
+
+
+SSH_VALUE_OPTIONS = {'-o', '-i', '-p', '-l', '-F', '-J', '-L', '-R', '-D', '-b', '-c', '-E', '-I', '-m', '-O', '-Q',
+                     '-S', '-W', '-w', '-B', '-e'}
 
 
 def list_connections(path):
@@ -366,15 +385,27 @@ async def check_connections(path, name=None, timeout=10):
                                       f'remove and add it again: contitext connection remove {item}')
             result.update(status='ok', milliseconds=round((asyncio.get_running_loop().time() - started) * 1000),
                           instance_id=pins['instance_id'], principal_id=pins['principal_id'])
-            if 'url' in profile:
-                details = await account_details(profile, timeout, management=bool(profile.get('_contitext_management')))
-                if details.get('name'):
-                    result['account_name'] = details['name']
+            named = actual.get('name') or (await account_details(
+                profile, timeout, management=bool(profile.get('_contitext_management')))).get('name')
+            if named:
+                result['account_name'] = named
+                if not entry.get('account_name'):
+                    _remember_account_name(path, item, entry['connection_id'], named)
         except (ResolutionError, TimeoutError, OSError) as error:
             result.update(status='failed', error=str(error) or 'no response')
         return result
     results = await asyncio.gather(*(probe(item) for item in names))
     return {'connections': list(results), 'ok': all(r['status'] == 'ok' for r in results)}
+
+
+def _remember_account_name(path, name, connection_id, account_name):
+    """Connections added before 0.13 have no account name; keep the one the server just reported."""
+    with mapping_lock(path):
+        registry = load_registry(path)
+        entry = registry['connections'].get(name)
+        if entry and entry['connection_id'] == connection_id and not entry.get('account_name'):
+            entry['account_name'] = account_name[:256]
+            _write(path, registry)
 
 
 def select_default(path, name):

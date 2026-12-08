@@ -42,7 +42,7 @@ async def call(client, name: str, args: dict) -> dict:
         if detail.startswith(prefix): detail = detail[len(prefix):]
         detail = ''.join(c if c.isprintable() else ' ' for c in detail)[:300]
         # A tool error is a definite answer: the server processed and refused it.
-        raise ToolRejected(f'{name} was refused: {detail}' if detail else
+        raise ToolRejected(f'the server refused: {detail}' if detail else
                            'Contitext request failed; check server version, access and configuration')
     if not isinstance(result.structuredContent, dict):
         raise ResolutionError('Contitext returned an unsupported response')

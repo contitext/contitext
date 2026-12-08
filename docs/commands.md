@@ -156,10 +156,11 @@ contitext connection add NAME --url https://HOST/mcp --credential-file FILE
 | `--expect-instance ID`, `--expect-principal ID` | Skip the confirmation question by stating the server and account IDs you expect |
 
 The command contacts the server and shows the server and account it answered
-as. In a terminal it asks you to confirm before saving; in a script, pass
-`--expect-instance` and `--expect-principal` instead. The credential is copied
-into a private file on this computer. A management connection cannot be the
-default.
+as. With `--url`, a terminal asks you to confirm them before saving; in a
+script, pass `--expect-instance` and `--expect-principal` instead. With `--ssh`
+there is no question: the SSH host key already identifies the server. The
+credential is copied into a private file on this computer. A management
+connection cannot be the default.
 
 ### connection default
 
@@ -182,7 +183,8 @@ contitext connection check NAME
 
 Contacts each connection (or only `NAME`) and checks that it answers as the
 same server and account it was added with. A different answer is reported as
-an identity change, not used.
+an identity change, not used. For a connection added before 0.13, it also
+remembers the account name the server reports, so `connection list` can show it.
 
 ### connection rename
 

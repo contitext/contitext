@@ -72,12 +72,21 @@ class Remote:
                             'invalid_management_request':'check the exact confirmation, revisions and server configuration',
                             'management_unavailable':'management is temporarily unavailable'}
                         codes.update(errors or {})
-                        raise LifecycleCLIError(codes.get(value.get('error'),'management request failed; preserve the operation ID and saved request'))
+                        hint = codes.get(value.get('error'),'management request failed; preserve the operation ID and saved request')
+                        # The server's own short reason, when it gives one, says what to change.
+                        reason = value.get('message') if isinstance(value.get('message'), str) else None
+                        if reason and value.get('error') in {'invalid_management_request', 'management_revision_or_operation_conflict',
+                                                             'ownership_transfer_required', 'project_archived', 'project_deleted'}:
+                            reason = ''.join(c for c in reason if c.isprintable())[:300]
+                            hint = f'the server refused: {reason}' if value.get('error') == 'invalid_management_request' else reason
+                        raise LifecycleCLIError(hint)
                     if not isinstance(value,dict):
                         raise ValueError
                     return value
         except TunnelError as error:
             raise LifecycleCLIError(f'{error}; nothing was sent') from None
+        except LifecycleCLIError:
+            raise  # A definite answer; ResolutionError is a ValueError, so keep it from the catch-all below.
         except (httpx.HTTPError, ValueError):
             raise LifecycleCLIError('management response was not confirmed; preserve the exact saved request before retrying') from None
 
@@ -113,6 +122,10 @@ def remote_list(profile, *, archived=False, trash=False, workspace=False, cursor
 
 
 def run(args):
+    if args.command=='account' and not getattr(args,'resume_operation',None):
+        # Like the project commands: the management connection paired with the chosen one.
+        from contitext.project_cli import management_connection
+        args.connection=management_connection(args,'account')[0]
     name,entry,profile=selected_for_cli(args)
     remote=Remote(profile)
     from contitext.management_identity import inspect_management
@@ -153,7 +166,8 @@ def run(args):
         if destructive:
             describe=getattr(args,'describe',None)
             if describe and not getattr(args,'json',False):
-                print('\n'.join(describe(state)),file=sys.stderr)
+                if args.confirm is None:  # Only before a question; --confirm already said yes.
+                    print('\n'.join(describe(state)),file=sys.stderr)
             else:
                 emit(args, {**prefix, **state}, preview=True)
             typed=getattr(args,'typed',None)
@@ -167,8 +181,12 @@ def run(args):
             remove_members=getattr(args,'remove_members',False)).model_dump(mode='json')
         path+='/'+args.action
     saved=saved_request(args.connections_file,profile['_contitext'],reference,args.action,operation,body)
-    print(f'Saved operation {operation}: {saved}',file=sys.stderr)
-    result=remote.request('POST',path,body=body)
+    try:
+        result=remote.request('POST',path,body=body)
+    except LifecycleCLIError as error:
+        if 'not confirmed' in str(error):
+            raise LifecycleCLIError(f'{error}; the request is saved in {saved}') from None
+        raise
     if result.get('operation_id',result.get('deletion_id'))!=str(operation):
-        raise LifecycleCLIError('operation response was not confirmed; preserve the saved request')
+        raise LifecycleCLIError(f'operation response was not confirmed; the request is saved in {saved}')
     return {**prefix,**result,'saved_request':str(saved)}

@@ -2,6 +2,32 @@
 
 ## Unreleased (0.13)
 
+- Fix every terminal management command against a server. Listing a
+  management connection's projects asked for archived and trashed projects in
+  one request, which the server refuses, so `project rename`, `archive`,
+  `unarchive`, `delete`, `restore`, `purge` and `share` all failed. The CLI
+  also reported every definite server refusal during management as "response
+  was not confirmed"; it now shows the server's reason. A real-server test
+  runs these commands the way a person types them.
+- `account delete` uses the management connection paired with the chosen
+  connection, like the project commands, and says how to add one.
+- `project import` and `copy` stop before exporting or uploading anything when
+  no management connection is paired with the destination.
+- Readable output for `connection add` and `rename`, `project create`, the
+  lifecycle commands and their `--dry-run` previews, `project export` and
+  `verify` (which now count notes), an empty trash, `server status`,
+  `server user list` and `server credential list`. Lifecycle commands no
+  longer print the saved request path unless the response is uncertain.
+- Clearer refusals: a taken connection name (checked before contacting the
+  server), a taken project name, an existing export file, writing to an
+  archived project, and `purge`, `restore` or `unarchive` on a project in the
+  wrong state. Server refusals no longer name internal tools.
+- Connections added before 0.13 show their SSH host instead of "local
+  command", and a short account ID until `connection check` learns and keeps
+  the account name.
+- In a `contitext-next` candidate, `setup` suggests only the agents a
+  candidate can install.
+
 - Fix `contitext project import` and `copy` against a server: importing needs
   the `project_import` operation, which agent credentials do not carry, so the
   server refused them and the CLI reported an unconfirmed response instead of

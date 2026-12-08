@@ -16,6 +16,8 @@ def document(registry, home: Path | None = None) -> dict:
         entries = None
     connections = sorted(n for n, e in (entries or {}).items() if e.get("purpose", "context") == "context")
     agents, refresh = [], []
+    from contitext.user_paths import root
+    others = "codex" if home is None and root() is not None else "codex, cursor, gemini, …"
     if connections:
         try:
             from contitext.agents_cli import agent_home, status
@@ -34,7 +36,7 @@ def document(registry, home: Path | None = None) -> dict:
         {"step": "Connect your agents", "done": bool(agents) and not refresh,
          "detail": (", ".join(agents) + (f" (refresh: {', '.join(refresh)})" if refresh else "")) if agents else "",
          "commands": ["contitext agents install " + " ".join(f"--target {t}" for t in refresh)] if refresh else
-                     [] if agents else ["contitext agents install --target claude   (or codex, cursor, gemini, …)"]},
+                     [] if agents else [f"contitext agents install --target claude   (or {others})"]},
         {"step": "Choose a project in a chat", "done": None,
          "detail": "In the agent: `contitext: list`, then `contitext: use PROJECT`", "commands": []},
     ]

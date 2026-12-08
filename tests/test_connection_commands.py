@@ -117,7 +117,8 @@ def test_list_shows_address_and_account_names_not_ids():
     lines = render(args("list"), value)
     assert lines[0].split() == ["NAME", "DEFAULT", "ADDRESS", "ACCOUNT"]
     assert "Contitext Cloud (official)" in lines[1] and lines[1].rstrip().endswith("jessy")
-    assert lines[2].rstrip().endswith(PRINCIPAL + " (management)")
+    assert lines[2].rstrip().endswith(PRINCIPAL[:8] + "… (management)")
+    assert lines[-1] == "Account names appear after: contitext connection check"
     assert INSTANCE not in "\n".join(lines)
     assert "connection add" in "\n".join(render(args("list"), {"connections": []}))
 
