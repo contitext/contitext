@@ -183,7 +183,19 @@ def test_sharing_with_another_person_is_what_they_see(terminal, tmp_path):
     assert code == 2 and "you can read notes on guest but not write to it; nothing was recorded" in err
     assert "(was reader)" in run("share", "add", "notes", "reader", "--role", "writer")[1]
     assert run("context", "record", "notes", "note", "from the guest", "--connection", "guest")[0] == 0
-    assert "from the guest" in run("context", "log", "notes")[1]
+    log = run("context", "log", "notes")[1]
+    assert [line.split()[3] for line in log.splitlines()[3:5]] == ["reader", "human"]  # BY: who wrote it.
+    assert "from the guest" in log
     assert run("share", "remove", "notes", "reader")[1].startswith("Removed reader from hub · notes")
     code, _, err = run("context", "log", "notes", "--connection", "guest")
     assert code == 2 and "guest has no project named notes" in err
+    out = run("connection", "remove", "guest", "--dry-run")[1]
+    assert out.splitlines()[:2] == ["Would remove the connection guest from this computer.",
+                                    "  · Its credential is revoked on the server (unless another connection here "
+                                    "uses it), so it stops working on every machine that uses it."]
+    assert out.splitlines()[-1] == "Nothing changed. To remove: contitext connection remove guest --confirm guest"
+    out = run("connection", "remove", "guest", "--confirm", "guest")[1]
+    assert out.splitlines()[0] == ("Removed the connection guest from this computer. Its credential is revoked on "
+                                   "the server, so it stops working everywhere it was used. Projects and data on "
+                                   "the server were not touched.")
+    assert "it no longer works" in out and "External credential file retained" not in out

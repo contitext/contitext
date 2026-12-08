@@ -105,6 +105,13 @@
       "ContextEventPage": {
         "description": "A project's events, newest first.",
         "properties": {
+          "authors": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Authors",
+            "type": "object"
+          },
           "events": {
             "items": {
               "$ref": "#/components/schemas/ContextEventResult"
@@ -678,6 +685,18 @@
           "actor_kind": {
             "title": "Actor Kind",
             "type": "string"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
           },
           "name": {
             "title": "Name",

@@ -202,3 +202,48 @@ def test_server_install_defaults_to_the_current_directory(tmp_path, monkeypatch)
     monkeypatch.chdir(tmp_path)
     with pytest.raises(server_cli.SetupError, match="not a Contitext source checkout"):
         server_cli.run(SimpleNamespace(**{**vars(parse("server", "install", "--no-start"))}))
+
+
+def test_a_taken_name_asks_whether_it_is_the_same_person(migrated_database_url, monkeypatch, tmp_path):
+    from contitext.cli_output import render
+    database_url = migrated_database_url
+    name = f"Alice {uuid4().hex[:6]}"
+
+    def server(*argv):
+        return server_cli.run(database_args(database_url, monkeypatch, "server", *argv))
+
+    def shown(value, *argv):
+        return render(server_cli_args(*argv), value)
+
+    first = server("user", "add", name, "--human", "--workspace", "legacy")
+    assert shown(first, "user", "add", name)[0] == f"Created {name} (person, {first['user_id'][:8]}…) in workspace legacy as member."
+    with pytest.raises(server_cli.ServerError) as error:
+        server("user", "add", name, "--human", "--workspace", "legacy")
+    message = str(error.value)
+    assert f"an account named {name!r} already exists ({first['user_id'][:8]}…, created " in message
+    assert "workspaces: legacy (member); active credentials: 0). Is it the same person?" in message
+    assert f'Yes, they are returning:  contitext server user add "{name}" --existing --workspace legacy' in message
+    assert 'No, a different person:   give them a distinguishing name' in message
+    with pytest.raises(server_cli.ServerError, match="already in workspace legacy"):
+        server("user", "add", name, "--existing", "--workspace", "legacy")
+    returning = f"Bob {uuid4().hex[:6]}"
+    assert shown(server("user", "add", returning, "--human"), "user", "add", returning)[0].endswith("It is in no workspace yet.")
+    back = server("user", "add", returning, "--existing", "--workspace", "legacy")
+    assert shown(back, "user", "add", returning)[0] == \
+        f"Added the existing account {returning} (person, {back['user_id'][:8]}…) to workspace legacy as member."
+    with pytest.raises(server_cli.ServerError, match="there is no account named 'Nobody here'"):
+        server("user", "add", "Nobody here", "--existing", "--workspace", "legacy")
+
+    issued = server("credential", "issue", name, "--output", str(tmp_path / "alice.json"))
+    assert shown(issued, "credential", "issue", name, "--output", "x")[0].startswith(
+        f"Issued agent credential {issued['credential_id']} for {name} · Agent, valid until ")
+    revoked = server("credential", "revoke", issued["credential_id"])
+    assert shown(revoked, "credential", "revoke", issued["credential_id"])[0] == \
+        f"Revoked agent credential {issued['credential_id']} ({name} · Agent). It stops working now."
+    again = server("credential", "revoke", issued["credential_id"])
+    assert "was already revoked on" in shown(again, "credential", "revoke", issued["credential_id"])[0]
+
+
+def server_cli_args(*argv):
+    from contitext import cli
+    return cli.build_parser().parse_args(["server", *argv])

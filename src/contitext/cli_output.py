@@ -527,6 +527,35 @@ def server_users(value):
     return table(["USER", "KIND", "WORKSPACES", "ID"], rows, "users")
 
 
+def server_user_added(value):
+    kind = "person" if value.get("kind") == "human" else "agent identity"
+    who = f"{text(value['user'])} ({kind}, {text(value['user_id'])[:8]}…)"
+    if value.get("existing"):
+        lines = [f"Added the existing account {who} to workspace {text(value['added_to'])} as {text(value['role'])}."]
+    elif value.get("added_to"):
+        lines = [f"Created {who} in workspace {text(value['added_to'])} as {text(value['role'])}."]
+    else:
+        lines = [f"Created {who}. It is in no workspace yet."]
+    return [*lines, *("Next: " + text(step) for step in value.get("next", []))]
+
+
+def server_credential_changed(value):
+    kind = "management" if value.get("purpose") == "human_management" else "agent"
+    who = " · ".join(text(v) for v in (value.get("user"), value.get("name")) if v) or "this account"
+    if "changed" in value:  # revoke
+        if not value["changed"]:
+            return [f"Credential {text(value['credential_id'])} ({who}) was already revoked on "
+                    f"{when(value.get('revoked_at'))[:10]}; nothing changed."]
+        return [f"Revoked {kind} credential {text(value['credential_id'])} ({who}). It stops working now."]
+    verb = "Replaced the credential; the old token stops working now. New" if value.get("rotated") else "Issued"
+    expires = str(value.get("expires_at") or "")
+    until = f"{expires[:16].replace('T', ' ')} UTC" if kind == "management" else expires[:10]
+    lines = [f"{verb} {kind} credential {text(value['credential_id'])} for {who}, valid until {text(until)}."]
+    if value.get("credential_file"):
+        lines.append(f"  Saved to {text(value['credential_file'])} (keep it private; it is shown nowhere else).")
+    return [*lines, *("Next: " + text(step) for step in value.get("next", []))]
+
+
 def credential_state(item):
     from datetime import datetime, timezone
     if item.get("revoked_at"):
@@ -608,8 +637,11 @@ def context_heading(value, connection, suffix=""):
     return f"{text(connection)} · {text(value.get('project'))}{default}{suffix}"
 
 
-def event_rows(events):
-    return [[when(e.get("created_at")), e.get("event_kind", ""), e.get("agent_id", ""),
+def event_rows(events, authors=None):
+    """BY is the account that wrote the entry when the server names it, else the agent's label."""
+    authors = authors or {}
+    return [[when(e.get("created_at")), e.get("event_kind", ""),
+             authors.get(str(e.get("principal_id")), e.get("agent_id", "")),
              event_text(e.get("payload"))] for e in events]
 
 
@@ -653,7 +685,7 @@ def context_output(action, value, connection):
         if not events:
             return [context_heading(value, connection), "Nothing recorded yet."]
         lines = [context_heading(value, connection, " — newest first"), ""]
-        lines += table(["WHEN", "KIND", "BY", "TEXT"], event_rows(events), "entries")
+        lines += table(["WHEN", "KIND", "BY", "TEXT"], event_rows(events, value.get("authors")), "entries")
         if value.get("next_cursor"):
             lines.append(f"Older entries: contitext context log {project} --connection {text(connection)} "
                          f"--limit {len(events)} --cursor {text(value['next_cursor'])}")
@@ -914,6 +946,10 @@ def render(args, value):
         return server_users(value)
     if command == "credential" and isinstance(value.get("credentials"), list):
         return server_credentials(value)
+    if command == "principal" and "user_id" in value and "users" not in value:
+        return server_user_added(value)
+    if command == "credential" and "credential_id" in value:
+        return server_credential_changed(value)
     if command == "project" and action == "rename" and "display_name" in value:
         if not value.get("changed"):
             return [f"{text(value['project_id'])} is already named {display_name(value['display_name'])}."]
@@ -981,18 +1017,22 @@ def render(args, value):
     ):
         summary = f"{connection} · {project_reference(value)}"
     elif command == "connection" and action == "remove" and value.get("removed"):
-        return [
-            text(
-                value.get(
-                    "message",
-                    "Local connection removed. Nothing on the server was deleted.",
-                )
-            ),
-            *details(
-                {k: v for k, v in value.items() if k not in {"removed", "message"}}
-            ),
-            *notices(value),
-        ]
+        lines = [text(value.get("message", "Local connection removed. Nothing on the server was deleted."))]
+        if value.get("undeliverable_writes"):
+            lines.append(f"  {counted(value['undeliverable_writes'], 'unsent writes')} kept: contitext doctor")
+        return [*lines, *notices(value)]
+    elif command == "connection" and action == "remove" and "server_data_deleted" in value:
+        name = text(value.get("connection"))
+        lines = [f"Would remove the connection {name} from this computer."]
+        if value.get("credential_will_be_revoked"):
+            lines.append("  · Its credential is revoked on the server (unless another connection here uses it), "
+                         "so it stops working on every machine that uses it.")
+        for route in value.get("conversation_routes") or []:
+            lines.append(f"  · The chat using {text(route.get('project_id'))} must choose again with: contitext: use")
+        lines.append("  · Projects and data on the server are not touched.")
+        if getattr(args, "dry_run", False):
+            lines.append(f"Nothing changed. To remove: contitext connection remove {name} --confirm {name}")
+        return lines
     else:
         summary = "Contitext " + command + (" " + action if action else "")
     failed = maintenance_failed(args, value) or value.get("ok") is False or value.get("status") in {

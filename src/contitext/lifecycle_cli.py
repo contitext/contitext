@@ -21,13 +21,13 @@ class LifecycleCLIError(ResolutionError):
     pass
 
 
-def confirm_exact(reference, supplied=None, *, label='Confirm', option='--confirm', typed=None):
+def confirm_exact(reference, supplied=None, *, label='Confirm', option='--confirm', typed=None, noun='project name'):
     """Require the name the person used (or the full reference) to be repeated exactly."""
     shown = typed or reference
     accepted = {reference, shown}
     if supplied is not None:
         if supplied not in accepted:
-            raise LifecycleCLIError(f'{option} must repeat the project name {shown}; nothing changed')
+            raise LifecycleCLIError(f'{option} must repeat the {noun} {shown}; nothing changed')
         return reference
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         raise LifecycleCLIError(f'nothing changed. To confirm without a question, add: {option} {shown}')

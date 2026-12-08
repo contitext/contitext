@@ -99,10 +99,14 @@ def test_someone_outside_the_workspace_needs_an_explicit_add_member(registry, se
     with pytest.raises(ResolutionError) as error:
         run(registry, "add", "notes", "alice", "--role", "reader")
     message = str(error.value)
-    assert "alice is not in workspace personal" in message and "can create projects there" in message
-    assert "contitext share add notes alice --role reader --add-member" in message
+    assert "alice is not in workspace personal, where notes lives. The account named alice is aaaaaaaa… (person" in message
+    assert "Is it the person you mean?" in message and "someone new with the same name" in message
+    assert "contitext share add notes alice --role reader --account aaaaaaaa" in message
     assert not [s for s in server.sent if s[0] != "GET"]
-    result = run(registry, "add", "notes", "alice", "--role", "reader", "--add-member")
+    with pytest.raises(ResolutionError, match="--account bbbbbbbb is not the account named alice"):
+        run(registry, "add", "notes", "alice", "--role", "reader", "--account", "bbbbbbbb")
+    assert not [s for s in server.sent if s[0] != "GET"]
+    result = run(registry, "add", "notes", "alice", "--role", "reader", "--account", "aaaaaaaa")
     puts = [(p, b["role"]) for m, p, _, b in server.sent if m == "PUT"]
     assert puts == [("/v1/management/workspaces/personal/members", "member"),
                     ("/v1/management/projects/personal/notes/access", "reader")]

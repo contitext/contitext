@@ -201,10 +201,13 @@ refreshed on the next `contitext agents install`.
 contitext connection remove NAME [--dry-run] [--confirm NAME] [--remove-credential-file]
 ```
 
-Removes the connection from this computer. Data on the server is not touched.
-Chats that used it must choose again with `contitext: use`. Writes that could
-not be delivered are kept and reported. `--remove-credential-file` also deletes
-the private credential file, when nothing else uses it.
+Removes the connection from this computer and revokes its credential on the
+server, so the credential stops working on every machine that uses it. When
+another connection on this computer uses the same credential, it is not
+revoked. Projects and data on the server are not touched. Chats that used the
+connection must choose again with `contitext: use`. Writes that could not be
+delivered are kept and reported. `--remove-credential-file` also deletes the
+private credential file, when nothing else uses it.
 
 ## project
 
@@ -346,19 +349,25 @@ credential.
 
 ```sh
 contitext share list PROJECT
-contitext share add PROJECT USER --role reader|writer|owner [--add-member]
+contitext share add PROJECT USER --role reader|writer|owner [--account ID]
 contitext share remove PROJECT USER
 contitext share leave PROJECT [--confirm PROJECT]
 
 contitext share list --workspace WORKSPACE
-contitext share add --workspace WORKSPACE USER --role member|owner
+contitext share add --workspace WORKSPACE USER --role member|owner [--account ID]
 contitext share remove --workspace WORKSPACE USER
 contitext share leave --workspace WORKSPACE [--confirm WORKSPACE]
 ```
 
-- A person must be a member of the project's workspace before they can be given
-  a project role. `--add-member` adds them to the workspace in the same step;
-  without it the command stops and says so.
+- People are found by account name, and two people can have the same name.
+  When the named account is not in the workspace yet, the command stops and
+  shows whose account it is (ID, kind, creation date). If it is the person you
+  mean, repeat the command with `--account ID` (8 characters are enough): this
+  adds them to the workspace and, for a project, shares it in the same step. If
+  it is someone new with the same name, the server needs an account for them
+  under a distinguishing name first. (`--add-member` still works and skips the
+  account check.)
+- Accounts already in the workspace are shared with directly.
 - `share add` on someone who already has access changes their role.
 - `share remove` takes away the project role. Workspace membership stays until
   `share remove --workspace`.
@@ -459,7 +468,7 @@ operator container.
 | `contitext server install [--user NAME] [--workspace W] [--project P --name N] [--port PORT] [--url URL]` | Configure and start a new deployment from a source checkout |
 | `contitext server status` | Check the service, database, schema and credentials without writing |
 | `contitext server upgrade [--check [--snapshot FILE \| --compare FILE]] [--no-backup]` | Back up the database, rebuild from this checkout and migrate; `--check` only compares |
-| `contitext server user add NAME [--human] [--workspace W] [--role member\|owner]` | Create a person (`--human`) or an agent identity |
+| `contitext server user add NAME [--human] [--workspace W] [--role member\|owner] [--existing]` | Create a person (`--human`) or an agent identity. When the name is taken it shows that account and asks: `--existing` adds that same account to the workspace (a returning person); a different person needs a distinguishing name |
 | `contitext server user list` | List users and their workspaces |
 | `contitext server credential issue USER --output FILE [--management] [--days N] [--label L]` | Issue a credential to a new private file |
 | `contitext server credential list [--user USER]` | List credentials (never tokens) |

@@ -23,6 +23,18 @@
 - Recording to a project you can only read says so before sending anything,
   instead of "the server did not confirm the record". A server's definite
   refusal is no longer reported as an uncertain write.
+- `context log` shows who wrote each entry (their account name) instead of
+  the agent label, which was `contitext-cli` for everyone.
+- People are found by name, and names can repeat. `share add` for an account
+  that is not in the workspace now shows whose account it is and asks for
+  `--account ID` to confirm. `server user add` with a taken name shows that
+  account and both ways forward: `--existing` adds the returning person's
+  account to a workspace; a different person needs a distinguishing name.
+- `connection remove` says that it revokes the connection's credential on the
+  server, before and after, and no longer prints the preview again when
+  `--confirm` is given. Its documentation said only local data was removed.
+- Readable output for `server user add` and `server credential issue`,
+  `rotate` and `revoke`.
 - `account delete` uses the management connection paired with the chosen
   connection, like the project commands, and says how to add one.
 - `project import` and `copy` stop before exporting or uploading anything when

@@ -56,6 +56,9 @@ def add_arguments(commands) -> None:
     add.add_argument("--human", action="store_true", help="A person (can receive management credentials). Default: an agent identity.")
     add.add_argument("--workspace", help="Add the user to this workspace.")
     add.add_argument("--role", choices=["member", "owner"], default="member", help="Workspace role (default: member).")
+    add.add_argument("--existing", action="store_true",
+                     help="The person already has an account here (for example, they are returning): "
+                          "add that account to --workspace instead of creating a new one.")
     users.add_parser("list", help="List users and their workspaces.")
 
     credential = actions.add_parser("credential", help="Issue, list, rotate or revoke credentials.")
@@ -192,6 +195,7 @@ def container_argv(args) -> list[str]:
         if args.user_action == "add":
             argv += [args.name, "--role", args.role]
             argv += ["--human"] if args.human else []
+            argv += ["--existing"] if args.existing else []
             argv += ["--workspace", args.workspace] if args.workspace else []
     elif action == "credential":
         argv.append(args.credential_action)
@@ -423,19 +427,53 @@ def add_user(factory, args) -> dict:
     name = args.name.strip()
     if not name or "\n" in name or len(name) > 256:
         raise ServerError("user name must be a non-empty single line")
+    shown = json.dumps(name) if " " in name else name
     with factory.begin() as session:
-        if session.scalar(select(Principal.id).where(Principal.name == name, Principal.erased_at.is_(None))):
-            raise ServerError(f"a user named {name!r} already exists")
-        principal = Principal(id=uuid4(), name=name, actor_kind="human" if args.human else "agent")
-        session.add(principal)
-        session.flush()
-        permission_success(session, "principal_create", subject_principal_id=principal.id)
+        existing = session.scalar(select(Principal).where(Principal.name == name, Principal.erased_at.is_(None)))
+        if existing is not None and not args.existing:
+            raise ServerError(same_name(session, existing, shown, args.workspace))
+        if existing is None and args.existing:
+            raise ServerError(f"there is no account named {name!r}; leave out --existing to create one")
+        if existing is not None:
+            if args.human and existing.actor_kind != "human":
+                raise ServerError(f"the existing account {name!r} is not a person; leave out --human")
+            if not args.workspace:
+                raise ServerError("with --existing, name the workspace to add the account to: --workspace W")
+            if args.workspace in [slug for _, slug, _ in workspaces_of(session, existing.id)]:
+                raise ServerError(f"{name} is already in workspace {args.workspace}; "
+                                  f"to give them a credential: contitext server credential issue {shown} --output FILE.json")
+            principal = existing
+        else:
+            principal = Principal(id=uuid4(), name=name, actor_kind="human" if args.human else "agent")
+            session.add(principal)
+            session.flush()
+            permission_success(session, "principal_create", subject_principal_id=principal.id)
         if args.workspace:
             change_membership(session, args.workspace, None, principal.id, args.role, operator=True)
-        result = {"user": name, "user_id": str(principal.id), "kind": principal.actor_kind,
+        result = {"user": name, "user_id": str(principal.id), "kind": principal.actor_kind, "existing": existing is not None,
+                  "added_to": args.workspace, "role": args.role if args.workspace else None,
                   "workspaces": [{"workspace": slug, "role": role} for _, slug, role in workspaces_of(session, principal.id)]}
-    hint = f"contitext server credential issue {json.dumps(name) if ' ' in name else name} --output FILE.json"
+    hint = f"contitext server credential issue {shown} --output FILE.json"
     return {**result, "next": [f"Issue a credential: {hint}"]}
+
+
+def same_name(session, existing, shown, workspace) -> str:
+    """An account already has this name: say whose it is, and both ways forward."""
+    from datetime import datetime, timezone
+    from sqlalchemy import func, select
+    from contitext.models import Credential
+    now = datetime.now(timezone.utc)
+    active = session.scalar(select(func.count()).select_from(Credential).where(
+        Credential.principal_id == existing.id, Credential.revoked_at.is_(None),
+        (Credential.expires_at.is_(None) | (Credential.expires_at > now))))
+    spaces = ", ".join(f"{slug} ({role})" for _, slug, role in workspaces_of(session, existing.id)) or "none"
+    where = workspace or "WORKSPACE"
+    return (f"an account named {existing.name!r} already exists ({str(existing.id)[:8]}…, created "
+            f"{existing.created_at:%Y-%m-%d}; workspaces: {spaces}; active credentials: {active}). "
+            "Is it the same person?\n"
+            f"  Yes, they are returning:  contitext server user add {shown} --existing --workspace {where}\n"
+            f"  No, a different person:   give them a distinguishing name, such as their full name: "
+            f"contitext server user add \"FULL NAME\" --human --workspace {where}")
 
 
 def list_users(factory) -> dict:
@@ -467,14 +505,16 @@ def credential(factory, args) -> dict:
                 query = query.where(Credential.principal_id == find_user(session, args.user).id)
             rows = session.execute(query.order_by(Credential.created_at, Credential.id))
             return {"credentials": [{**store.metadata(item), "user": name} for item, name in rows]}
+        from contitext.models import Principal
         if action == "revoke":
             item, changed = store.revoke(session, args.credential_id)
-            return {**store.metadata(item), "changed": changed}
+            return {**store.metadata(item), "changed": changed, "user": session.get(Principal, item.principal_id).name}
         if action == "rotate":
             item, token = store.rotate(session, args.credential_id)
         else:
             item, token = issue(session, args)
-        result = store.metadata(item)
+        result = {**store.metadata(item), "user": session.get(Principal, item.principal_id).name,
+                  "rotated": action == "rotate"}
         if args.deliver_stdout:
             # The host writes the file; the token never touches container storage.
             return {**result, "token": token}
@@ -490,8 +530,9 @@ def issue(session, args):
     principal = find_user(session, args.user)
     workspaces = [identifier for identifier, _, _ in workspaces_of(session, principal.id)]
     if not workspaces:
-        raise ServerError(f"{principal.name} belongs to no workspace; add them first, for example: "
-                          f"contitext server user add … --workspace personal")
+        shown = json.dumps(principal.name) if " " in principal.name else principal.name
+        raise ServerError(f"{principal.name} belongs to no workspace; add the account to one first: "
+                          f"contitext server user add {shown} --existing --workspace WORKSPACE")
     now = datetime.now(timezone.utc)
     if args.management:
         if args.days is not None:

@@ -374,11 +374,14 @@ class Repository:
             rows = list(session.scalars(statement.order_by(ContextEvent.created_at.desc(),
                                                            ContextEvent.event_id.desc()).limit(limit + 1)))
             events = [self._event_result(event, project.reference) for event in rows[:limit]]
+            authors = {str(i): ("(deleted account)" if erased else name) for i, name, erased in session.execute(
+                select(Principal.id, Principal.name, Principal.erased_at)
+                .where(Principal.id.in_({event.principal_id for event in events})))}
         next_cursor = None
         if len(rows) > limit:
             last = events[-1]
             next_cursor = self._encode_search_cursor(0.0, last.created_at, last.event_id, identity)
-        return ContextEventPage(events=events, next_cursor=next_cursor)
+        return ContextEventPage(events=events, next_cursor=next_cursor, authors=authors)
 
     @staticmethod
     def _encode_search_cursor(rank: float, created_at: datetime, event_id: UUID, identity: list[str]) -> str:

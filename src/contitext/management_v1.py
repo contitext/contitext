@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+from datetime import datetime
 import hashlib
 import json
 from typing import Literal
@@ -97,6 +98,7 @@ class Person(BaseModel):
     name: str
     actor_kind: str
     workspace_role: str | None
+    created_at: datetime | None = None
 
 
 class People(BaseModel):
@@ -256,13 +258,13 @@ class ManagementV1:
         with transaction(self._session_factory,identity,'management.people') as session:
             _lock_principals(session,identity)
             target=self._workspace(session,identity,workspace,'workspace_manage')
-            rows=session.execute(select(Principal.id,Principal.name,Principal.actor_kind,WorkspaceMember.role)
+            rows=session.execute(select(Principal.id,Principal.name,Principal.actor_kind,WorkspaceMember.role,Principal.created_at)
                 .outerjoin(WorkspaceMember,(WorkspaceMember.principal_id==Principal.id)&(WorkspaceMember.workspace_id==target.id))
                 .where(Principal.name==name.strip(),Principal.erased_at.is_(None),Principal.deletion_requested_at.is_(None),
                        Principal.actor_kind.in_(('human','agent')))
                 .order_by(Principal.id).limit(10)).all()
-            return People(workspace_id=target.id,people=[Person(principal_id=p,name=n,actor_kind=k,workspace_role=r)
-                                                        for p,n,k,r in rows])
+            return People(workspace_id=target.id,people=[Person(principal_id=p,name=n,actor_kind=k,workspace_role=r,created_at=c)
+                                                        for p,n,k,r,c in rows])
 
     @audited('management.workspace_self')
     def workspace_self(self, identity, workspace):

@@ -37,10 +37,11 @@ def remove(args):
             value=read_local_json(path,private=True)
             if value.get('identity')==identity:routes.append((path,value))
     preview={'connection':name,'conversation_routes':[{'scope_id':v['scope_id'],'project_id':v['binding']['project_id']} for _,v in routes],
-        'server_data_deleted':False}
+        'server_data_deleted':False,'credential_will_be_revoked':'credential_file' in profile and 'url' in profile}
     if args.dry_run:return preview
-    emit(args, preview, preview=True)
-    confirm_exact(name,args.confirm)
+    if args.confirm is None:
+        emit(args, preview, preview=True)
+    confirm_exact(name,args.confirm,noun='connection name')
     warnings=[];revoked=False
     credential=Path(profile['credential_file']) if 'credential_file' in profile else None
     shared=False
@@ -124,7 +125,12 @@ def remove(args):
                     pass  # Already absent; the enrollment is still removed.
                 except OSError:
                     warnings.append('Credential file could not be deleted; the local connection was removed. Remove the file after checking its permissions and other clients.')
+            elif revoked:
+                warnings.append(f'The revoked credential file was kept at {credential}; it no longer works. '
+                                'Delete it when you like, or add --remove-credential-file next time.')
             else:
                 warnings.append('External credential file retained to protect other clients. Remove it only after confirming no other client uses it; --remove-credential-file declares that ownership explicitly.')
     return {**preview,'removed':True,'credential_revoked':revoked,'undeliverable_writes':moved,'warnings':warnings,
-        'message':f'Removed the local connection {name}. Nothing on the server was deleted.'}
+        'message':f'Removed the connection {name} from this computer.'
+            +(' Its credential is revoked on the server, so it stops working everywhere it was used.' if revoked else '')
+            +' Projects and data on the server were not touched.'}

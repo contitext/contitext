@@ -50,12 +50,15 @@ def add_arguments(commands) -> None:
 
     add = actions.add_parser("add", help="Give someone access, or change their role.",
                              usage="contitext share add (PROJECT | --workspace W) USER --role ROLE "
-                                   "[--add-member] [--connection NAME]")
+                                   "[--account ID] [--connection NAME]")
     add.add_argument("targets", nargs="*", metavar="PROJECT USER", help=argparse.SUPPRESS)
     add.add_argument("--role", required=True, choices=PROJECT_ROLES + ("member",),
                      help="reader, writer or owner for a project; member or owner with --workspace.")
     add.add_argument("--add-member", action="store_true",
                      help="Also add the person to the project's workspace when they are not in it yet.")
+    add.add_argument("--account", metavar="ID",
+                     help="Confirm which account you mean by its ID (the first 8 characters are enough), when "
+                          "the person is not in the workspace yet; adds them to it.")
 
     remove = actions.add_parser("remove", help="Take someone's access away.",
                                 usage="contitext share remove (PROJECT | --workspace W) USER [--connection NAME]")
@@ -106,7 +109,7 @@ def run(args) -> dict:
         full = project_refs.resolve(project, [p["project_id"] for p in projects], shown)
         workspace = full.split("/")[0]
     session = Session(remote, workspace, full, shown, me=profile["_contitext"]["principal_id"])
-    result = {"list": session.list, "add": lambda: session.add(user, args.role, add_member=args.add_member),
+    result = {"list": session.list, "add": lambda: session.add(user, args.role, add_member=args.add_member, account=args.account),
               "remove": lambda: session.remove(user),
               "leave": lambda: session.leave(args.confirm, typed=args.workspace or project)}[args.action]()
     base = {**selection_metadata(shown, profile, None, full), "workspace": workspace,
@@ -175,18 +178,40 @@ class Session:
             "operation_id": str(uuid4()), "expected_membership_revision": state["membership_revision"],
             "principal_id": person["principal_id"], "role": "member"})
 
-    def _not_member(self, user):
-        command = [a for a in sys.argv[1:] if a not in {"--json", "--add-member"}]
+    def _not_member(self, user, person=None):
+        """The named account is not in the workspace: show whose it is, so nobody shares with a namesake."""
+        command, skip = [], False
+        for a in sys.argv[1:]:
+            if skip:
+                skip = False
+            elif a == "--account":
+                skip = True
+            elif a not in {"--json", "--add-member"} and not a.startswith("--account="):
+                command.append(a)
+        account = str((person or {}).get("principal_id") or "")[:8]
+        where = (f", where {project_refs.short(self.project)} lives" if self.project else "")
+        created = str((person or {}).get("created_at") or "")[:10]
+        kind = "person" if (person or {}).get("actor_kind") == "human" else (person or {}).get("actor_kind", "account")
+        about = f" The account named {user} is {account}… ({kind}" + (f", created {created}" if created else "") + ")."
         return ResolutionError(
-            f"{user} is not in workspace {self.workspace}, where {project_refs.short(self.project)} lives. "
-            f"Workspace members can create projects there but see only projects shared with them.\n"
-            f"To add {user} to the workspace and share the project in one step:\n"
-            f"  {shlex.join(['contitext', *command, '--add-member'])}")
+            f"{user} is not in workspace {self.workspace}{where}.{about if account else ''} "
+            f"Is it the person you mean?\n"
+            f"  Yes, add them to the workspace" + (" and share in one step" if self.project else "") + ":\n"
+            f"    {shlex.join(['contitext', *command, '--account', account or 'ID'])}\n"
+            f"  No, someone new with the same name: their account needs a distinguishing name, such as their full "
+            f"name; ask the server's operator to create it, then share with that name.")
 
-    def add(self, user, role, *, add_member=False) -> dict:
+    def add(self, user, role, *, add_member=False, account=None) -> dict:
         person = self.person(user)
         target = person["principal_id"]
+        if account is not None:
+            if len(account) < 8 or not str(target).startswith(account.lower()):
+                raise ResolutionError(f"--account {account} is not the account named {user} "
+                                      f"({str(target)[:8]}…); nothing changed")
+            add_member = True
         if not self.project:
+            if person.get("workspace_role") is None and not add_member:
+                raise self._not_member(user, person)
             state = self.call("GET", self.root + "/members", params={"limit": 1})
             receipt = self.call("PUT", self.root + "/members", body={
                 "operation_id": str(uuid4()), "expected_membership_revision": state["membership_revision"],
@@ -195,7 +220,7 @@ class Session:
         added = False
         if person["workspace_role"] is None:
             if not add_member:
-                raise self._not_member(user)
+                raise self._not_member(user, person)
             self._admit(person, user)
             added = True
         state = self._recipient(target, user, add_member)

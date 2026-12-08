@@ -235,6 +235,8 @@ class ContextEventPage(BaseModel):
     """A project's events, newest first."""
     events: list[ContextEventResult]
     next_cursor: str | None
+    # Account names of the events' authors, by principal ID, so people can see who wrote what.
+    authors: dict[str, str] = Field(default_factory=dict)
 
 
 class ProjectionResult(BaseModel):
