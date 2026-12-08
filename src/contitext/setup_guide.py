@@ -52,7 +52,7 @@ def document(registry, home: Path | None = None) -> dict:
                 {"task": "See your projects", "command": "contitext project list"},
                 {"task": "Help for any command", "command": "contitext COMMAND --help"},
             ],
-            "documentation": "https://github.com/contitext/contitext/blob/main/docs/setup.md"}
+            "documentation": "https://github.com/contitext/contitext/blob/main/docs/installation.md"}
 
 
 def render(value) -> list[str]:

@@ -250,6 +250,7 @@ def _main(argv):
     parser = build_parser()
     output_arguments(parser, argv)
     args = parser.parse_args(argv)
+    parser.usage_on_error = False
     try:
         dispatch(parser, args)
     except KeyboardInterrupt:

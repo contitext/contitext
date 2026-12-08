@@ -62,6 +62,18 @@ contitext server install --user "Your Name"
 Without the CLI on the server, `python3 scripts/bootstrap.py --user "Your Name"`
 does the same with no dependencies.
 
+Before you run it, check two things the install cannot change afterwards:
+
+- **The port.** The service listens on `127.0.0.1:18791`. If something on the
+  host already uses that port, add `--port`, for example `--port 18801`.
+- **The directory name.** Compose names the deployment after the checkout
+  directory (`contitext` above). If another deployment on this host already
+  uses that name, clone into a directory with another name.
+
+The install checks both and stops before writing anything. If the first start
+fails for another reason, it removes what it created, so you can fix the
+problem and run the same command again.
+
 The install writes a private configuration, creates your account, a `personal`
 workspace and a `personal/welcome` project, issues you an agent credential and
 starts PostgreSQL 18 and the service. The service listens on

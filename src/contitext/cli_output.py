@@ -50,6 +50,8 @@ class ArgumentParser(argparse.ArgumentParser):
     """Share explicit output selection with nested parsers, including parse errors."""
 
     json_errors = False
+    # After parsing, errors are about the request, not the command line: no usage text.
+    usage_on_error = True
 
     def error(self, message):
         document = {"error": message}
@@ -67,6 +69,8 @@ class ArgumentParser(argparse.ArgumentParser):
             self.exit(2)
         if document is structured:
             message = "\n".join(details(document, include_ids=True))
+        if not self.usage_on_error:
+            self.exit(2, f"{self.prog}: error: {message}\n")
         super().error(message)
 
 
@@ -393,7 +397,7 @@ def upgrade_check(value):
     return lines
 
 
-CHECK_NAMES = {"postgresql": "Database", "mcp_identity": "Agent sign-in", "schema": "Schema",
+CHECK_NAMES = {"service": "Service", "postgresql": "Database", "mcp_identity": "Agent sign-in", "schema": "Schema",
                "configuration": "Configuration"}
 
 

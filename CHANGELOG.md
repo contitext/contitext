@@ -16,6 +16,13 @@
   one's containers and database.
 - `contitext agents install` without `--target` refreshes every agent that
   already has Contitext, as the upgrade guidance and command output say.
+- `contitext server install` checks that its port is free before writing
+  anything and suggests a free one; when the first start fails, it removes what
+  it created so the same command can be run again.
+- `contitext server status` fails when the service container is not running.
+- Errors after the command line was parsed no longer print usage text.
+- `contitext connection add --profile` is listed in help and the command
+  reference; `contitext setup` no longer links to a missing page.
 
 - Fix every terminal management command against a server. Listing a
   management connection's projects asked for archived and trashed projects in

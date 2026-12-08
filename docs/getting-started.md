@@ -28,13 +28,25 @@ project-package/import contract, subject to the instance's authorization and lim
 ```sh
 git clone --branch v0.13.0 --depth 1 https://github.com/contitext/contitext.git
 cd contitext
-python3 scripts/bootstrap.py --user "Your Name"
+contitext server install --user "Your Name"
 ```
 
-With the `contitext` package installed, `contitext server install` in the
-checkout does the same. Expected: PostgreSQL and the service become healthy, the
-one-off `operator` step exits successfully, and the summary shows
-`"started": true` and `"project_reference": "personal/welcome"`.
+Before you run it, check two things the install cannot change afterwards:
+
+- **The port.** The service listens on `127.0.0.1:18791`. If something on the
+  host already uses that port, add `--port`, for example `--port 18801`.
+- **The directory name.** Compose names the deployment after the checkout
+  directory (`contitext` above). If another deployment on this host already
+  uses that name, clone into a directory with another name.
+
+The install checks both and stops before writing anything. If the first start
+fails for another reason, it removes what it created, so you can fix the
+problem and run the same command again.
+
+Expected: PostgreSQL and the service become healthy and the summary starts with
+`Started a new deployment: workspace personal, project personal/welcome`.
+Without the CLI on the server, `python3 scripts/bootstrap.py --user "Your Name"`
+does the same and prints the summary as JSON.
 
 The installer creates, in the checkout:
 
@@ -48,8 +60,9 @@ Neither creating `welcome` nor starting the service selects a project in a chat.
 
 ## 2. Connect the first agent
 
-Run the `connection add` command from the install summary. It names the
-connection and pins the server's instance and your account, for example:
+Run the `connection add` command from the install summary, with `personal` in
+place of `NAME` (the rest of this guide uses that name). It names the connection
+and pins the server's instance and your account, for example:
 
 ```sh
 contitext connection add personal --profile "$(pwd)/agent-connection.json" \

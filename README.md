@@ -95,6 +95,9 @@ cd contitext
 python3 scripts/bootstrap.py --user "Your Name"
 ```
 
+If port 18791 is already taken on the host, add `--port`, for example
+`--port 18801`.
+
 `scripts/bootstrap.py` is the dependency-free form of `contitext server install`.
 It writes a private `.env`, a private agent credential and a connection profile,
 then starts three services: PostgreSQL, a one-off `operator` step that applies

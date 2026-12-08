@@ -623,7 +623,8 @@ def add_arguments(commands):
     source.add_argument('--preset', choices=['contitext-cloud'], help='Contitext Cloud.')
     source.add_argument('--ssh', metavar='HOST', help='A self-hosted server reached over SSH (host name or ~/.ssh/config alias).')
     source.add_argument('--url', help='A self-hosted server at https://…/mcp.')
-    source.add_argument('--profile', type=Path, help=argparse.SUPPRESS)
+    source.add_argument('--profile', type=Path, help='A connection profile file, such as the agent-connection.json '
+                        'that server install writes on the server host.')
     add.add_argument('--server-dir', help='With --ssh: the deployment directory on the server (where `contitext server install` ran).')
     add.add_argument('--credential-file', '--token-file', dest='credential_file',
                      help='Credential file from `contitext server credential issue` or the Cloud panel. '

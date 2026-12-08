@@ -142,6 +142,7 @@ account name.
 contitext connection add NAME --preset contitext-cloud --credential-file FILE
 contitext connection add NAME --ssh HOST --server-dir DIR [--credential-file FILE]
 contitext connection add NAME --url https://HOST/mcp --credential-file FILE
+contitext connection add NAME --profile FILE [--expect-instance ID --expect-principal ID]
 ```
 
 | Option | Meaning |
@@ -151,6 +152,7 @@ contitext connection add NAME --url https://HOST/mcp --credential-file FILE
 | `--ssh HOST` | A self-hosted server reached over SSH (a host name or `~/.ssh/config` alias) |
 | `--server-dir DIR` | With `--ssh`: the deployment directory on the server |
 | `--url URL` | A self-hosted server at an `https://…/mcp` address |
+| `--profile FILE` | A connection profile file, such as `agent-connection.json` that `server install` writes; used on the server host itself |
 | `--credential-file FILE` | The credential from `contitext server credential issue` or the Cloud panel. With `--ssh` it is a path on the server; without it, the deployment's agent credential is used |
 | `--management` | The credential is a human management credential (terminal only, never given to agents) |
 | `--expect-instance ID`, `--expect-principal ID` | Skip the confirmation question by stating the server and account IDs you expect |

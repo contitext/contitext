@@ -215,3 +215,11 @@ def test_a_candidate_names_itself_in_every_hint(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("CONTITEXT_PROGRAM", "rm -rf /")  # Only a contitext-NAME is taken.
     cli.main(["--connections-file", str(tmp_path / "none.json")])
     assert "  contitext connection add" in capsys.readouterr().out
+
+
+def test_errors_after_parsing_show_no_usage_text(tmp_path, capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["--connections-file", str(tmp_path / "none.json"), "agents", "install", "--target", "claude",
+                  "--home", str(tmp_path)])
+    error = capsys.readouterr().err
+    assert error.startswith("contitext: error: no agent connections") and "usage:" not in error

@@ -20,6 +20,7 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import socket
 import subprocess
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -217,6 +218,24 @@ def compose_project_in_use(name: str) -> bool:
     return bool(containers.stdout.strip() or volumes.stdout.strip())
 
 
+def port_in_use(port: int) -> bool:
+    """Whether something already listens on 127.0.0.1:port, where the service will publish."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.settimeout(1)
+        return probe.connect_ex(("127.0.0.1", port)) == 0
+
+
+def discard_new_deployment(directory: Path) -> None:
+    """Undo a first start that failed: its containers, its new volume and the files the install wrote.
+
+    Only called after install has checked that no other deployment uses this Compose project name,
+    so the volume removed here is the one this install just created.
+    """
+    _compose(directory, "down", "-v", "--remove-orphans", check=False, capture=True)
+    for name in (".env", CREDENTIAL_FILE, PROFILE_FILE):
+        (directory / name).unlink(missing_ok=True)
+
+
 def _instance_id(directory: Path) -> str | None:
     """Read the instance identity of a started deployment, or None if unavailable."""
     from uuid import UUID
@@ -233,9 +252,9 @@ def restore_install(directory: Path, env: Path, backup: Path, url: str, verbose=
     """Fill the new database from a backup, then start; prepare() migrates it and adds the runtime role."""
     def failed(step, exc):
         detail = (getattr(exc, "stderr", "") or "").strip().splitlines()[-3:]
-        return SetupError(f"{step} failed; nothing else was started. To retry from scratch, in {directory} run: "
-                          f"docker compose down -v && rm .env (this removes only the new, partly filled database). "
-                          "Last output: " + " | ".join(detail))
+        discard_new_deployment(directory)
+        return SetupError(f"{step} failed. The new deployment was removed again; the backup is untouched. "
+                          "Fix the problem and run the same command again. Last output: " + " | ".join(detail))
     try:
         _compose(directory, "up", "-d", "--wait", "postgres", capture=not verbose)
     except subprocess.CalledProcessError as exc:
@@ -312,6 +331,10 @@ def install(args) -> dict:
         raise SetupError(f"Docker already has a deployment named {project!r} (from a directory with the same name). "
                          "Use a checkout directory with a different name, for example: "
                          f"git clone … {directory.parent / (project + '-2')}")
+    if (backup is not None or not args.no_start) and port_in_use(args.port):
+        free = next((p for p in range(args.port + 10, args.port + 500, 10) if not port_in_use(p)), None)
+        raise SetupError(f"port {args.port} on 127.0.0.1 is already in use; nothing was written. "
+                         + (f"Choose a free port, for example: --port {free}" if free else "Choose a free port with --port"))
     if backup is not None:
         backup = Path(backup).expanduser().resolve()
         if not backup.is_file():
@@ -336,8 +359,9 @@ def install(args) -> dict:
         _compose(directory, "up", "-d", "--build", "--wait", capture=not args.verbose)
     except subprocess.CalledProcessError as exc:
         detail = (exc.stderr or "").strip().splitlines()[-5:]
-        raise SetupError("starting the deployment failed; inspect it with `docker compose logs` in "
-                         f"{directory}. Last output: " + " | ".join(detail)) from None
+        discard_new_deployment(directory)
+        raise SetupError("starting the deployment failed, so it was removed again (nothing is kept). Fix the "
+                         "problem and run the same command again. Last output: " + " | ".join(detail)) from None
     summary["started"] = True
     summary["instance_id"] = _instance_id(directory)
     pin = (f"--expect-instance {summary['instance_id']}" if summary["instance_id"]

@@ -18,6 +18,11 @@ contitext server install --user "Your Name"
 contitext server status
 ```
 
+Use `--port` when 18791 is taken on the host, and a checkout directory name that
+no other deployment on the host uses: Compose names the deployment after it. The
+install checks both before writing anything, and removes what it created if the
+first start fails.
+
 The deployment directory holds the private `.env`, your `agent-credential.json`
 and `agent-connection.json`. Keep them out of Git and out of shared folders.
 Data lives in the Compose volume `postgres18-data`; `docker compose down` keeps

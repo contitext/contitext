@@ -272,6 +272,14 @@ def delegate(args) -> dict:
         value.setdefault("next", []).extend(connect_hints(directory, args.output.resolve(), value))
     if action == "status":
         value = {**status_host(directory), **value}
+        state = value["services"].get("app")
+        running = state in {"healthy", "running"}
+        value.setdefault("checks", []).insert(0, {
+            "check": "service", "ok": running,
+            "detail": "running" if running else (f"{state or 'not created'}; start it with: docker compose up -d --wait "
+                                                 "(see docker compose logs app)")})
+        if not running:
+            value["ok"] = False
     return value
 
 

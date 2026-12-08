@@ -7,6 +7,7 @@
 - [Agent settings](agent-installation.md) and [client coverage](agent-coverage.md)
 - [Self-hosting](self-hosting.md)
 - [Upgrading to 0.13](upgrading-to-0.13.md)
+- [0.13.0 acceptance: what was tested and where](acceptance-0.13.0.md)
 - [Command reference](commands.md)
 - [Version visibility and manual upgrades](upgrading.md)
 - [Project packages and create-only import](project-import.md)

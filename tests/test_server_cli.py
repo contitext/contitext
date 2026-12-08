@@ -98,7 +98,9 @@ import json, sys
 open({str(log)!r}, "a").write(json.dumps(sys.argv[1:]) + "\\n")
 args = sys.argv[1:]
 if "ps" in args:
-    print(json.dumps({{"Service": "app", "State": "running", "Health": "healthy"}}))
+    import os
+    state = os.environ.get("FAKE_APP_STATE", "healthy")
+    print(json.dumps({{"Service": "app", "State": "running" if state == "healthy" else state, "Health": state if state == "healthy" else ""}}))
     sys.exit(0)
 command = args[args.index("operator") + 1:]
 if command[3:5] == ["credential", "issue"]:
@@ -139,6 +141,15 @@ def test_status_combines_service_state_and_checks(fake_compose):
     deployment, _ = fake_compose
     result = server_cli.run(parse("server", "status", "--directory", str(deployment)))
     assert result["services"] == {"app": "healthy"} and result["ok"] is True
+    assert result["checks"][0] == {"check": "service", "ok": True, "detail": "running"}
+
+
+def test_status_fails_when_the_service_is_not_running(fake_compose, monkeypatch):
+    deployment, _ = fake_compose
+    monkeypatch.setenv("FAKE_APP_STATE", "created")
+    result = server_cli.run(parse("server", "status", "--directory", str(deployment)))
+    assert result["ok"] is False and result["checks"][0]["ok"] is False
+    assert result["checks"][0]["detail"].startswith("created; start it with: docker compose up -d --wait")
 
 
 def database_args(database_url, monkeypatch, *argv):
@@ -309,6 +320,7 @@ def test_install_from_a_backup_restores_instead_of_seeding(tmp_path, monkeypatch
     monkeypatch.setattr(server_setup, "_compose", compose)
     monkeypatch.setattr(server_setup.subprocess, "run", run)
     monkeypatch.setattr(server_setup, "compose_project_in_use", lambda name: False)
+    monkeypatch.setattr(server_setup, "port_in_use", lambda port: False)
     args = SimpleNamespace(directory=tmp_path, workspace="personal", project="welcome", name=None, user="Local owner",
                            port=18791, url=None, no_start=False, verbose=False, restore=backup)
     value = server_setup.install(args)
@@ -343,3 +355,32 @@ def test_install_refuses_a_directory_name_another_deployment_uses(tmp_path, monk
     with pytest.raises(server_setup.SetupError, match="Docker already has a deployment named 'contitextserver'"):
         server_setup.install(args)
     assert seen == ["contitextserver"] and not (checkout / ".env").exists()
+
+
+def test_install_checks_the_port_first_and_removes_a_failed_start(tmp_path, monkeypatch):
+    import subprocess
+    from types import SimpleNamespace
+    from contitext import server_setup
+    for name in ("compose.yaml", "Dockerfile"):
+        (tmp_path / name).write_text("")
+    monkeypatch.setattr(server_setup, "compose_project_in_use", lambda name: False)
+    monkeypatch.setattr(server_setup, "port_in_use", lambda port: port in {18791, 18801})
+    args = SimpleNamespace(directory=tmp_path, workspace="personal", project="welcome", name=None, user="Owner",
+                           port=18791, url=None, no_start=False, verbose=False, restore=None)
+    with pytest.raises(server_setup.SetupError, match="port 18791 on 127.0.0.1 is already in use; nothing was written. Choose a free port, for example: --port 18811"):
+        server_setup.install(args)
+    assert not (tmp_path / ".env").exists()
+    calls = []
+
+    def compose(directory, *argv, check=True, capture=False):
+        calls.append(argv)
+        if argv[0] == "up":
+            raise subprocess.CalledProcessError(1, "up", stderr="app failed to start")
+        return SimpleNamespace(stdout="", returncode=0)
+
+    monkeypatch.setattr(server_setup, "_compose", compose)
+    args.port = 18821
+    with pytest.raises(server_setup.SetupError, match="removed again .* Last output: app failed to start"):
+        server_setup.install(args)
+    assert calls[-1] == ("down", "-v", "--remove-orphans")
+    assert not any((tmp_path / name).exists() for name in (".env", "agent-credential.json", "agent-connection.json"))
