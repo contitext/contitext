@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (0.13)
+## 0.13.0 — 2026-12-08
 
 - Chat: one message can hold several commands, one per line, which run in
   order; for example `contitext: use team/launch` followed by

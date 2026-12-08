@@ -39,7 +39,7 @@ Both paths use the same Core tools and project portability format.
 Either way, each computer that runs agents needs the `contitext` CLI:
 `python3 -m pip install contitext` or `brew install jessysw/tap/contitext`.
 
-Current stable release: [0.12.0](https://github.com/contitext/contitext/releases/tag/v0.12.0).
+Current stable release: [0.13.0](https://github.com/contitext/contitext/releases/tag/v0.13.0).
 See the [CHANGELOG](CHANGELOG.md) and [upgrade guide](docs/upgrading.md).
 
 ## Common chat commands
