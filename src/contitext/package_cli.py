@@ -76,7 +76,12 @@ async def _inspect(profile, *, projects=False):
 
 
 class Remote:
-    def __init__(self, name, profile):
+    def __init__(self, name, profile, management=None):
+        """`management`: the paired human management profile that sends import requests.
+
+        Importing needs the project_import operation, which agent credentials do not
+        carry. Reads (catalog identity, export) stay on the agent credential.
+        """
         from contitext.session_client import http_token
         if 'url' not in profile:
             raise PortabilityError('packages and imports need an HTTP connection; upgrade the server to 0.13 first')
@@ -96,6 +101,11 @@ class Remote:
         self.base = base_url(url)
         self.headers = {'Authorization': 'Bearer '+http_token(profile),
             'x-contitext-instance': self.identity['instance_id'], 'x-contitext-principal': self.identity['principal_id']}
+        self.import_headers = self.headers
+        if management is not None:
+            if any(management['_contitext'][k] != self.identity[k] for k in ('instance_id', 'principal_id')):
+                raise PortabilityError('the management connection belongs to another server or account; nothing was sent')
+            self.import_headers = {**self.headers, 'Authorization': 'Bearer '+http_token(management)}
         self.routing = routing
         self.client = httpx.Client(trust_env=False, follow_redirects=False, timeout=httpx.Timeout(30, connect=5))
 
@@ -105,7 +115,8 @@ class Remote:
 
     def request(self, method, path, *, body=None, params=None, headers=None, pins=True, timeout=30):
         try:
-            with self.client.stream(method, self.base+path, headers={**self.headers, **self.routing, **(headers or {})},
+            sent = self.import_headers if path.startswith('/v1/imports') else self.headers
+            with self.client.stream(method, self.base+path, headers={**sent, **self.routing, **(headers or {})},
                                     content=body, params=params, timeout=timeout) as response:
                 data = bytearray()
                 for chunk in response.iter_bytes(chunk_size=16384):
@@ -121,6 +132,8 @@ class Remote:
                 if pins and any(response.headers.get(k) != self.headers[k] for k in ('x-contitext-instance', 'x-contitext-principal')):
                     raise PortabilityError('connection identity was not confirmed; preserve the import ID and enroll the intended account')
                 return result
+        except PortabilityError:
+            raise
         except (httpx.HTTPError, ValueError):
             raise PortabilityError('portability response was not confirmed; preserve the import ID and resume the same operation') from None
 
@@ -156,7 +169,11 @@ class Remote:
 @contextmanager
 def backend(args):
     name, _, profile = selected_for_cli(args)
-    target = Remote(name, profile)
+    management = getattr(args, 'management', None)
+    if management is not None:
+        from contitext.connections import entry_for
+        management = entry_for(args.connections_file, management)[2]
+    target = Remote(name, profile, management)
     try:
         yield target
     finally:

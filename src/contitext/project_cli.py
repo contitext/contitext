@@ -27,7 +27,7 @@ LIFECYCLE = {
     "restore": "Bring a project back from the trash.",
     "purge": "Permanently delete a project that is in the trash.",
 }
-VERBS = {"rename": "Renaming", "archive": "Archiving", "unarchive": "Unarchiving", "delete": "Deleting", "restore": "Restoring",
+VERBS = {"import": "Importing", "copy": "Copying", "rename": "Renaming", "archive": "Archiving", "unarchive": "Unarchiving", "delete": "Deleting", "restore": "Restoring",
          "purge": "Purging", "trash": "Listing the trash", "share": "Sharing"}
 CONNECTION_HELP = "Use this connection (default: the default connection, or the only one)."
 
@@ -367,9 +367,37 @@ def _destination(args, connection):
     return to or connection, as_name
 
 
+def importing_connection(path, name):
+    """The management connection that sends import requests for agent connection `name`, if any."""
+    from contitext.connections import load_registry
+    entries = load_registry(path)["connections"]
+    entry = entries[name]
+    if entry.get("purpose") == "human_management":
+        raise ResolutionError(f"{name} is a management connection; name the agent connection for the same account")
+    pairs = sorted(n for n, e in entries.items() if e.get("purpose") == "human_management" and
+                   (e["instance_id"], e["principal_id"]) == (entry["instance_id"], entry["principal_id"]))
+    if len(pairs) > 1:
+        raise ResolutionError(f"{name} has {len(pairs)} management connections ({', '.join(pairs)}); "
+                              "remove all but one to import")
+    return pairs[0] if pairs else None
+
+
+def _import(request, action):
+    """Run an import, explaining a refusal that a management credential would fix."""
+    from contitext.package_cli import PortabilityError, run as portability
+    try:
+        return portability(request)
+    except PortabilityError as error:
+        if request.management is None and "403: insufficient_scope" in str(error):
+            from contitext.connections import load_registry
+            entry = load_registry(request.connections_file)["connections"][request.connection]
+            raise ResolutionError(needs_management(request.connections_file, request.connection, entry, action)) from None
+        raise
+
+
 def import_packages(args) -> dict:
     from contitext.connections import selected_for_cli
-    from contitext.package_cli import run as portability, verify_package
+    from contitext.package_cli import verify_package
     from contitext.user_paths import state_dir
     connection, as_name = _destination(args, args.connection)
     probe = SimpleNamespace(connection=connection, connections_file=args.connections_file)
@@ -385,15 +413,15 @@ def import_packages(args) -> dict:
     request = SimpleNamespace(action="import", packages=args.packages, destination=destination, name=args.name,
                               mapping=args.mapping, dry_run=args.dry_run, resume=args.resume, status=args.status,
                               abort=args.abort, state_dir=args.state_dir or state_dir() / "imports", wait=args.wait,
-                              connection=name, connections_file=args.connections_file)
-    return {"connection": name, **portability(request)}
+                              connection=name, connections_file=args.connections_file,
+                              management=importing_connection(args.connections_file, name))
+    return {"connection": name, **_import(request, "import")}
 
 
 def copy_project(args) -> dict:
     import tempfile
     from pathlib import Path
     from contitext.connections import selected_for_cli
-    from contitext.package_cli import run as portability
     from contitext.user_paths import state_dir
     source_name, _, source_profile = selected_for_cli(args)
     projects = asyncio.run(_projects(source_profile, archived=True))
@@ -408,10 +436,11 @@ def copy_project(args) -> dict:
         package = Path(directory) / "project.ctxpkg"
         exported = _package(SimpleNamespace(all=False, output=package, connections_file=args.connections_file),
                             source_name, full)
-        imported = portability(SimpleNamespace(
+        imported = _import(SimpleNamespace(
             action="import", packages=[package], destination=destination, name=None, mapping=None, dry_run=False,
             resume=None, status=None, abort=None, state_dir=state_dir() / "imports", wait=args.wait,
-            connection=target_name, connections_file=args.connections_file))
+            connection=target_name, connections_file=args.connections_file,
+            management=importing_connection(args.connections_file, target_name)), "copy")
     result = imported["imports"][0]
     return {"copied": result.get("state") == "completed", "from": f"{source_name} · {full}",
             "to": f"{target_name} · {result.get('project_id', destination)}",

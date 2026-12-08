@@ -86,9 +86,9 @@ contitext context record notes decision "Publish on Fridays"
 | `contitext project restore PROJECT` | Bring back from the trash | management |
 | `contitext project purge PROJECT` | Delete permanently from the trash | management |
 | `contitext project trash` | List the trash | management |
-| `contitext project copy PROJECT --to CONNECTION` | Copy with full history | connection |
+| `contitext project copy PROJECT --to CONNECTION` | Copy with full history | management at the destination |
 | `contitext project export PROJECT --output FILE` | Write a `.ctxpkg` file | connection |
-| `contitext project import FILE` | Create a new project from a `.ctxpkg` | connection |
+| `contitext project import FILE` | Create a new project from a `.ctxpkg` | management |
 | `contitext project verify FILE` | Check a `.ctxpkg` offline | — |
 | `contitext context show PROJECT` | Latest handoff, decisions, questions | connection |
 | `contitext context log PROJECT` | Timeline, newest first | connection, 0.13 server |
@@ -276,7 +276,8 @@ contitext project copy PROJECT --to CONNECTION [--as NEW_PROJECT] [--connection 
 Copies the project with its full history to another connection, for example
 from your own server to Contitext Cloud. The original stays as it is. To copy
 on the same connection, give a new name with `--as`. A copy never merges into
-an existing project.
+an existing project. Reading the source needs only an agent connection; creating
+the copy needs a management credential at the destination.
 
 ### project export, import, verify
 
@@ -290,7 +291,8 @@ contitext project import notes.ctxpkg [--to CONNECTION] [--as NEW_PROJECT] [--na
 A `.ctxpkg` file holds a project's full history and checks its own integrity.
 `verify` checks a file offline. `import` always creates a new project; it never
 merges into an existing one. `--dry-run` checks the file and the destination
-without importing.
+without importing. Exporting needs only an agent connection; importing, including
+`--dry-run`, needs a management credential for the destination.
 
 ## context
 
@@ -425,8 +427,8 @@ you own.
 
 ## Management credentials
 
-Renaming, archiving, deleting, restoring and purging projects, and every
-`share` command, need a human management credential. It lasts at most 24 hours
+Renaming, archiving, deleting, restoring and purging projects, importing and
+copying projects, and every `share` command, need a human management credential. It lasts at most 24 hours
 and is used only by the terminal, never by agents.
 
 On a self-hosted server, issue one on the server and add it as a second

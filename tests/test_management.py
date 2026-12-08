@@ -407,3 +407,46 @@ def test_share_session_against_a_real_server_by_name(actors,tmp_path):
         with factory() as session:
             assert session.get(ProjectACL,(ids['project'],newcomer)) is None
             assert session.get(WorkspaceMember,(ids['workspace'],newcomer)).role=='member'
+
+
+def test_import_sends_its_requests_with_the_paired_management_credential(actors,tmp_path):
+    """Agent credentials lack project_import; the paired management credential imports."""
+    from datetime import datetime,timedelta,timezone
+    import json
+    from contitext.actors import COLLABORATION_OPERATIONS
+    from contitext.credentials import issue
+    from contitext.instance import instance_id
+    from contitext.package_cli import PortabilityError, Remote, import_one
+    from contitext.server_setup import AGENT_OPERATIONS
+    from test_package_cli import args
+    from test_packages import package
+    from test_remote_mcp import running_server
+    ids,factory,*_=identities(actors)
+    path,_=package(tmp_path)
+    with running_server(factory) as url:
+        expires=datetime.now(timezone.utc)+timedelta(hours=1)
+        with factory.begin() as session:
+            _,agent=issue(session,ids['human'],'Agent',expires_at=expires,workspace_ids={ids['workspace']},
+                operations=AGENT_OPERATIONS,resource=url,authorization_policy='collaboration-v1')
+            _,admin=issue(session,ids['human'],'Management',expires_at=expires,workspace_ids={ids['workspace']},
+                operations=sorted(COLLABORATION_OPERATIONS),resource=url,authorization_policy='collaboration-v1',
+                purpose='human_management')
+        def profile(name,token):
+            file=tmp_path/f'{name}.json';file.write_text(json.dumps({'token':token}));file.chmod(0o600)
+            return {'url':url,'credential_file':str(file),
+                    '_contitext':{'instance_id':str(instance_id(factory)),'principal_id':str(ids['human'])}}
+        alone=Remote('hub',profile('agent',agent))
+        try:
+            with pytest.raises(PortabilityError,match='403: insufficient_scope'):
+                import_one(alone,path,args(tmp_path/'a'),'team/refused')
+        finally:
+            alone.close()
+        paired=Remote('hub',profile('agent',agent),profile('admin',admin))
+        try:
+            options=args(tmp_path/'b');options.wait=30
+            result=import_one(paired,path,options,'team/imported')
+        finally:
+            paired.close()
+    assert result['state']=='completed'
+    with factory() as session:
+        assert session.scalar(select(Project).where(Project.slug=='imported')) is not None

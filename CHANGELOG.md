@@ -2,6 +2,13 @@
 
 ## Unreleased (0.13)
 
+- Fix `contitext project import` and `copy` against a server: importing needs
+  the `project_import` operation, which agent credentials do not carry, so the
+  server refused them and the CLI reported an unconfirmed response instead of
+  the refusal. Import requests now use the management connection paired with
+  the destination (same server and account); reads stay on the agent
+  credential. Without one, the command says how to add it. Server refusals
+  during an import are no longer reported as unconfirmed responses.
 - Rewrite `docs/commands.md` as the 0.13 command reference: every visible
   terminal command with its options, management credentials, chat commands,
   and renamed and removed commands. A test parses every example in it and
