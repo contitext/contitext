@@ -2,6 +2,10 @@
 
 ## Unreleased (0.13)
 
+- Rewrite `docs/commands.md` as the 0.13 command reference: every visible
+  terminal command with its options, management credentials, chat commands,
+  and renamed and removed commands. A test parses every example in it and
+  fails when a visible command is not documented.
 - Add the preview management endpoint
   `PUT /v1/management/projects/{workspace}/{project}/name` used by
   `contitext project rename`. It needs a management credential with project
