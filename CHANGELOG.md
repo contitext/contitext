@@ -9,6 +9,13 @@
   also reported every definite server refusal during management as "response
   was not confirmed"; it now shows the server's reason. A real-server test
   runs these commands the way a person types them.
+- Sharing and renaming work on self-hosted servers. `server install` used to
+  create the workspace with pre-0.13 permissions, under which the server
+  refuses sharing and renaming; the CLI then wrongly said to use a management
+  credential. New workspaces now start with collaboration permissions, agent
+  credentials for people are issued for them, and the refusal names the fix:
+  the new `server workspace upgrade` switches an existing workspace after a
+  preview, keeping people's bounded credentials (same tokens) working.
 - `account delete` uses the management connection paired with the chosen
   connection, like the project commands, and says how to add one.
 - `project import` and `copy` stop before exporting or uploading anything when

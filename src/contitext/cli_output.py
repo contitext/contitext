@@ -549,8 +549,34 @@ def server_credentials(value):
             "Revoke one with: contitext server credential revoke ID"]
 
 
+def workspace_upgrade(value):
+    """`server workspace upgrade`: what changes (or changed) per workspace, then how to confirm."""
+    lines, applied = [], value.get("applied")
+    for item in value["workspaces"]:
+        verb = "Switched" if applied else "Would switch"
+        lines.append(f"{verb} workspace {text(item['workspace'])} to collaboration permissions "
+                     "(sharing, renaming and per-person roles).")
+        for row in item.get("credentials_converted", []):
+            lines.append(f"  keeps working: {text(row['user'])} · {text(row.get('label') or row['credential_id'])}")
+        for row in item.get("credentials_stopped", []):
+            lines.append(f"  STOPS working: {text(row['user'])} · {text(row.get('label') or row['credential_id'])} "
+                         f"({text(row['credential_id'])}); issue a new one afterwards: "
+                         f"contitext server credential issue {text(row['user'])} --output FILE")
+        for blocker in item.get("blockers", []):
+            lines.append("  BLOCKED: " + text(blocker))
+    for name in value.get("already_collaboration", []):
+        lines.append(f"Workspace {text(name)} already uses collaboration permissions.")
+    if not value["workspaces"]:
+        return lines or ["No workspaces found."]
+    if applied:
+        return lines
+    if any(item.get("blockers") for item in value["workspaces"]):
+        return [*lines, "Nothing changed. Fix what is BLOCKED, then run this again."]
+    return [*lines, "Nothing changed. To switch: " + text(value.get("confirm_with", ""))]
+
+
 SERVER_OUTPUT = {"status": "doctor", "maintenance": "maintenance", "instance": "instance",
-                 "credential": "credential", "user": "principal"}
+                 "credential": "credential", "user": "principal", "workspace": "workspace-upgrade"}
 
 
 TEXT_KEYS = ("text", "summary", "decision", "question", "note", "content", "message", "title")
@@ -882,6 +908,8 @@ def render(args, value):
                     *notices(value)]
         state = text(value.get("import", {}).get("state", "unknown"))
         return [f"Copy of {text(value['from'])} to {text(value['to'])} is not complete: {state}.", *notices(value)]
+    if command == "workspace-upgrade" and isinstance(value.get("workspaces"), list):
+        return workspace_upgrade(value)
     if command == "principal" and isinstance(value.get("users"), list):
         return server_users(value)
     if command == "credential" and isinstance(value.get("credentials"), list):

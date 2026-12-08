@@ -139,9 +139,11 @@ def seed_database(database_url: str, document: SeedDocument, *, if_empty: bool =
                 session.execute(insert(Principal).values(**values).on_conflict_do_update(
                     index_elements=[Principal.id], set_={"name": item.name}))
                 permission_success(session, 'principal_seed', subject_principal_id=item.id)
+            created = []
             for item in document.workspaces:
                 workspace = session.scalar(select(Workspace).where(Workspace.slug == item.slug).with_for_update(key_share=True))
                 if workspace is None:
+                    created.append(item.slug)
                     owners = [m.principal_id for m in document.memberships if m.workspace == item.slug and m.role == "owner"]
                     if not owners:
                         raise ValueError("each new seeded workspace needs an explicit owner membership")
@@ -200,6 +202,15 @@ def seed_database(database_url: str, document: SeedDocument, *, if_empty: bool =
                         bounds = {"resource": item.resource, "workspace_ids": ids, "operations": item.operations,
                                   "expires_at": datetime.now(timezone.utc) + timedelta(days=item.expires_in_days)}
                     import_hash(session, item.token_sha256, item.principal_id, item.name, **bounds)
+            # A new workspace starts with collaboration permissions, so sharing and renaming
+            # work; its bounded seed credentials become collaboration credentials with it.
+            # An unbounded (local stdio) credential would stop working, so then it stays legacy.
+            from contitext.workspace_policy import apply_plan, plan
+            for slug in created:
+                workspace = session.scalar(select(Workspace).where(Workspace.slug == slug))
+                result = plan(session, workspace)
+                if not result["blockers"] and not result["credentials_stopped"]:
+                    apply_plan(session, workspace, result)
     finally:
         engine.dispose()
     return {

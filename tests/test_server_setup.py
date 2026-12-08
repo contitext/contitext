@@ -61,7 +61,7 @@ def test_prepare_provisions_runtime_role_and_seeds_once(test_database_url, postg
     try:
         require_runtime_role(runtime)
         factory = create_session_factory(runtime)
-        identity = DatabaseTokenStore(factory).resolve(token)
+        identity = DatabaseTokenStore(factory, resource=summary["url"]).resolve(token)
         assert str(identity.principal_id) == summary["principal_id"]
         # The initial credential is accepted by the HTTP service it is bound to.
         verifier = RemoteVerifier(factory, RemoteSettings(resource_url=summary["url"]), None)

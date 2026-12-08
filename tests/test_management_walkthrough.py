@@ -44,6 +44,7 @@ def terminal(actors, tmp_path, monkeypatch, capsys):  # noqa: F811
             return code, captured.out, captured.err
 
         assert run("connection", "add", "hub", "--url", url, "--credential-file", str(tmp_path / "agent.json"), *pins)[0] == 0
+        run.factory, run.ids = factory, ids
         run.admin = ["connection", "add", "hub-admin", "--url", url, "--credential-file", str(tmp_path / "admin.json"),
                      "--management", *pins]
         yield run
@@ -90,3 +91,36 @@ def test_a_server_refusal_is_reported_as_the_server_said_it(terminal):
     code, _, err = run("account", "delete", "--dry-run")
     assert code == 2 and "the server refused: account deletion is unavailable" in err
     assert "not confirmed" not in err
+
+
+def test_a_workspace_from_before_sharing_is_switched_on_the_server_and_connections_keep_working(terminal):
+    from argparse import Namespace
+    from contitext.cli_output import workspace_upgrade
+    from contitext.models import Credential, Workspace
+    from contitext.server_cli import ServerError, upgrade_workspaces
+    from sqlalchemy import select
+    run = terminal
+    with run.factory.begin() as session:  # As a pre-0.13 server left it.
+        session.get(Workspace, run.ids["workspace"]).authorization_policy = "legacy-v1"
+        for credential in session.scalars(select(Credential).where(Credential.principal_id == run.ids["human"],
+                                                                    Credential.purpose == "context")):
+            credential.authorization_policy, credential.classification_revision = "legacy-v1", None
+    run(*run.admin)
+    code, _, err = run("project", "rename", "project", "Renamed")
+    assert code == 2 and "run: contitext server workspace upgrade" in err
+
+    preview = upgrade_workspaces(run.factory, Namespace(workspace="team", confirm=None))
+    lines = workspace_upgrade(preview)
+    assert lines[0].startswith("Would switch workspace team to collaboration permissions")
+    assert "  keeps working: human · Agent" in lines
+    assert lines[-1] == "Nothing changed. To switch: contitext server workspace upgrade team --confirm team"
+    with pytest.raises(ServerError, match="nothing changed"):
+        upgrade_workspaces(run.factory, Namespace(workspace="team", confirm="all"))
+    assert run("project", "rename", "project", "Renamed")[0] == 2
+
+    done = upgrade_workspaces(run.factory, Namespace(workspace="team", confirm="team"))
+    assert workspace_upgrade(done)[0].startswith("Switched workspace team")
+    assert run("project", "rename", "project", "Renamed")[1].startswith("Renamed hub · project")
+    assert run("context", "record", "project", "note", "still connected")[0] == 0
+    again = workspace_upgrade(upgrade_workspaces(run.factory, Namespace(workspace="team", confirm=None)))
+    assert again == ["Workspace team already uses collaboration permissions."]

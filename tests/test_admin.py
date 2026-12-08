@@ -52,3 +52,31 @@ def test_seed_rejects_undeclared_references(migrated_database_url: str) -> None:
     )
     with pytest.raises(ValueError, match="ACL project"):
         seed_database(migrated_database_url, document)
+
+
+def test_a_new_workspace_starts_with_collaboration_permissions(migrated_database_url: str) -> None:
+    from contitext.admin import SeedCredential, SeedMembership, SeedWorkspace
+    person, other = UUID("55555555-5555-4555-8555-555555555555"), UUID("66666666-6666-4666-8666-666666666666")
+    bounded = SeedCredential(principal_id=person, name="Initial local agent", token_sha256="a" * 64,
+                             resource="https://example.test/mcp", workspaces=["home"],
+                             operations=["context_get"], expires_in_days=30)
+    seed_database(migrated_database_url, SeedDocument(
+        principals=[SeedPrincipal(id=person, name="Owner", actor_kind="human"),
+                    SeedPrincipal(id=other, name="Local", actor_kind="human")],
+        workspaces=[SeedWorkspace(slug="home", display_name="Home"), SeedWorkspace(slug="local", display_name="Local")],
+        memberships=[SeedMembership(workspace="home", principal_id=person, role="owner"),
+                     SeedMembership(workspace="local", principal_id=other, role="owner")],
+        credentials=[bounded, SeedCredential(principal_id=other, name="stdio", token_sha256="b" * 64)]))
+    engine = create_engine(migrated_database_url)
+    try:
+        with engine.connect() as connection:
+            policies = dict(connection.execute(text("SELECT slug, authorization_policy FROM workspaces")).all())
+            assert policies["home"] == "collaboration-v1"
+            # Its only credential is unbounded and would stop working, so it stays as it was.
+            assert policies["local"] == "legacy-v1"
+            assert connection.execute(text(
+                "SELECT c.authorization_policy, c.classification_revision = p.classification_revision "
+                "FROM credentials c JOIN principals p ON p.id = c.principal_id WHERE c.principal_id=:id"),
+                {"id": person}).one() == ("collaboration-v1", True)
+    finally:
+        engine.dispose()

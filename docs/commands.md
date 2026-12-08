@@ -465,8 +465,20 @@ operator container.
 | `contitext server credential list [--user USER]` | List credentials (never tokens) |
 | `contitext server credential rotate ID --output FILE` | Replace a credential; the old one stops working |
 | `contitext server credential revoke ID` | Revoke a credential; history is kept |
+| `contitext server workspace upgrade [WORKSPACE] [--confirm WORKSPACE\|all]` | Let a workspace created before 0.13 share and rename projects; previews unless `--confirm` |
 | `contitext server maintenance [--limit N]` | Run due trash, account-deletion and import-expiry tasks |
 | `contitext server instance fork --expect-instance ID` | Give an offline clone a new identity |
+
+Workspaces created by 0.13 start with collaboration permissions. A workspace
+created earlier cannot share or rename projects until an operator switches it;
+`share` and `project rename` say so. The preview lists each credential: a
+person's credential that is already limited to this server and workspace keeps
+working with the same token, and any other stops working and needs a new one.
+
+```bash
+contitext server workspace upgrade personal
+contitext server workspace upgrade personal --confirm personal
+```
 
 See [self-hosting](self-hosting.md) for a complete deployment.
 

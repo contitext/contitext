@@ -11,7 +11,7 @@ from starlette.responses import JSONResponse
 from contitext.audit import AuditUnavailableError, denied
 from contitext.auth import AuthenticationError,GrantDeniedError,ProjectNotFoundError
 from contitext.limits import ResourceLimitError
-from contitext.management_v1 import (ManagementV1,MembershipChange,ProjectAccessChange,ProjectLeave,ProjectRename,Request,
+from contitext.management_v1 import (CollaborationPolicyRequired,ManagementV1,MembershipChange,ProjectAccessChange,ProjectLeave,ProjectRename,Request,
     ManagementConflictError,OwnershipDependencyError,Receipt,AccessState,People)
 from contitext.models import CoreInstance
 from contitext.repository import IdempotencyConflictError
@@ -71,6 +71,8 @@ async def handle(request,identity,factory,action,model):
         return JSONResponse(result.model_dump(mode='json'),headers=headers)
     except AuthenticationError:
         status,code=401,'authentication_required'
+    except CollaborationPolicyRequired:
+        status,code=403,'collaboration_policy_required'
     except GrantDeniedError:
         status,code=403,'insufficient_scope'
     except ProjectNotFoundError:

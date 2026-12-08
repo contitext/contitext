@@ -68,6 +68,8 @@ def test_container_argv_for_each_delegated_action(tmp_path):
             ["credential", "issue", "Jo", "--output", "-", "--deliver-stdout", "--days", "30", "--label", "laptop"],
         ("server", "credential", "list", "--user", "Jo"): ["credential", "list", "--user", "Jo"],
         ("server", "maintenance", "--limit", "7"): ["maintenance", "--limit", "7"],
+        ("server", "workspace", "upgrade"): ["workspace", "upgrade"],
+        ("server", "workspace", "upgrade", "team", "--confirm", "team"): ["workspace", "upgrade", "team", "--confirm", "team"],
         ("server", "instance", "fork", "--expect-instance", "abc"): ["instance", "fork", "--expect-instance", "abc"],
     }
     for argv, expected in cases.items():
@@ -173,7 +175,7 @@ def test_users_and_credentials_in_the_operator_container(migrated_database_url, 
     try:
         verifier = RemoteVerifier(create_session_factory(engine), RemoteSettings(resource_url="http://127.0.0.1:18791/mcp"), None)
         assert verifier.database_token(token) is not None
-        DatabaseTokenStore(create_session_factory(engine)).resolve(token)
+        DatabaseTokenStore(create_session_factory(engine), resource="http://127.0.0.1:18791/mcp").resolve(token)
     finally:
         engine.dispose()
 

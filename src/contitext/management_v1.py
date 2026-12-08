@@ -119,15 +119,19 @@ class AccessState(BaseModel):
     next_cursor: str | None = None
 
 
+class CollaborationPolicyRequired(GrantDeniedError):
+    """The workspace or credential predates collaboration permissions; an operator switches it on the server."""
+
+
 def _strict(identity, operation):
     identity.require_operation(operation)
     if identity.authorization_policy != 'collaboration-v1':
-        raise GrantDeniedError('current human collaboration authority is required')
+        raise CollaborationPolicyRequired('current human collaboration authority is required')
 
 
 def _policy(workspace):
     if workspace.authorization_policy != 'collaboration-v1':
-        raise GrantDeniedError('activate collaboration policy before remote sharing')
+        raise CollaborationPolicyRequired(f'workspace {workspace.slug} needs collaboration permissions')
 
 
 def _lock_principals(session, identity, target=None):

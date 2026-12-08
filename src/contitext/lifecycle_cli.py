@@ -70,7 +70,9 @@ class Remote:
                             'ownership_transfer_required':'resolve the ownership dependencies shown by preview',
                             'management_revision_or_operation_conflict':'review a fresh preview; do not change an uncertain saved request',
                             'invalid_management_request':'check the exact confirmation, revisions and server configuration',
-                            'management_unavailable':'management is temporarily unavailable'}
+                            'management_unavailable':'management is temporarily unavailable',
+                            'collaboration_policy_required':'this workspace was created before sharing and renaming '
+                                'existed; on the server, run: contitext server workspace upgrade'}
                         codes.update(errors or {})
                         hint = codes.get(value.get('error'),'management request failed; preserve the operation ID and saved request')
                         # The server's own short reason, when it gives one, says what to change.

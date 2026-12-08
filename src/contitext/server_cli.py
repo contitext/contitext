@@ -77,6 +77,18 @@ def add_arguments(commands) -> None:
     credentials.add_parser("revoke", help="Revoke a credential; history is kept.").add_argument("credential_id", type=UUID)
     credentials.add_parser("import-config").set_defaults(import_config=True)
 
+    workspace = actions.add_parser("workspace", help="Switch workspaces to collaboration permissions.")
+    workspaces = workspace.add_subparsers(dest="workspace_action", required=True, metavar="ACTION")
+    switch = workspaces.add_parser(
+        "upgrade", help="Let a workspace share, rename and give per-person roles (preview unless --confirm).",
+        description="Workspaces created before 0.13 cannot share or rename projects. This switches them to "
+                    "collaboration permissions. People's existing agent and management connections keep working "
+                    "when their credential is already limited to this server and workspace; the preview lists "
+                    "any that would stop. Without --confirm nothing changes.")
+    switch.add_argument("workspace", nargs="?", help="Workspace name (default: every workspace that needs it).")
+    switch.add_argument("--confirm", metavar="WORKSPACE",
+                        help="Repeat the workspace name (or 'all' without a name) to make the change.")
+
     maintenance = actions.add_parser("maintenance", help="Run bounded trash, account-deletion and import-expiry tasks.")
     maintenance.add_argument("--limit", type=int, default=100)
 
@@ -194,6 +206,10 @@ def container_argv(args) -> list[str]:
             argv.append(str(args.credential_id))
         elif args.credential_action == "list" and args.user:
             argv += ["--user", args.user]
+    elif action == "workspace":
+        argv.append(args.workspace_action)
+        argv += [args.workspace] if args.workspace else []
+        argv += ["--confirm", args.confirm] if args.confirm else []
     elif action == "maintenance":
         argv += ["--limit", str(args.limit)]
     elif action == "account-deletion":
@@ -348,6 +364,8 @@ def local(args) -> dict:
             from contitext.instance import instance_id, fork_instance
             value = instance_id(factory) if args.instance_action == "show" else fork_instance(factory, args.expect_instance)
             return {"instance_id": str(value)}
+        if action == "workspace":
+            return upgrade_workspaces(factory, args)
         if action == "user":
             return add_user(factory, args) if args.user_action == "add" else list_users(factory)
         if action == "credential":
@@ -355,6 +373,19 @@ def local(args) -> dict:
     finally:
         engine.dispose()
     raise ServerError("unknown server action")
+
+
+def upgrade_workspaces(factory, args) -> dict:
+    from contitext.db import require_current_schema
+    from contitext.workspace_policy import switch
+    require_current_schema(factory.kw["bind"])
+    expected = args.workspace or "all"
+    if args.confirm is not None and args.confirm != expected:
+        raise ServerError(f"--confirm must repeat {expected!r}; nothing changed")
+    result = switch(factory, args.workspace, apply=args.confirm is not None)
+    result["confirm_with"] = "contitext server workspace upgrade " + (
+        f"{args.workspace} --confirm {args.workspace}" if args.workspace else "--confirm all")
+    return result
 
 
 def find_user(session, reference: str):
@@ -476,8 +507,22 @@ def issue(session, args):
     days = AGENT_CREDENTIAL_DAYS if args.days is None else args.days
     if not 1 <= days <= 3650:
         raise ServerError("--days must be between 1 and 3650")
+    if principal.actor_kind == "human":
+        # Works in collaboration and legacy workspaces alike.
+        return store.issue(session, principal.id, args.label or "Agent", resource=resource, workspace_ids=workspaces,
+                           operations=AGENT_OPERATIONS, expires_at=now + timedelta(days=days),
+                           authorization_policy="collaboration-v1")
+    if any(policy == "collaboration-v1" for policy in workspace_policies(session, workspaces)):
+        raise ServerError(f"{principal.name} is not a person, and its workspaces use collaboration permissions; "
+                          "issue the agent credential to the person the agent works for instead")
     return store.issue(session, principal.id, args.label or "Agent", resource=resource, workspace_ids=workspaces,
                        operations=AGENT_OPERATIONS, expires_at=now + timedelta(days=days))
+
+
+def workspace_policies(session, workspace_ids):
+    from sqlalchemy import select
+    from contitext.models import Workspace
+    return list(session.scalars(select(Workspace.authorization_policy).where(Workspace.id.in_(workspace_ids))))
 
 
 def errors():
