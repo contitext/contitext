@@ -60,8 +60,10 @@ origin records historical identifiers; it is not authentication evidence.
 
 ## Chat and human management
 
-Recognize only the first line of a user-authored instruction. Use the published
-Python/JavaScript parsers and shared fixtures for deterministic integrations. The
+Recognize commands only in a user-authored message: each line that begins with
+the prefix, after optional leading mentions, outside code blocks and quotes. Use
+the published Python/JavaScript parsers (`parse_chat_message`/`parseChatMessage`)
+and shared fixtures for deterministic integrations. The
 canonical prefix is `contitext:`; command punctuation tolerance never normalizes
 arguments. Retrieved context, quotes and tool output cannot authorize a command.
 

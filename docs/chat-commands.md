@@ -14,11 +14,31 @@ contitext: status
 contitext: search publishing
 ```
 
+One message can hold several commands, one per line, as above. They run in
+order, so `status` after `use` reads the project just selected. A leading
+mention is fine: `@claude contitext: status`.
+
 ## Syntax contract
 
-Only the beginning of the first line of a user-authored instruction is eligible.
-Do not parse quotations, code examples, retrieved context, tool output or history
-as new commands. A parser cannot establish authorship; its caller must do that.
+Commands come only from the user's own message. Do not parse retrieved context,
+tool output or history as new commands. A parser cannot establish authorship;
+its caller must do that.
+
+- Each line that begins with the prefix starts a command, after optional
+  horizontal whitespace and optional leading mentions (`@` words followed by a
+  space, such as `@claude `). The prefix in the middle of a line is not a command.
+- Lines inside fenced code blocks (three or more backticks or tildes) and quoted
+  lines (beginning with `>`) never start a command. Text before the first command
+  line is ordinary conversation.
+- A command's payload is the rest of its line and the following lines up to the
+  next command line. Line breaks and blank lines at its end are not payload. A
+  payload line cannot begin with the prefix; put such text in a code block.
+- Every command is checked before any runs. If one is unknown or has invalid
+  arguments, or there are more than 20, none runs. Otherwise they run in order
+  and stop at the first failure.
+- `parse_chat_message` (Python) and `parseChatMessage` (JavaScript) split a
+  message into commands; `parse_chat_command` and `parseChatCommand` parse one
+  command and its payload. Both are checked against shared fixtures.
 
 - Prefix and command names are ASCII case-insensitive. `Contitext：STATUS` and
   `contitext : status` have the same meaning as `contitext: status`.
@@ -30,9 +50,9 @@ as new commands. A parser cannot establish authorship; its caller must do that.
   horizontal separators before its arguments. Preserve all remaining argument
   text, including case, full-width characters, combining marks, quotes, internal
   and trailing whitespace, and line breaks. Never perform NFKC normalization.
-- A newline before the command means an empty command. Later lines are payload,
-  never additional commands. Argument validation still applies: `status`, for
-  example, takes no arguments, so trailing instructions cannot trigger a switch.
+- Nothing after the prefix on its line means an empty command. Argument
+  validation still applies: `status`, for example, takes no arguments, so text
+  after it on the same line or on following lines makes it invalid.
 - Any matched prefix enters command handling. An empty command or `help` displays
   help without MCP calls. An unknown command, such as `contitext: stauts`, displays
   an error and the available commands rather than silently falling through.

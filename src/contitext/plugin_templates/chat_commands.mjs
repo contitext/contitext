@@ -60,3 +60,54 @@ export function parseChatCommand(text) {
   } else if (!commands.includes(command)) return {...result, action: 'error', message: `Unknown Contitext command. ${help}`};
   return selectionArguments({...result, action: 'dispatch'});
 }
+
+export const maxCommands = 20;
+// Leading mentions such as "@claude " or "@Claude, " before the prefix on a line.
+const mentions = /^[ \t　]*(?:@[^ \t　\r\n]+[ \t　]+)+/;
+const fenceMarker = /^[ \t　]{0,3}(`{3,}|~{3,})/;
+const quoted = /^[ \t　]*>/;
+
+function commandStart(line) {
+  const found = mentions.exec(line);
+  const text = found ? line.slice(found[0].length) : line;
+  return prefix.test(text) ? text : null;
+}
+
+// Split one user-authored message into its commands, in order. Each line that
+// begins with the prefix (after optional leading @mentions) starts a command;
+// the following lines up to the next command line are its payload, kept exactly.
+// Lines in fenced code and quoted (`>`) lines never start a command. If any
+// command is invalid, or there are too many, the action is `error` and none may run.
+export function parseChatMessage(text) {
+  if (typeof text !== 'string') return {match: false, commands: []};
+  // Only CR, LF and CRLF end a line, the same in both reference parsers.
+  const lines = text.match(/[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$/g) || [];
+  const starts = [];
+  let fence = null;
+  lines.forEach((line, index) => {
+    const marker = fenceMarker.exec(line);
+    if (fence !== null) {
+      if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length) fence = null;
+      return;
+    }
+    if (marker) { fence = marker[1]; return; }
+    if (!quoted.test(line) && commandStart(line) !== null) starts.push(index);
+  });
+  if (!starts.length) return {match: false, commands: []};
+  const parsed = starts.map((start, number) => {
+    const end = number + 1 === starts.length ? lines.length : starts[number + 1];
+    // Line breaks and blank lines after a command separate it; they are not payload.
+    const segment = (commandStart(lines[start]) + lines.slice(start + 1, end).join('')).replace(/[\r\n]+$/, '');
+    return parseChatCommand(segment);
+  });
+  const result = {match: true, commands: parsed, action: 'dispatch'};
+  if (parsed.length > maxCommands) {
+    return {...result, action: 'error', message: `At most ${maxCommands} Contitext commands per message; nothing was run.`};
+  }
+  const failed = parsed.findIndex(c => c.action === 'error');
+  if (failed >= 0) {
+    return {...result, action: 'error',
+      message: `Contitext command ${failed + 1} of ${parsed.length} is not valid; nothing was run. ${parsed[failed].message}`};
+  }
+  return result;
+}

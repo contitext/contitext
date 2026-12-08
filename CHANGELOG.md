@@ -2,6 +2,13 @@
 
 ## Unreleased (0.13)
 
+- Chat: one message can hold several commands, one per line, which run in
+  order; for example `contitext: use team/launch` followed by
+  `contitext: status`. A command line may start with mentions such as
+  `@claude`. Lines in code blocks or quotes never run. If any command in the
+  message is invalid, none runs. New reference parsers `parse_chat_message`
+  and `parseChatMessage`, with shared fixtures. Run `contitext agents install`
+  to give agents the new instructions.
 - One server shape: a self-hosted server is the Docker Compose deployment with
   PostgreSQL 18, reached over HTTP like Contitext Cloud. The documentation no
   longer describes running a native stdio server on your own PostgreSQL; the
