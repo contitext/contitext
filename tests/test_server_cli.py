@@ -308,6 +308,7 @@ def test_install_from_a_backup_restores_instead_of_seeding(tmp_path, monkeypatch
 
     monkeypatch.setattr(server_setup, "_compose", compose)
     monkeypatch.setattr(server_setup.subprocess, "run", run)
+    monkeypatch.setattr(server_setup, "compose_project_in_use", lambda name: False)
     args = SimpleNamespace(directory=tmp_path, workspace="personal", project="welcome", name=None, user="Local owner",
                            port=18791, url=None, no_start=False, verbose=False, restore=backup)
     value = server_setup.install(args)
@@ -325,3 +326,20 @@ def test_install_from_a_backup_restores_instead_of_seeding(tmp_path, monkeypatch
         "  3. Let the restored workspaces share and rename (preview first): contitext server workspace upgrade",
         f'  4. Give a person a credential: contitext server credential issue "Old owner" --output {tmp_path / "agent-credential.json"}',
         f"  5. Connect from another machine: contitext connection add NAME --ssh THIS_HOST --server-dir {tmp_path}"]
+
+
+def test_install_refuses_a_directory_name_another_deployment_uses(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from contitext import server_setup
+    checkout = tmp_path / "Contitext.Server"
+    checkout.mkdir()
+    for name in ("compose.yaml", "Dockerfile"):
+        (checkout / name).write_text("")
+    monkeypatch.delenv("COMPOSE_PROJECT_NAME", raising=False)
+    seen = []
+    monkeypatch.setattr(server_setup, "compose_project_in_use", lambda name: seen.append(name) or True)
+    args = SimpleNamespace(directory=checkout, workspace="personal", project="welcome", name=None, user="Owner",
+                           port=18791, url=None, no_start=False, verbose=False, restore=None)
+    with pytest.raises(server_setup.SetupError, match="Docker already has a deployment named 'contitextserver'"):
+        server_setup.install(args)
+    assert seen == ["contitextserver"] and not (checkout / ".env").exists()

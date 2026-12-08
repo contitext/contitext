@@ -105,6 +105,21 @@ def test_status_notices_new_connections_and_a_moved_installation(registry, home,
     assert "  claude: not connected to: work" in lines and lines[-1] == "Refresh: contitext agents install --target claude"
 
 
+def test_install_without_a_target_refreshes_the_agents_that_have_contitext(registry, home, capsys, tmp_path,
+                                                                           monkeypatch):
+    with pytest.raises(SystemExit):
+        cli.main(["--connections-file", str(registry), "agents", "install", "--home", str(home)])
+    assert "no agent has Contitext yet; choose one: contitext agents install --target claude" in capsys.readouterr().err
+    main(registry, "agents", "install", "--target", "claude", "--home", str(home), capsys=capsys)
+    enroll(registry, "work", {"url": "https://work.example.com/mcp", "credential_file": str(tmp_path / "token.json")},
+           instance="44444444-4444-4444-8444-444444444444", monkeypatch=monkeypatch)
+    main(registry, "agents", "install", "--home", str(home), capsys=capsys)
+    report = agents_cli.status(home, registry)
+    assert [(a["agent"], a["state"], a["connections"]) for a in report["agents"]] == [
+        ("claude", "ok", ["cloud", "hub", "work"])]
+    assert "codex" in report["not_installed"]
+
+
 def test_remove_keeps_entries_contitext_did_not_write(registry, home, capsys):
     path = config_files(home)["claude"]
     path.write_text('{"mcpServers": {"contitext-mine": {"command": "my-own-server"}, "github": {"command": "gh"}}}\n')

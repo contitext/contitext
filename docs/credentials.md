@@ -47,7 +47,7 @@ the plaintext token. Optional expiry is measured in seconds; omit it for no expi
 
 When configuring a trusted MCP launch, retain its protected database configuration
 and select this agent's token as `CONTITEXT_MCP_TOKEN`. Use `client-config --credential-file` to overlay this token-only file on the
-shared protected configuration; see [the two-agent guide](two-agents.md). Do not
+shared protected configuration; see [people, agents and credentials](self-hosting.md#people-agents-and-credentials). Do not
 replace an entire server environment file with this token-only file. Separate client-only remote
 onboarding remains part of later transport work, not this credential feature.
 

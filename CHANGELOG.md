@@ -2,6 +2,21 @@
 
 ## Unreleased (0.13)
 
+- One server shape: a self-hosted server is the Docker Compose deployment with
+  PostgreSQL 18, reached over HTTP like Contitext Cloud. The documentation no
+  longer describes running a native stdio server on your own PostgreSQL; the
+  `contitext` CLI from PyPI or Homebrew is the client. Installation,
+  self-hosting, getting started, Homebrew, agent installation and two-agent
+  guides are rewritten for 0.13.
+- Contitext is no longer published to the MCP Registry: `server.json` and the
+  Registry publishing job are removed.
+- `contitext server install` refuses a checkout whose directory name another
+  Compose deployment on the host already uses, because Compose names a
+  deployment after its directory and the second one would take over the first
+  one's containers and database.
+- `contitext agents install` without `--target` refreshes every agent that
+  already has Contitext, as the upgrade guidance and command output say.
+
 - Fix every terminal management command against a server. Listing a
   management connection's projects asked for archived and trashed projects in
   one request, which the server refuses, so `project rename`, `archive`,

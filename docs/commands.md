@@ -381,7 +381,7 @@ the Contitext instructions and a small launcher. Settings that Contitext did not
 write are never changed.
 
 ```sh
-contitext agents install --target claude [--target codex …] [--dry-run]
+contitext agents install [--target claude --target codex …] [--dry-run]
 contitext agents status
 contitext agents remove --target claude [--dry-run]
 ```
@@ -398,8 +398,9 @@ contitext agents remove --target claude [--dry-run]
 | Hermes | `hermes` (needs `--yaml-python` with PyYAML when the default Python lacks it) |
 | OpenClaw | `openclaw` |
 
-- `install` adds one MCP server per connection and keeps chat routes. Run it
-  again after adding, renaming or removing a connection, or after an upgrade.
+- `install` adds one MCP server per connection and keeps chat routes. Without
+  `--target` it refreshes every agent that already has Contitext. Run it again
+  after adding, renaming or removing a connection, or after an upgrade.
   The previous files are backed up first.
 - `status` shows each installed agent as `ok` or `refresh`, with the reason and
   the command to fix it.

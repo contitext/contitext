@@ -33,14 +33,16 @@ def arguments(commands):
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=("examples:\n"
                 "  contitext agents install --target claude --target codex\n"
+                "  contitext agents install            (refresh agents that already have it)\n"
                 "  contitext agents status\n"
                 "  contitext agents remove --target codex\n"
                 "\n"
                 "Agents: " + ", ".join(TARGETS)))
     actions = group.add_subparsers(dest="agents_action", required=True, metavar="ACTION", title="agents commands")
     install = actions.add_parser("install", help="Install or refresh agents; keeps chat routes and other settings.")
-    install.add_argument("--target", choices=TARGETS, action="append", required=True, metavar="AGENT",
-                         help="An agent to install; repeat for several.")
+    install.add_argument("--target", choices=TARGETS, action="append", metavar="AGENT",
+                         help="An agent to install; repeat for several. Default: refresh every agent that "
+                              "already has Contitext.")
     install.add_argument("--dry-run", action="store_true", help="Only show which files would change.")
     install.add_argument("--home", type=Path, help=argparse.SUPPRESS)
     install.add_argument("--config", type=Path, help=argparse.SUPPRESS)  # Legacy client-config JSON.
@@ -102,6 +104,12 @@ def install(args, home=None, sandbox=False):
             config.chmod(0o600)
         if home is None:
             home, sandbox = agent_home(args.home)
+        if not args.target:
+            installed = status(home, args.connections_file, yaml_python=args.yaml_python, sandbox=sandbox)["agents"]
+            args.target = [agent["agent"] for agent in installed]
+            if not args.target:
+                program = "contitext-next" if sandbox else "contitext"
+                raise ValueError(f"no agent has Contitext yet; choose one: {program} agents install --target claude")
         if sandbox and set(args.target) - set(SANDBOX_TARGETS):
             raise ValueError("this candidate installation (CONTITEXT_HOME is set) installs only claude and codex, "
                              "in its own sandbox; your real agent settings are never changed")

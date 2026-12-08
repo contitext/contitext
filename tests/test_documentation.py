@@ -12,8 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_current_release_references_and_readme_tools_match():
     package = tomllib.loads((ROOT / 'pyproject.toml').read_text())['project']
-    registry = json.loads((ROOT / 'server.json').read_text())
-    assert package['version'] == registry['version'] == registry['packages'][0]['version'] == __version__
+    assert package['version'] == __version__
+    assert not (ROOT / 'server.json').exists()  # Not listed in the MCP Registry from 0.13.
     # A development candidate must not advertise an unpublished package as stable.
     stable = re.search(r'Current stable release: \[(\d+\.\d+\.\d+)\]', (ROOT / 'README.md').read_text())[1]
     paths = [ROOT / 'README.md', ROOT / 'SECURITY.md', *sorted((ROOT / 'docs').glob('*.md'))]

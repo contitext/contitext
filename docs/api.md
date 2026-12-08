@@ -77,12 +77,11 @@ Creation observes the maintenance writer fence; listing remains read-only.
   embeddings are outside this release.
 - A scope is unique per authenticated principal. Agents that share a credential
   should use globally distinct conversation scope IDs.
-- MCP transport is stdio. REST is HTTP. An authenticated remote MCP transport and
-  multi-tenant hosted product are outside this release.
+- Servers serve MCP over HTTP only (streamable HTTP at `/mcp`). Agents reach
+  it through the local connector, which they start as a stdio process.
 
-The [demo](../src/contitext/demo.py) is an executable REST example. The MCP smoke
-command checks all eight tools against a real stdio server and writes synthetic
-records to the explicitly configured smoke project and creates one synthetic
+The MCP smoke command checks all eight tools against a real server and writes
+synthetic records to the explicitly configured smoke project and creates one synthetic
 project. Run it only in a test deployment.
 
 ## Workspace references

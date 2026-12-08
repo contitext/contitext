@@ -199,6 +199,24 @@ def _compose(directory: Path, *args: str, check=True, capture=False):
                           capture_output=capture)
 
 
+def compose_project_name(directory: Path) -> str:
+    """The Compose project name for a checkout: COMPOSE_PROJECT_NAME, or the directory name as Compose normalizes it."""
+    name = os.environ.get("COMPOSE_PROJECT_NAME") or directory.name
+    return re.sub(r"[^a-z0-9_-]", "", name.lower()).lstrip("_-")
+
+
+def compose_project_in_use(name: str) -> bool:
+    """Whether Docker already has containers or the database volume of Compose project `name`."""
+    docker = shutil.which("docker")
+    if docker is None or not name:
+        return False
+    containers = subprocess.run([docker, "ps", "-aq", "--filter", f"label=com.docker.compose.project={name}"],
+                                capture_output=True, text=True, check=False)
+    volumes = subprocess.run([docker, "volume", "ls", "-q", "--filter", f"label=com.docker.compose.project={name}"],
+                             capture_output=True, text=True, check=False)
+    return bool(containers.stdout.strip() or volumes.stdout.strip())
+
+
 def _instance_id(directory: Path) -> str | None:
     """Read the instance identity of a started deployment, or None if unavailable."""
     from uuid import UUID
@@ -287,6 +305,13 @@ def install(args) -> dict:
     values, summary, token = configuration(workspace=args.workspace, project=args.project, project_name=args.name,
                                            user=args.user, port=args.port, url=args.url)
     backup = getattr(args, "restore", None)
+    project = compose_project_name(directory)
+    if (backup is not None or not args.no_start) and compose_project_in_use(project):
+        # Compose names a deployment after its directory: a second checkout with the
+        # same name would take over the other deployment's containers and database.
+        raise SetupError(f"Docker already has a deployment named {project!r} (from a directory with the same name). "
+                         "Use a checkout directory with a different name, for example: "
+                         f"git clone … {directory.parent / (project + '-2')}")
     if backup is not None:
         backup = Path(backup).expanduser().resolve()
         if not backup.is_file():

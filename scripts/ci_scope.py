@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 
 PACKAGED_MARKDOWN = {'integrations/PROJECT-CONTEXT-PROTOCOL.md'}
-HEAVY_NAMES = {'pyproject.toml','MANIFEST.in','build_backend.py','server.json','compose.yaml','compose.yml','.dockerignore','tests/python314-compatibility.txt'}
+HEAVY_NAMES = {'pyproject.toml','MANIFEST.in','build_backend.py','compose.yaml','compose.yml','.dockerignore','tests/python314-compatibility.txt'}
 
 
 def scope(paths, *, event):

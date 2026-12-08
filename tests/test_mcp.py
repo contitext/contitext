@@ -120,10 +120,8 @@ def test_real_stdio_initialize_list_and_calls(migrated_database_url: str, server
         command = sys.executable
         args = server_args
         if args is None:
-            manifest = json.loads((Path(__file__).resolve().parents[1] / "server.json").read_text())
-            package = manifest["packages"][0]
-            command = str(Path(sys.executable).with_name(package["identifier"]))
-            args = [argument["value"] for argument in package["packageArguments"]]
+            command = str(Path(sys.executable).with_name("contitext"))
+            args = ["mcp"]
         params = StdioServerParameters(
             command=command,
             args=args,

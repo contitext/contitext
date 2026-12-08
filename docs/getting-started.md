@@ -2,18 +2,12 @@
 
 This guide takes you from a fresh installation to a project handoff that another
 agent session can read, then shows the same data in Obsidian. It uses
-Contitext 0.12.0, Docker Compose, and two independently authenticated clients. No paid API or LLM key is needed
-by Contitext; your agent has its own requirements.
+Contitext 0.13.0 and a self-hosted server in Docker Compose. No paid API or LLM
+key is needed by Contitext; your agent has its own requirements.
 
-You need Git, Docker with Compose, Python 3.11–3.14, and an installed supported
-agent on macOS or Linux. The adapter installer and reader use POSIX filesystem
-operations. For a native Python deployment with your own PostgreSQL 16+ database,
-follow [the native installation steps](installation.md#option-1-python-package)
-and then continue at step 2 using the native connection example below.
-
-Homebrew users can follow the [Homebrew installation guide](homebrew.md), then use
-the native/Python workflow below. Docker and native installations share the same
-project and handoff steps.
+You need Git, Docker with Compose, Python 3.11–3.14, the `contitext` CLI
+([installation](installation.md#install-the-cli)) and an installed supported
+agent on macOS or Linux.
 
 ## Choose where Core runs
 
@@ -25,14 +19,14 @@ Reload your host's MCP configuration and run `contitext: list`. Use the returned
 workspace-qualified references when creating or selecting projects; the service
 does not infer a project for you.
 
-**Self-hosting.** Run the same Core implementation with your own PostgreSQL
-instance using the steps below. Both paths provide the same eight tools and
+**Self-hosting.** Run the same Core implementation on your own host with the
+steps below; Docker Compose includes PostgreSQL 18. Both paths provide the same eight tools and
 project-package/import contract, subject to the instance's authorization and limits.
 
 ## 1. Start your service
 
 ```sh
-git clone --branch v0.12.0 --depth 1 https://github.com/contitext/contitext.git
+git clone --branch v0.13.0 --depth 1 https://github.com/contitext/contitext.git
 cd contitext
 python3 scripts/bootstrap.py --user "Your Name"
 ```
@@ -75,20 +69,16 @@ port forward on every use; nothing else is exposed on the network. The SSH host
 key authenticates the server, so no instance or account IDs are needed.
 `SERVER_HOST` can be any `~/.ssh/config` alias; key-based login is required.
 
-Then install the MCP entries for the clients you use:
+Then install the settings for the agents you use:
 
 ```sh
-contitext --json connection client-config > named-client.json
-sh scripts/install-agent-adapters.sh --config named-client.json \
-  --connections-file ~/.config/contitext/connections.json --target claude --dry-run
-sh scripts/install-agent-adapters.sh --config named-client.json \
-  --connections-file ~/.config/contitext/connections.json --target claude
+contitext agents install --target claude --dry-run
+contitext agents install --target claude
 ```
 
-The other supported targets are `codex`, `zed`, `hermes`, and `openclaw`; see
-[agent installation](agent-installation.md). The installer backs up changed
-settings, preserves unrelated settings, and installs the protocol that explains
-the chat commands to the agent.
+Other targets are listed in [agent installation](agent-installation.md). The
+command backs up changed settings, never changes settings it did not write, and
+installs the instructions that explain the chat commands to the agent.
 
 Reload MCP or start a new agent session. Expected: the client reports a connected
 `contitext-personal` server with eight tools.
@@ -134,17 +124,22 @@ Expected: the agent confirms actual MCP writes. A natural-language promise to
 remember is not a stored record. If an MCP call fails, fix the connection and
 verify the result before continuing.
 
-## 5. Connect a second identity and resume
+## 5. Resume in another agent
 
-Follow [Two independently authenticated agents](two-agents.md) to provision Agent B,
-grant workspace membership and a project ACL, issue its private credential, and
-install its own connection. Use `personal/first-project` in that guide. Then open
-a fresh session in Agent B and send:
+Install Contitext in a second agent application, for example Codex, and start a
+fresh session there:
+
+```sh
+contitext agents install --target codex
+```
 
 ```text
 contitext: use personal/first-project
 contitext: status
 ```
+
+To give another person or a separate agent identity its own account and
+credential, see [people, agents and credentials](self-hosting.md#people-agents-and-credentials).
 
 Expected: the recorded decision, checkpoint, and handoff are returned, including
 the next action to implement the health endpoint. You do not need to paste the
@@ -169,23 +164,15 @@ folder as an Obsidian vault, open `README.md`, and select **My First Project**.
 The page shows your decision, checkpoint, and handoff. A Markdown editor also
 works; no Obsidian plugin is needed. Refresh runs every 60 seconds.
 
-For native installs, use a dedicated empty folder whose parent already exists:
-
-```sh
-contitext --env-file /absolute/private.env export \
-  --output /absolute/reader-vault --watch 60
-```
-
-The exporter prints one JSON status per attempt. Stop a foreground watcher with
-Ctrl-C. Generated files are reading copies; editing them does not change context
-and the next export replaces them. The [reader guide](obsidian.md) explains
-existing-install permissions, remote copies, supervision, and refresh failures.
+Generated files are reading copies; editing them does not change context and
+the next export replaces them. The [reader guide](obsidian.md) explains
+existing-install permissions, remote copies and refresh failures.
 
 ## Finish or troubleshoot
 
 - **Unknown chat command or only six tools:** update the adapter and reload MCP.
 - **No selected project:** send an explicit `contitext: use personal/first-project`.
-- **Project not found:** use `workspace/project` and check both workspace membership and project ACL. Run `doctor` with that client's credential file.
+- **Project not found:** use `workspace/project` and check both workspace membership and project ACL. Run `contitext connection check`.
 - **Empty or stale reader:** check `SYNC-STATUS.md`, its timestamp, and
   `docker compose --profile reader logs --tail 30 reader`.
 - **Permission denied in the reader:** follow the UID/GID steps for existing
@@ -207,6 +194,6 @@ Once the explicit workflow works, configure [private project mappings](project-r
 then [session start](session-hooks.md). Enable [candidate checkpoints](checkpoints.md)
 only if you want bounded assistant-progress excerpts stored and retried. See
 [agent coverage](agent-coverage.md) for native command hooks, optional plugin
-adapters and runtime-specific limitations. Explicit MCP remains available. For a Docker server, install the Python package on the agent's machine
-for these local helpers and use its Docker/SSH MCP connection; no local database
+adapters and runtime-specific limitations. Explicit MCP remains available. These
+helpers run from the `contitext` CLI on the agent's computer; no local database
 or additional server is required.
