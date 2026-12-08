@@ -70,9 +70,36 @@ def test_offline_removal_warns_and_dry_run_changes_nothing(tmp_path,monkeypatch)
     args.dry_run=False
     async def unavailable(*a,**k):raise ResolutionError('offline')
     monkeypatch.setattr('contitext.connection_removal.inspect_profile',unavailable)
+    monkeypatch.setattr('contitext.connection_removal.credential_rejected',lambda profile:False)
     result=remove(args)
     assert not result['credential_revoked']
-    assert any('remains valid until expiry' in warning for warning in result['warnings'])
+    assert any('could not be reached' in warning and 'may still be valid' in warning for warning in result['warnings'])
+
+
+def test_already_revoked_credential_is_not_reported_as_still_valid(tmp_path,monkeypatch):
+    args,profile,state,candidate,calls,token=fixture(tmp_path,monkeypatch)
+    async def rejected(*a,**k):raise ResolutionError('cannot verify connection identity')
+    monkeypatch.setattr('contitext.connection_removal.inspect_profile',rejected)
+    monkeypatch.setattr('contitext.connection_removal.credential_rejected',lambda profile:True)
+    result=remove(args)
+    assert result['removed'] and not result['credential_revoked'] and not calls
+    assert any('no longer accepts this credential' in warning for warning in result['warnings'])
+    assert not any('valid until expiry' in warning for warning in result['warnings'])
+
+
+def test_credential_rejected_only_on_401(monkeypatch,tmp_path):
+    import httpx
+    from contitext.connection_removal import credential_rejected
+    token=tmp_path/'token.json';tmp_path.chmod(0o700);atomic_json(token,{'token':'ctx_'+'a'*48})
+    profile={'url':'https://test.example/mcp','credential_file':str(token)}
+    real=httpx.Client
+    for status,expected in ((401,True),(200,False),(503,False)):
+        transport=httpx.MockTransport(lambda request,status=status:httpx.Response(status))
+        monkeypatch.setattr(httpx,'Client',lambda **kw:real(transport=transport,**kw))
+        assert credential_rejected(profile) is expected
+    def offline(request):raise httpx.ConnectError('down')
+    monkeypatch.setattr(httpx,'Client',lambda **kw:real(transport=httpx.MockTransport(offline),**kw))
+    assert credential_rejected(profile) is False
 
 
 @pytest.mark.parametrize('damage', ['missing', 'malformed', 'not_private'])

@@ -158,8 +158,10 @@ contitext connection add NAME --profile FILE [--expect-instance ID --expect-prin
 | `--expect-instance ID`, `--expect-principal ID` | Skip the confirmation question by stating the server and account IDs you expect |
 
 The command contacts the server and shows the server and account it answered
-as. With `--url`, a terminal asks you to confirm them before saving; in a
-script, pass `--expect-instance` and `--expect-principal` instead. With `--ssh`
+as. With `--url`, or `--profile` for an HTTP profile, a terminal asks you to
+confirm them before saving; in a script, pass `--expect-instance` and
+`--expect-principal` instead, and without a terminal the error prints the full
+command with both IDs. With `--ssh`
 there is no question: the SSH host key already identifies the server. The
 credential is copied into a private file on this computer. A management
 connection cannot be the default.

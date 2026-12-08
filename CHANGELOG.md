@@ -30,6 +30,16 @@
 - Errors after the command line was parsed no longer print usage text.
 - `contitext connection add --profile` is listed in help and the command
   reference; `contitext setup` no longer links to a missing page.
+- `contitext connection add --profile` without `--expect-instance` and
+  `--expect-principal` shows the server and account and asks you to confirm,
+  as `--url` does, instead of failing. Without a terminal, the error prints
+  the full command with both IDs.
+- `contitext connection remove` no longer says a credential "remains valid
+  until expiry" when the server has already revoked it: it says the server no
+  longer accepts the credential. When the server cannot be reached, it says
+  the credential may still be valid.
+- CI checks the Compose deployment over `/mcp` and that management routes
+  refuse unauthenticated calls, instead of the removed REST and OpenAPI routes.
 
 - Fix every terminal management command against a server. Listing a
   management connection's projects asked for archived and trashed projects in

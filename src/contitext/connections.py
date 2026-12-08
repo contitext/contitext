@@ -222,11 +222,13 @@ async def enroll_ssh(path, name, host, server_dir, *, credential_file=None, mana
 
 
 async def enroll_url(path, name, url, credential_file, *, expect_instance=None, expect_principal=None,
-                     management=False, confirm=None, timeout=5):
+                     management=False, confirm=None, timeout=5, source=None):
     """Enroll an HTTPS connection after the person confirms the server and account it reports.
 
-    ``confirm(identity)`` asks interactively; without it, --expect-instance and
-    --expect-principal must name the identity, and the error shows them.
+    ``confirm(identity)`` asks interactively and returns None when it cannot ask;
+    then --expect-instance and --expect-principal must name the identity, and the
+    error shows the complete command with them. ``source`` is how the person gave
+    the server (default: --url and --credential-file), repeated in that command.
     """
     import shlex
     _name(name)
@@ -243,14 +245,16 @@ async def enroll_url(path, name, url, credential_file, *, expect_instance=None, 
         account = identity.get('name') or (await account_details(transport, timeout, management=management)).get('name')
         shown = {**identity, 'account_name': account, 'address': address(transport)}
         if expect_instance is None and expect_principal is None:
-            if confirm is None:
-                command = ['contitext', 'connection', 'add', name, '--url', url, '--credential-file', str(credential_file),
+            answer = confirm(shown) if confirm is not None else None
+            if answer is None:
+                command = ['contitext', 'connection', 'add', name,
+                           *(source or ['--url', url, '--credential-file', str(credential_file)]),
                            *(['--management'] if management else []),
                            '--expect-instance', identity['instance_id'], '--expect-principal', identity['principal_id']]
                 raise ResolutionError(
                     f'{address(transport)} reports server {identity["instance_id"]} and account '
                     f'{account or identity["principal_id"]}. If that is right, add it with:\n  ' + shlex.join(command))
-            if not confirm(shown):
+            if not answer:
                 raise ResolutionError('not added')
             expect_instance, expect_principal = identity['instance_id'], identity['principal_id']
         result = await enroll_transport(path, name, transport, expect_instance, expect_principal,
@@ -723,6 +727,20 @@ def manage(args):
     if args.preset:
         from contitext.connection_presets import enroll_preset
         return asyncio.run(enroll_preset(path, args))
-    if args.credential_file or not args.expect_instance or not args.expect_principal:
-        raise ResolutionError('--profile enrollment requires --expect-instance and --expect-principal; --credential-file requires --preset')
+    if args.credential_file:
+        raise ResolutionError('--credential-file goes with --url, --ssh or --preset; a --profile names its own credential')
+    if bool(args.expect_instance) != bool(args.expect_principal):
+        raise ResolutionError('give both --expect-instance and --expect-principal, or neither to confirm interactively')
+    if not args.expect_instance:
+        # An HTTP profile, such as server install's agent-connection.json: confirm like --url.
+        try:
+            profile = json.loads(Path(args.profile).expanduser().read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            raise ResolutionError(f'cannot read the connection profile {args.profile}') from None
+        if not (isinstance(profile, dict) and isinstance(profile.get('url'), str)
+                and isinstance(profile.get('credential_file'), str)):
+            raise ResolutionError('this profile is not an HTTP profile; add it with --expect-instance and --expect-principal')
+        return asyncio.run(enroll_url(path, args.name, profile['url'], profile['credential_file'],
+                                      management=getattr(args, 'management', False), confirm=confirm_identity,
+                                      timeout=args.timeout, source=['--profile', str(Path(args.profile).absolute())]))
     return asyncio.run(enroll(path, args.name, args.profile, args.expect_instance, args.expect_principal, timeout=args.timeout, management=getattr(args, 'management', False)))

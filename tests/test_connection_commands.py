@@ -103,6 +103,23 @@ def test_url_with_expected_identity_needs_no_question(https_server):
     assert enrolled["management"] is True and enrolled["pins"] == (INSTANCE, PRINCIPAL)
 
 
+def test_profile_without_ids_is_confirmed_like_a_url(https_server, tmp_path, monkeypatch):
+    registry, credential, enrolled = https_server
+    profile = tmp_path / "agent-connection.json"
+    profile.write_text(json.dumps({"url": "http://127.0.0.1:18811/mcp", "credential_file": str(credential)}))
+    monkeypatch.setattr(connections, "confirm_identity", lambda identity: None)  # no terminal
+    parsed = cli.build_parser().parse_args(["--connections-file", str(registry), "connection", "add", "trial",
+                                            "--profile", str(profile)])
+    with pytest.raises(ResolutionError) as error:
+        connections.manage(parsed)
+    assert (f"add it with:\n  contitext connection add trial --profile {profile} "
+            f"--expect-instance {INSTANCE} --expect-principal {PRINCIPAL}") in str(error.value)
+    assert not enrolled and stored(registry) == []
+    monkeypatch.setattr(connections, "confirm_identity", lambda identity: True)  # a terminal, answered yes
+    connections.manage(parsed)
+    assert enrolled["pins"] == (INSTANCE, PRINCIPAL) and enrolled["transport"]["url"] == "http://127.0.0.1:18811/mcp"
+
+
 def args(*argv):
     return cli.build_parser().parse_args(["connection", *argv])
 

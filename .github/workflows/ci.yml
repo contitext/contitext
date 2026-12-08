@@ -208,14 +208,13 @@ jobs:
         mkdir "$release_dir"
         tar -xzf dist/contitext-*.tar.gz --strip-components=1 -C "$release_dir"
         cd "$release_dir"
-        python scripts/bootstrap.py --project demo
+        python scripts/bootstrap.py --project demo --no-start
         printf '\nCONTITEXT_UPDATE_CHECK=0\n' >> .env
         docker compose -p contitext-ci-install up --build -d --wait
         docker compose -p contitext-ci-install config --format json | python -c 'import json,sys; s=json.load(sys.stdin)["services"]; assert not s["postgres"].get("ports"); assert all(p["host_ip"] == "127.0.0.1" for p in s["app"]["ports"])'
-        test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:18791/v1/projects)" = 401
+        test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:18791/mcp)" = 401
         python scripts/check_public_api.py http://127.0.0.1:18791
         docker compose -p contitext-ci-install exec -T app contitext server status
-        docker compose -p contitext-ci-install exec -T app contitext mcp-smoke
         docker compose -p contitext-ci-install restart app
         docker compose -p contitext-ci-install up -d --wait
         docker compose -p contitext-ci-install exec -T app contitext server status

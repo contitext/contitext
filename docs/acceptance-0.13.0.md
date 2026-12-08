@@ -16,7 +16,7 @@ maintainer's machines; none is independent user testing.
 ## Automated tests
 
 The full suite passed on the commit to be released (Python 3.13,
-PostgreSQL 18): 1198 passed or more, 6 skipped. CI runs the full matrix on the
+PostgreSQL 18): 1229 passed, 6 skipped. CI runs the full matrix on the
 release pull request.
 
 ## Upgrade from a real 0.12 deployment (hub-1 copy)
@@ -74,14 +74,45 @@ of `pip install contitext==0.13.0`. Its CLI state was isolated with
   unambiguous; both forms work.
 - `context show` attributes records to the agent, `context log` to the account.
 
+## A real agent conversation
+
+The maintainer then ran the same path with a signed-in Claude Code session on
+the Mac, following a trial guide built from the public documentation; Claude
+Code carried out the steps at the maintainer's direction and wrote the report.
+A new server on hub-2, connected from the Mac over SSH, then read back from
+hub-2.
+
+| Step | Result |
+| --- | --- |
+| Three commands in one message: `connections`, `list`, `create` | Ran in order |
+| `@claude` before `use`, then `record`, `checkpoint` and a two-line `handoff` | Ran in order; the second line was the handoff's next action, not a command |
+| `status` and a misspelled command in one message | Nothing ran; the misspelled command was named |
+| A command inside a fenced code block | Not run |
+| Read the handoff from hub-2 with `context show` and `context log` | All three records, with authors |
+| Share the project with a second person | Worked |
+
+In one turn, Claude's own permission check refused a combined shell command;
+it then called the installed helper directly. No write was duplicated.
+
+### Fixed after this run
+
+- `connection add --profile` without `--expect-instance` and
+  `--expect-principal` failed with no way forward. It now asks for
+  confirmation like `--url`, and without a terminal prints the full command
+  with both IDs.
+- `connection remove` said a credential "remains valid until expiry" after it
+  had already been revoked from another computer. It now says the server no
+  longer accepts the credential, and keeps the warning only when the server
+  cannot be reached.
+
 ## Not covered
 
-- A real agent conversation: Claude Code was not signed in inside the test
-  sandboxes, so agent actions were driven through the installed MCP entry by a
-  script. How a model follows the chat instructions was not tested here.
+- Agents other than Claude Code in a real conversation.
 - Installation from PyPI, the Homebrew formula and the GHCR image: checked in
   the release workflow after publication.
 - The real hub-1 deployment and Contitext Cloud: not upgraded.
 - The Markdown reader, Codex and the other agents' settings files beyond the
   installer's automated tests.
 - A second person's own computer.
+- `server status` shows no build commit for a deployment built from a source
+  archive rather than a Git checkout.
