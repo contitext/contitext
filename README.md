@@ -4,7 +4,7 @@ Shared project context for AI agents. Decisions, open questions, checkpoints and
 handoffs live in one place, so the next conversation, or another agent, picks up
 where the last one stopped.
 
-- Works with Claude Code, Codex, Cursor, Gemini CLI, Hermes and OpenClaw.
+- Works with any agent that can add a remote MCP server; tested with Claude Code, Codex and Hermes.
 - One project can be used from many agents and computers, and shared with other people.
 - Use [Contitext Cloud](https://app.contitext.com) or run your own server.
 
