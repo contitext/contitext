@@ -13,6 +13,7 @@ from fastapi import Body, FastAPI, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
+from mcp.types import ToolAnnotations
 from mcp.server.transport_security import TransportSecuritySettings
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -354,47 +355,52 @@ def _mcp(factory) -> FastMCP:
         except ContitextError as error:
             raise ToolError(error.message) from None
 
+    # Hints for agents deciding whether to ask the person before a call: nothing here
+    # deletes anything or reaches outside Contitext, and reads change nothing.
+    read = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
+    write = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
+
     async def on_project(conversation, explicit, fn, *args, **kwargs):
         def work(session, caller):
             ref = service.project_for(session, caller, conversation, explicit)
             return fn(session, caller, ref, *args, **kwargs)
         return await run(work)
 
-    @mcp.tool()
+    @mcp.tool(annotations=read)
     async def project_list(include_archived: bool = False) -> list[dict[str, Any]]:
         """Projects you can use. Your own are named NAME; others' are OWNER/NAME."""
         return await run(service.list_projects, archived=include_archived)
 
-    @mcp.tool()
+    @mcp.tool(annotations=write)
     async def project_create(name: str, display_name: str | None = None) -> dict[str, Any]:
         """Create a project you own. Only when the user explicitly asks for it."""
         return await run(service.create_project, name, display_name)
 
-    @mcp.tool()
+    @mcp.tool(annotations=write)
     async def project_archive(project: str, archived: bool = True) -> dict[str, Any]:
         """Archive a project you own (read-only, hidden from the list), or unarchive it with
         archived=false. Only when the user asks (contitext: archive / unarchive)."""
         return await run(service.set_archived, project, archived)
 
-    @mcp.tool()
+    @mcp.tool(annotations=write)
     async def project_use(conversation_id: str, project: str, session_id: str | None = None) -> dict[str, Any]:
         """Select the project this conversation works on, and get its context.
         Use a stable id for this conversation; later calls with it use this project."""
         return await run(service.use, conversation_id, project, session_id=session_id)
 
-    @mcp.tool()
+    @mcp.tool(annotations=read)
     async def project_status(conversation_id: str | None = None, project: str | None = None) -> dict[str, Any]:
         """The selected (or named) project's context: latest handoff, what happened since, recent decisions."""
         if project:
             return await run(service.status, project)
         return await run(service.conversation_status, conversation_id or "")
 
-    @mcp.tool()
+    @mcp.tool(annotations=read)
     async def context_search(query: str, conversation_id: str | None = None, project: str | None = None) -> list[dict[str, Any]]:
         """Find entries containing all the words, newest first."""
         return await on_project(conversation_id, project, service.search, query)
 
-    @mcp.tool()
+    @mcp.tool(annotations=write)
     async def context_record(kind: str, text: str, conversation_id: str | None = None, project: str | None = None,
                              details: dict | None = None, idempotency_key: str | None = None,
                              agent: str | None = None, session_id: str | None = None) -> dict[str, Any]:
@@ -403,7 +409,7 @@ def _mcp(factory) -> FastMCP:
                                 idempotency_key=idempotency_key, agent=agent, session_id=session_id,
                                 conversation_id=conversation_id)
 
-    @mcp.tool()
+    @mcp.tool(annotations=write)
     async def context_handoff(summary: str, next_action: str, conversation_id: str | None = None,
                               project: str | None = None, completed: list[str] | None = None,
                               current: list[str] | None = None, blockers: list[str] | None = None,

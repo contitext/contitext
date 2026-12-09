@@ -111,3 +111,15 @@ def test_admin_acts_for_a_user(client, people):
     # Only admin tokens may act for someone.
     other = {**auth(people.tokens["ann"]["manage"]), "X-Contitext-Act-As": ann_id}
     assert client.get("/v1/me", headers=other).status_code == 403
+
+
+def test_tool_hints_let_agents_skip_prompts(client, people):
+    """Codex runs annotated tools without asking: reads are read-only, nothing is destructive."""
+    people.add("ann")
+    response = client.post("/mcp", headers={**auth(people.tokens["ann"]["context"]),
+                                            "Accept": "application/json, text/event-stream"},
+                           json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+    tools = {t["name"]: t["annotations"] for t in response.json()["result"]["tools"]}
+    assert len(tools) == 8
+    assert all(a["destructiveHint"] is False and a["openWorldHint"] is False for a in tools.values())
+    assert {n for n, a in tools.items() if a["readOnlyHint"]} == {"project_list", "project_status", "context_search"}
