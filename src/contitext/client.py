@@ -1,8 +1,8 @@
 """Connections on this computer, and the HTTP client that talks to a server.
 
-~/.config/contitext/config.json lists connections; each token lives in its own
-mode-600 file next to it. A connection has a context token (for agents) and
-optionally a manage token (for sharing, deleting and token management).
+~/.config/contitext/config.json lists connections: the server's address, the
+project the terminal works on, and a mode-600 file holding the token that
+`contitext login` got.
 """
 from __future__ import annotations
 
@@ -51,17 +51,17 @@ def save(data: dict) -> None:
     tmp.replace(path)
 
 
-def write_token(connection: str, scope: str, secret: str) -> Path:
+def write_token(connection: str, secret: str) -> Path:
     secret = secret.strip()
     if not secret.startswith("ctx_") or any(c.isspace() for c in secret):
-        raise Invalid(f"the {scope} token file does not hold a Contitext token (ctx_...)")
+        raise Invalid("that is not a Contitext token (ctx_...)")
     directory = home() / "tokens"
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-    path = directory / f"{connection}.{scope}.token"
+    path = directory / f"{connection}.token"
     tmp = path.with_suffix(".tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as stream:
-        stream.write(secret.strip() + "\n")
+        stream.write(secret + "\n")
     tmp.replace(path)
     return path
 
@@ -70,33 +70,18 @@ def connection(name: str | None = None) -> tuple[str, dict]:
     data = load()
     name = name or data.get("default")
     if not data["connections"]:
-        raise ContitextError("no connections yet. Add one: contitext connection add NAME --url URL --token-file FILE")
-    if not name:
-        raise ContitextError("several connections and no default; pass --connection NAME "
-                             "or set one: contitext connection default NAME")
+        raise ContitextError("not signed in yet. Run: contitext login")
     if name not in data["connections"]:
-        raise NotFound(f"no connection {name!r}; see contitext connection list")
+        raise NotFound(f"no connection {name!r}; see contitext connections")
     return name, data["connections"][name]
 
 
-def _token(entry: dict, scope: str) -> str:
-    path = entry.get(f"{scope}_token")
-    if not path:
-        if scope == "manage":
-            raise Forbidden("this needs a manage token. Create one in the Cloud panel (or with "
-                            "`contitext server token issue USER --scope manage`) and add it: "
-                            "contitext connection add NAME --manage-token-file FILE")
-        raise ContitextError("this connection has no context token")
-    return Path(path).read_text().strip()
-
-
 class Client:
-    def __init__(self, name: str | None = None, *, scope: str = "context", timeout: float = 30):
+    def __init__(self, name: str | None = None, *, timeout: float = 30):
         self.name, self.entry = connection(name)
-        self.scope = scope
         self.url = self.entry["url"].rstrip("/")
-        self.http = httpx.Client(base_url=self.url, timeout=timeout,
-                                 headers={"Authorization": f"Bearer {_token(self.entry, scope)}"})
+        token = Path(self.entry["token"]).read_text().strip()
+        self.http = httpx.Client(base_url=self.url, timeout=timeout, headers={"Authorization": f"Bearer {token}"})
 
     def __enter__(self):
         return self
@@ -115,6 +100,11 @@ class Client:
             except ValueError:
                 body = {"message": response.text[:300] or response.reason_phrase}
             message = body.get("message") or body.get("detail") or str(body)
+            if response.status_code == 401:
+                message += ". Sign in again: contitext login"
+            elif body.get("needed_scope") == "manage":
+                message = ("this needs full access. Do it in the Cloud panel, or sign in to the "
+                           "terminal again with contitext login")
             error = {401: ContitextError, 403: Forbidden, 404: NotFound, 422: Invalid}.get(
                 response.status_code, ContitextError)(str(message))
             error.status = response.status_code

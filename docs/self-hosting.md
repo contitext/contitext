@@ -30,13 +30,23 @@ This writes three tokens:
 | `manage.token` | yourself, in the terminal |
 | `admin.token` | user administration |
 
-Then, on each computer:
+A self-hosted server has no browser sign-in (Contitext Cloud's panel provides
+that), so agents and terminals use these tokens. On each computer:
 
 ```sh
-contitext connection add home --url https://contitext.example.com \
-  --token-file context.token --manage-token-file manage.token --default
-contitext agents install
+contitext login https://contitext.example.com --token-file manage.token
+claude mcp add --transport http --scope user contitext https://contitext.example.com/mcp \
+  --header "Authorization: Bearer $(cat context.token)"
+codex mcp add contitext --url https://contitext.example.com/mcp --bearer-token-env-var CONTITEXT_TOKEN
 ```
+
+For Codex, set `CONTITEXT_TOKEN` to the context token in the environment it
+starts in.
+
+To add browser sign-in, run the server behind an OAuth 2.1 authorization server
+that issues Contitext tokens, and set `CONTITEXT_PUBLIC_URL` (this server's
+address) and `CONTITEXT_AUTHORIZATION_SERVER` (the sign-in service). The server
+then tells agents where to sign in ([RFC 9728](https://www.rfc-editor.org/rfc/rfc9728)).
 
 ## Without Docker
 
@@ -71,8 +81,8 @@ Back up the PostgreSQL database (for example with `pg_dump`). Each project can
 also be exported to a JSON Lines file and imported elsewhere:
 
 ```sh
-contitext project export my-project -o my-project.jsonl
-contitext project import my-project.jsonl --connection other-server
+contitext export my-project -o my-project.jsonl
+contitext import my-project.jsonl --connection other-server
 ```
 
 An import keeps every entry's id, author and time.

@@ -434,7 +434,9 @@ def create_token(session: Session, caller: Caller, name: str, scope: str = "cont
 
 
 def revoke_token(session: Session, caller: Caller, token_id: str) -> dict:
-    caller.require("manage")
+    """Revoke one of your tokens. Any token may revoke itself (signing out)."""
+    if token_id != str(caller.token_id):
+        caller.require("manage")
     try:
         token = session.get(Token, UUID(token_id))
     except ValueError:
@@ -450,7 +452,8 @@ def revoke_token(session: Session, caller: Caller, token_id: str) -> dict:
 # ------------------------------------------------------------------- account
 
 def me(session: Session, caller: Caller) -> dict:
-    return {"user": caller.handle, "name": caller.name, "scope": caller.scope, "admin": caller.is_admin}
+    return {"user": caller.handle, "name": caller.name, "scope": caller.scope, "admin": caller.is_admin,
+            "token_id": str(caller.token_id) if caller.token_id else None}
 
 
 def delete_account(session: Session, caller: Caller, confirm: str) -> dict:

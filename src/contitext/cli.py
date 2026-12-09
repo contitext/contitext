@@ -50,19 +50,6 @@ def parser() -> argparse.ArgumentParser:
     commands = root.add_subparsers(dest="command", metavar="COMMAND")
     from contitext import client_cli, server_cli
     client_cli.add_parsers(commands)
-    agents = commands.add_parser("agents", help="Contitext in your agents (Claude Code, Codex, Cursor, ...).")
-    a = agents.add_subparsers(dest="action", required=True, metavar="ACTION")
-    for verb, text in (("install", "Add or refresh Contitext in every agent found on this computer."),
-                       ("status", "Which agents have Contitext and whether it is current."),
-                       ("remove", "Remove Contitext from agents; other settings stay.")):
-        sub = a.add_parser(verb, help=text)
-        if verb != "status":
-            sub.add_argument("--agent", action="append", help="Only this agent (repeatable).")
-    proxy = commands.add_parser("mcp-proxy", help="Local stdio MCP server that forwards to a connection (agents run it).")
-    proxy.add_argument("--connection")
-    hook = commands.add_parser("hook", help="Agent session-start hook (agents run it).")
-    hook.add_argument("agent")
-    hook.add_argument("--connection")
     server_cli.add_parser(commands)
     return root
 
@@ -78,18 +65,6 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "server":
             from contitext import server_cli
             return server_cli.run(args, emit)
-        if args.command == "mcp-proxy":
-            from contitext import proxy
-            return proxy.run(args.connection)
-        if args.command == "hook":
-            from contitext import hook
-            return hook.run(args.agent, args.connection)
-        if args.command == "agents":
-            from contitext import agents
-            if args.action == "status":
-                return emit(agents.status())
-            fn = agents.install if args.action == "install" else agents.remove
-            return emit(fn(only=args.agent))
         from contitext import client_cli
         return client_cli.run(args, emit)
     except ContitextError as error:

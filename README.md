@@ -10,64 +10,61 @@ where the last one stopped.
 
 ## Start with Contitext Cloud
 
-1. Sign in at [app.contitext.com](https://app.contitext.com) and create a
-   **context** token on the Tokens page. Save it to a file.
-2. Install and connect this computer:
+Add Contitext to your agent once. The first time the agent uses it, your
+browser opens: sign in with GitHub or Google, click **Allow**, and the agent is
+connected. There is nothing to install and no token to copy.
 
-   ```sh
-   pipx install contitext
-   contitext connection add cloud --cloud --token-file ~/cloud.token
-   rm ~/cloud.token
-   contitext agents install
-   ```
+| Agent | Add it |
+| --- | --- |
+| Claude Code | `claude mcp add --transport http --scope user contitext https://api.contitext.com/mcp`, then `claude mcp login contitext` |
+| Codex | `codex mcp add contitext --url https://api.contitext.com/mcp` |
+| Any other | Ask it: *Add the remote MCP server https://api.contitext.com/mcp, named contitext (HTTP transport, sign in with OAuth).* |
 
-3. Restart your agents and, in a conversation:
+Then, in a conversation:
 
-   ```text
-   contitext: create my-project
-   contitext: use my-project
-   ```
+```text
+contitext: create my-project
+contitext: use my-project
+```
 
-From then on the agent reads the project's latest handoff when a session starts.
-It records decisions and checkpoints as it works, and writes a handoff before it
-stops.
+From then on the agent records decisions and checkpoints as it works, and
+writes a handoff before it stops. The next conversation, in any agent, starts
+with `contitext: use my-project` and picks up from that handoff.
 
-Agents that support remote MCP servers can also connect directly to
-`https://api.contitext.com/mcp`, with the header `Authorization: Bearer TOKEN`.
+## Commands
 
-## Chat commands
-
-Agents recognize these at the start of a line:
+The same commands work in a conversation, as `contitext: COMMAND`, and in a
+terminal, as `contitext COMMAND`:
 
 | Command | Does |
 | --- | --- |
-| `contitext: list` | Your projects |
-| `contitext: create NAME` | Create a project |
-| `contitext: use NAME` | Work on a project in this conversation |
-| `contitext: status` | The current project and its latest handoff |
-| `contitext: search WORDS` | Search the project's context |
-| `contitext: record note\|decision\|question\|checkpoint TEXT` | Record an entry |
-| `contitext: checkpoint TEXT` | Record a checkpoint |
-| `contitext: handoff SUMMARY` | Write a handoff now |
+| `help` | List the commands (chat) |
+| `list` | Your projects |
+| `create NAME` | Create a project |
+| `use NAME` | Work on a project in this conversation (or terminal) |
+| `status` | The current project and its latest handoff |
+| `search WORDS` | Search the project's context |
+| `record note\|decision\|question\|checkpoint TEXT` | Record an entry |
+| `checkpoint TEXT` | Record a checkpoint |
+| `handoff SUMMARY` | Write a handoff (the terminal also needs `--next ACTION`) |
+| `archive NAME`, `unarchive NAME` | Make a project read-only and hidden, or writable again |
+
+Deleting, restoring, exporting, sharing and tokens are for you, not agents: in
+the [Cloud panel](https://app.contitext.com), or in a terminal.
 
 ## Terminal
 
 ```sh
-contitext project list | create | archive | unarchive | delete | restore | rename | export | import
-contitext context show | log | search | record | handoff PROJECT ...
-contitext share list | add | remove | leave PROJECT ...
-contitext token list | create | revoke
-contitext connection add | list | default | check | remove
-contitext agents install | status | remove
+pipx install contitext
+contitext login             # opens the browser, like an agent
+contitext use my-project
+contitext status
 ```
 
-Run any command with `--help` for details and add `--json` for machine-readable
-output.
-
-Agents use a **context** token: it can read and write context and create
-projects. Sharing, deleting, tokens and imports need a **manage** token. Add one
-for yourself with `contitext connection add NAME --manage-token-file FILE`, and
-never give it to an agent.
+Besides the commands above: `log`, `delete`, `restore`, `rename`, `export`,
+`import`, `share list|add|remove|leave`, `token list|create|revoke`,
+`account show|delete`, `connections` and `logout`. Run any of them with
+`--help`, and add `--json` for machine-readable output.
 
 Deleted projects go to the trash for 30 days and can be restored until then.
 
@@ -83,7 +80,6 @@ docker compose up -d      # compose.yaml in this repository
 
 - [Self-hosting](docs/self-hosting.md)
 - [HTTP API and MCP tools](docs/api.md)
-- [Agent instructions](src/contitext/agent_protocol.md), as installed into agents
 - [Releasing](docs/releasing.md)
 
 Licensed under Apache-2.0.

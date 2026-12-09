@@ -1,183 +1,228 @@
-"""Terminal commands that work through a connection: connection, project, context, share, token, account."""
+"""Terminal commands. The everyday ones are the chat commands without the colon:
+`contitext: use demo` in a conversation is `contitext use demo` in a terminal."""
 from __future__ import annotations
 
-import json
+import argparse
 from pathlib import Path
-import sys
+from urllib.parse import urlparse
+
+import httpx
 
 from contitext import client as cfg
 from contitext.client import CLOUD_URL, Client
 from contitext.errors import ContitextError, Invalid
 
+KINDS = ("note", "decision", "question", "checkpoint")
+# The commands a conversation has too (the MCP server's instructions list them).
+CHAT = ("list", "create", "use", "status", "search", "record", "checkpoint", "handoff", "archive", "unarchive")
+
 
 def add_parsers(commands) -> None:
-    conn = commands.add_parser("connection", help="Servers this computer uses.")
-    a = conn.add_subparsers(dest="action", required=True, metavar="ACTION")
-    add = a.add_parser("add", help="Add or update a connection.")
-    add.add_argument("name", help="A short name, e.g. cloud or home.")
-    where = add.add_mutually_exclusive_group()
-    where.add_argument("--cloud", action="store_true", help=f"Contitext Cloud ({CLOUD_URL}).")
-    where.add_argument("--url", help="The server's address, e.g. https://contitext.example.com.")
-    add.add_argument("--token-file", type=Path, help="File holding the context token (for agents).")
-    add.add_argument("--manage-token-file", type=Path, help="File holding a manage token (sharing, deleting, tokens).")
-    add.add_argument("--default", action="store_true", help="Make it the default connection.")
-    a.add_parser("list", help="List connections.")
-    rm = a.add_parser("remove", help="Forget a connection on this computer (nothing on the server changes).")
-    rm.add_argument("name")
-    default = a.add_parser("default", help="Set the default connection.")
-    default.add_argument("name")
-    a.add_parser("check", help="Check that every connection answers and who you are there.")
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--connection", help="Which server, if you signed in to several (see contitext connections).")
+    on_project = argparse.ArgumentParser(add_help=False)
+    on_project.add_argument("--project", help="This project instead of the one selected with use.")
 
-    project = commands.add_parser("project", help="Projects: list, create, archive, delete, export, import.")
-    a = project.add_subparsers(dest="action", required=True, metavar="ACTION")
-    ls = a.add_parser("list", help="Projects you can use.")
+    def add(name, text, *parents, group=commands):
+        return group.add_parser(name, help=text, parents=[common, *parents])
+
+    login = commands.add_parser("login", help="Sign in (opens the browser).")
+    login.add_argument("url", nargs="?", default=CLOUD_URL, help=f"The server (default: Contitext Cloud, {CLOUD_URL}).")
+    login.add_argument("--as", dest="name", help="Name for this connection (default: cloud, or the server's host).")
+    login.add_argument("--token-file", type=Path, help="For a server without browser sign-in: a file holding a token.")
+    logout = commands.add_parser("logout", help="Sign out: revoke this computer's token and forget it.")
+    logout.add_argument("name", nargs="?", help="Which connection (default: the default one).")
+    commands.add_parser("connections", help="Servers this computer is signed in to.")
+
+    # The chat commands.
+    ls = add("list", "Projects you can use.")
     ls.add_argument("--archived", action="store_true", help="Include archived projects.")
     ls.add_argument("--trash", action="store_true", help="Your deleted projects, until they are erased.")
-    create = a.add_parser("create", help="Create a project.")
+    create = add("create", "Create a project.")
     create.add_argument("project")
     create.add_argument("--name", dest="display_name", help="Display name.")
-    for verb, text in (("archive", "Make a project read-only and hide it from the list."),
-                       ("unarchive", "Make an archived project writable again."),
-                       ("delete", "Move a project to the trash; erased after 30 days."),
-                       ("restore", "Restore a project from the trash.")):
-        a.add_parser(verb, help=text).add_argument("project")
-    rename = a.add_parser("rename", help="Change a project's display name.")
+    add("use", "Select the project the terminal works on and show its context.").add_argument("project")
+    add("status", "The selected project's latest handoff and what happened since.", on_project)
+    search = add("search", "Entries containing all the words.", on_project)
+    search.add_argument("words", nargs="+")
+    record = add("record", "Record a note, decision, question or checkpoint.", on_project)
+    record.add_argument("kind", choices=KINDS)
+    record.add_argument("text", nargs="+")
+    add("checkpoint", "Record a checkpoint.", on_project).add_argument("text", nargs="+")
+    handoff = add("handoff", "Write a handoff.", on_project)
+    handoff.add_argument("summary", nargs="+")
+    handoff.add_argument("--next", dest="next_action", required=True, help="The next executable action.")
+    handoff.add_argument("--blocker", action="append", default=[])
+    add("archive", "Make a project read-only and hide it from the list.").add_argument("project")
+    add("unarchive", "Make an archived project writable again.").add_argument("project")
+
+    # More, for people (most are in the Cloud panel too).
+    log = add("log", "Entries, newest first.", on_project)
+    log.add_argument("-n", "--limit", type=int, default=20)
+    log.add_argument("--kind", action="append", choices=(*KINDS, "handoff"))
+    add("delete", "Move a project to the trash; erased after 30 days.").add_argument("project")
+    add("restore", "Restore a project from the trash.").add_argument("project")
+    rename = add("rename", "Change a project's display name.")
     rename.add_argument("project")
     rename.add_argument("display_name")
-    export = a.add_parser("export", help="Write a project and all its entries to a file.")
+    export = add("export", "Write a project and all its entries to a file.")
     export.add_argument("project")
     export.add_argument("-o", "--output", type=Path, help="Default: PROJECT.jsonl")
-    imp = a.add_parser("import", help="Create a project from an export file.")
+    imp = add("import", "Create a project from an export file.")
     imp.add_argument("file", type=Path)
     imp.add_argument("--as", dest="as_name", help="Project name to use instead of the one in the file.")
 
-    context = commands.add_parser("context", help="Read and write a project's context.")
-    a = context.add_subparsers(dest="action", required=True, metavar="ACTION")
-    a.add_parser("show", help="Latest handoff and what happened since.").add_argument("project")
-    log = a.add_parser("log", help="Entries, newest first.")
-    log.add_argument("project")
-    log.add_argument("-n", "--limit", type=int, default=20)
-    log.add_argument("--kind", action="append", choices=("note", "decision", "question", "checkpoint", "handoff"))
-    search = a.add_parser("search", help="Entries containing all the words.")
-    search.add_argument("project")
-    search.add_argument("query", nargs="+")
-    record = a.add_parser("record", help="Record a note, decision, question or checkpoint.")
-    record.add_argument("project")
-    record.add_argument("kind", choices=("note", "decision", "question", "checkpoint"))
-    record.add_argument("text", nargs="+")
-    handoff = a.add_parser("handoff", help="Write a handoff.")
-    handoff.add_argument("project")
-    handoff.add_argument("--summary", required=True)
-    handoff.add_argument("--next", dest="next_action", required=True)
-    handoff.add_argument("--blocker", action="append", default=[])
-
-    share = commands.add_parser("share", help="Who can use a project.")
-    a = share.add_subparsers(dest="action", required=True, metavar="ACTION")
-    a.add_parser("list", help="Members of a project.").add_argument("project")
-    sadd = a.add_parser("add", help="Share a project with a user.")
+    share = commands.add_parser("share", help="Who can use a project.").add_subparsers(
+        dest="action", required=True, metavar="ACTION")
+    add("list", "Members of a project.", group=share).add_argument("project")
+    sadd = add("add", "Share a project with a user.", group=share)
     sadd.add_argument("project")
     sadd.add_argument("user")
     sadd.add_argument("--role", choices=("writer", "reader"), default="writer")
-    srm = a.add_parser("remove", help="Stop sharing a project with a user.")
+    srm = add("remove", "Stop sharing a project with a user.", group=share)
     srm.add_argument("project")
     srm.add_argument("user")
-    a.add_parser("leave", help="Leave a project someone shared with you.").add_argument("project")
+    add("leave", "Leave a project someone shared with you.", group=share).add_argument("project")
 
-    token = commands.add_parser("token", help="Your tokens on a server.")
-    a = token.add_subparsers(dest="action", required=True, metavar="ACTION")
-    a.add_parser("list", help="Your tokens (never their secrets).")
-    tc = a.add_parser("create", help="Create a token, e.g. for another computer.")
-    tc.add_argument("name", help="What it is for, e.g. the computer's name.")
+    token = commands.add_parser("token", help="Tokens, for agents or scripts that cannot sign in.").add_subparsers(
+        dest="action", required=True, metavar="ACTION")
+    add("list", "Your tokens, including those agents got by signing in (never their secrets).", group=token)
+    tc = add("create", "Create a token.", group=token)
+    tc.add_argument("name", help="What it is for.")
     tc.add_argument("--scope", choices=("context", "manage"), default="context")
     tc.add_argument("--project", action="append", help="Limit it to these projects.")
     tc.add_argument("--days", type=int, help="Expire after this many days.")
     tc.add_argument("--output", type=Path, required=True, help="New file for the token (mode 600).")
-    a.add_parser("revoke", help="Revoke a token.").add_argument("token_id")
+    add("revoke", "Revoke a token.", group=token).add_argument("token_id")
 
-    account = commands.add_parser("account", help="Your account on a server.")
-    a = account.add_subparsers(dest="action", required=True, metavar="ACTION")
-    a.add_parser("show", help="Who you are on this connection.")
-    ad = a.add_parser("delete", help="Erase your account and every project you own.")
+    account = commands.add_parser("account", help="Your account.").add_subparsers(
+        dest="action", required=True, metavar="ACTION")
+    add("show", "Who you are on this server.", group=account)
+    ad = add("delete", "Erase your account and every project you own.", group=account)
     ad.add_argument("--confirm", required=True, metavar="USER", help="Your user name, to confirm.")
-
-    for parser in (project, context, share, token, account):
-        for sub in parser._subparsers._group_actions[0].choices.values():
-            sub.add_argument("--connection", help="Connection to use (default: the default one).")
-
-
-MANAGE = {("project", "delete"), ("project", "restore"), ("project", "rename"), ("project", "import"),
-          ("share", "add"), ("share", "remove"), ("token", "list"), ("token", "create"), ("token", "revoke"),
-          ("account", "delete")}
 
 
 def run(args, emit) -> int:
-    if args.command == "connection":
-        return emit(_connection(args))
-    scope = "manage" if (args.command, args.action) in MANAGE else "context"
-    with Client(args.connection, scope=scope) as c:
+    if args.command == "login":
+        return emit(_login(args))
+    if args.command == "logout":
+        return emit(_logout(args.name))
+    if args.command == "connections":
+        data = cfg.load()
+        return emit([{"name": n, "url": e["url"], "user": e.get("user"), "project": e.get("project"),
+                      "default": n == data["default"]} for n, e in data["connections"].items()])
+    with Client(args.connection) as c:
         return emit(_dispatch(c, args))
 
 
-def _connection(args):
+def _login(args) -> dict:
+    url = args.url.rstrip("/").removesuffix("/mcp")
+    if not urlparse(url).scheme:
+        url = "https://" + url
+    name = args.name or ("cloud" if url == CLOUD_URL else (urlparse(url).hostname or "").split(".")[0].lower())
+    if not cfg.NAME.fullmatch(name):
+        raise Invalid("a connection name is lower-case letters, digits and '-'; pick one with --as NAME")
+    if args.token_file:
+        secret = args.token_file.read_text()
+    else:
+        from contitext import login
+        metadata = login.sign_in_service(url)
+        if metadata is None:
+            raise ContitextError(f"{url} has no browser sign-in. Ask its operator for a token and run: "
+                                 f"contitext login {url} --token-file FILE")
+        secret = login.browser_sign_in(url, metadata)
+    secret = secret.strip()
+    try:
+        answer = httpx.get(f"{url}/v1/me", headers={"Authorization": f"Bearer {secret}"}, timeout=15)
+    except httpx.HTTPError as error:
+        raise ContitextError(f"{url} did not answer: {error}") from None
+    if answer.status_code != 200:
+        raise ContitextError(f"{url} did not accept the token ({answer.status_code})")
+    me = answer.json()
     data = cfg.load()
-    if args.action == "list":
-        return [{"name": n, "url": e["url"], "default": n == data["default"],
-                 "manage_token": bool(e.get("manage_token"))} for n, e in data["connections"].items()]
-    if args.action == "check":
-        out = []
-        for name in data["connections"]:
-            try:
-                with Client(name) as c:
-                    me = c.get("/v1/me")
-                    version = c.get("/version")
-                out.append({"name": name, "ok": True, "user": me["user"], "server": version["version"]})
-            except ContitextError as error:
-                out.append({"name": name, "ok": False, "error": error.message})
-        return out
-    if args.action in ("remove", "default"):
-        if args.name not in data["connections"]:
-            raise Invalid(f"no connection {args.name!r}")
-        if args.action == "default":
-            data["default"] = args.name
-        else:
-            entry = data["connections"].pop(args.name)
-            for scope in ("context", "manage"):
-                if entry.get(f"{scope}_token"):
-                    Path(entry[f"{scope}_token"]).unlink(missing_ok=True)
-            if data["default"] == args.name:
-                data["default"] = next(iter(data["connections"]), None)
-        cfg.save(data)
-        return {"default": data["default"], "connections": list(data["connections"])}
-    if not cfg.NAME.fullmatch(args.name):
-        raise Invalid("a connection name is lower-case letters, digits and '-'")
-    entry = dict(data["connections"].get(args.name, {}))
-    url = CLOUD_URL if args.cloud else args.url or entry.get("url")
-    if not url:
-        raise Invalid("say where: --cloud or --url URL")
-    entry["url"] = url.rstrip("/").removesuffix("/mcp")
-    if not entry.get("context_token") and not args.token_file:
-        raise Invalid("a new connection needs --token-file (the context token)")
-    for scope, source in (("context", args.token_file), ("manage", args.manage_token_file)):
-        if source:
-            entry[f"{scope}_token"] = str(cfg.write_token(args.name, scope, source.read_text()))
-    data["connections"][args.name] = entry
-    if args.default or not data["default"]:
-        data["default"] = args.name
+    old = data["connections"].get(name) or {}
+    data["connections"][name] = {"url": url, "token": str(cfg.write_token(name, secret)), "user": me["user"],
+                                 "project": old.get("project") if old.get("url") == url else None}
+    if data["default"] not in data["connections"]:
+        data["default"] = name
     cfg.save(data)
-    with Client(args.name) as c:
-        me = c.get("/v1/me")
-    return {"added": args.name, "url": entry["url"], "user": me["user"], "default": data["default"] == args.name}
+    return {"signed_in": name, "url": url, "user": me["user"], "default": data["default"] == name}
+
+
+def _logout(name: str | None) -> dict:
+    name, entry = cfg.connection(name)
+    revoked = False
+    try:
+        with Client(name, timeout=10) as c:
+            token_id = c.get("/v1/me").get("token_id")
+            if token_id:
+                c.request("DELETE", f"/v1/tokens/{token_id}")
+                revoked = True
+    except ContitextError:
+        pass
+    data = cfg.load()
+    data["connections"].pop(name, None)
+    Path(entry["token"]).unlink(missing_ok=True)
+    if data["default"] == name:
+        data["default"] = next(iter(data["connections"]), None)
+    cfg.save(data)
+    return {"signed_out": name, "token_revoked": revoked}
+
+
+def _selected(c: Client, args) -> str:
+    project = getattr(args, "project", None) or c.entry.get("project")
+    if not project:
+        raise ContitextError("no project selected. See them with contitext list, then: contitext use PROJECT")
+    return c.project_path(project)
 
 
 def _dispatch(c: Client, args):
-    action = (args.command, args.action)
-    if action == ("project", "list"):
+    command = args.command
+    if command == "list":
         return c.get("/v1/projects", params={"archived": args.archived, "trash": args.trash})
-    if action == ("project", "create"):
+    if command == "create":
         return c.post("/v1/projects", json={"name": args.project, "display_name": args.display_name})
-    if action == ("project", "import"):
+    if command == "use":
+        status = c.get(c.project_path(args.project))
+        data = cfg.load()
+        data["connections"][c.name]["project"] = status["full_name"]
+        cfg.save(data)
+        return status
+    if command == "status":
+        return c.get(_selected(c, args))
+    if command == "search":
+        return c.get(f"{_selected(c, args)}/search", params={"q": " ".join(args.words)})
+    if command in ("record", "checkpoint"):
+        kind = args.kind if command == "record" else "checkpoint"
+        return c.post(f"{_selected(c, args)}/events", json={"kind": kind, "text": " ".join(args.text),
+                                                              "agent": "terminal"})
+    if command == "handoff":
+        return c.post(f"{_selected(c, args)}/handoffs", json={
+            "summary": " ".join(args.summary), "next_action": args.next_action, "blockers": args.blocker,
+            "agent": "terminal"})
+    if command == "log":
+        return c.get(f"{_selected(c, args)}/events", params={"limit": args.limit, "kind": args.kind or []})
+    if command in ("archive", "unarchive"):
+        return c.post(f"{c.project_path(args.project)}/{command}")
+    if command == "delete":
+        return c.request("DELETE", c.project_path(args.project))
+    if command == "restore":
+        # Deleted projects are not resolvable by short name; the trash is always the caller's own.
+        name = args.project if "/" in args.project else f"{c.get('/v1/me')['user']}/{args.project}"
+        owner, _, project = name.partition("/")
+        return c.post(f"/v1/projects/{owner}/{project}/restore")
+    if command == "rename":
+        return c.request("PATCH", c.project_path(args.project), json={"display_name": args.display_name})
+    if command == "export":
+        base = c.project_path(args.project)
+        text = c.get(f"{base}/export")
+        output = args.output or Path(base.rsplit("/", 1)[1] + ".jsonl")
+        output.write_text(text)
+        return {"written_to": str(output), "entries": max(0, text.count("\n") - 1)}
+    if command == "import":
         return c.post("/v1/import", params={"name": args.as_name} if args.as_name else None,
                       content=args.file.read_bytes())
+    action = (command, args.action)
     if action == ("token", "list"):
         return c.get("/v1/tokens")
     if action == ("token", "create"):
@@ -192,36 +237,7 @@ def _dispatch(c: Client, args):
         return {**c.get("/v1/me"), "connection": c.name, "url": c.url}
     if action == ("account", "delete"):
         return c.request("DELETE", "/v1/account", json={"confirm": args.confirm})
-    if action == ("project", "restore"):
-        # Deleted projects are not resolvable by short name; the trash is always the caller's own.
-        me = c.get("/v1/me")["user"]
-        name = args.project if "/" in args.project else f"{me}/{args.project}"
-        owner, _, project = name.partition("/")
-        return c.post(f"/v1/projects/{owner}/{project}/restore")
     base = c.project_path(args.project)
-    if action[0] == "project":
-        if args.action in ("archive", "unarchive"):
-            return c.post(f"{base}/{args.action}")
-        if args.action == "delete":
-            return c.request("DELETE", base)
-        if args.action == "rename":
-            return c.request("PATCH", base, json={"display_name": args.display_name})
-        if args.action == "export":
-            text = c.get(f"{base}/export")
-            output = args.output or Path(base.rsplit("/", 1)[1] + ".jsonl")
-            output.write_text(text)
-            return {"written_to": str(output), "entries": max(0, text.count("\n") - 1)}
-    if action == ("context", "show"):
-        return c.get(base)
-    if action == ("context", "log"):
-        return c.get(f"{base}/events", params={"limit": args.limit, "kind": args.kind or []})
-    if action == ("context", "search"):
-        return c.get(f"{base}/search", params={"q": " ".join(args.query)})
-    if action == ("context", "record"):
-        return c.post(f"{base}/events", json={"kind": args.kind, "text": " ".join(args.text), "agent": "terminal"})
-    if action == ("context", "handoff"):
-        return c.post(f"{base}/handoffs", json={"summary": args.summary, "next_action": args.next_action,
-                                                "blockers": args.blocker, "agent": "terminal"})
     if action == ("share", "list"):
         return c.get(f"{base}/members")
     if action == ("share", "add"):
@@ -229,6 +245,5 @@ def _dispatch(c: Client, args):
     if action == ("share", "remove"):
         return c.request("DELETE", f"{base}/members/{args.user}")
     if action == ("share", "leave"):
-        me = c.get("/v1/me")["user"]
-        return c.request("DELETE", f"{base}/members/{me}")
-    raise Invalid(f"unknown command {' '.join(action)}")
+        return c.request("DELETE", f"{base}/members/{c.get('/v1/me')['user']}")
+    raise Invalid(f"unknown command {command}")

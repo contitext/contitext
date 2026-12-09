@@ -12,23 +12,7 @@
   "remotes": [
     {
       "type": "streamable-http",
-      "url": "https://api.contitext.com/mcp",
-      "headers": [
-        {
-          "name": "Authorization",
-          "description": "Bearer TOKEN, with a context token created at https://app.contitext.com",
-          "value": "Bearer {token}",
-          "isRequired": true,
-          "isSecret": true,
-          "variables": {
-            "token": {
-              "description": "A Contitext context token (ctx_...)",
-              "isRequired": true,
-              "isSecret": true
-            }
-          }
-        }
-      ]
+      "url": "https://api.contitext.com/mcp"
     }
   ]
 }

@@ -44,9 +44,6 @@ version = {attr = "contitext.__version__"}
 [tool.setuptools.packages.find]
 where = ["src"]
 
-[tool.setuptools.package-data]
-contitext = ["agent_protocol.md"]
-
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"

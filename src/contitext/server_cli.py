@@ -76,7 +76,8 @@ def run(args, emit) -> int:
         from contitext.api import create_app
         upgrade(url)
         factory = session_factory(engine_for(url))
-        uvicorn.run(create_app(factory), host=args.host, port=args.port, proxy_headers=True,
+        uvicorn.run(create_app(factory, public_url=os.environ.get("CONTITEXT_PUBLIC_URL"),
+                               authorization_server=os.environ.get("CONTITEXT_AUTHORIZATION_SERVER")), host=args.host, port=args.port, proxy_headers=True,
                     forwarded_allow_ips="*", log_level="info")
         return 0
     if args.action == "upgrade":

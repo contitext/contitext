@@ -40,13 +40,27 @@ Streamable HTTP at `/mcp` (stateless, JSON responses). Tools:
 | `project_list` | `include_archived` |
 | `project_create` | `name`, `display_name` |
 | `project_use` | `conversation_id`, `project`, `session_id` |
+| `project_archive` | `project`, `archived` (default true; false unarchives) |
 | `project_status` | `conversation_id` or `project` |
 | `context_search` | `query`, `conversation_id` or `project` |
 | `context_record` | `kind` (note, decision, question, checkpoint), `text`, `conversation_id` or `project`, optional `details`, `idempotency_key` |
 | `context_handoff` | `summary`, `next_action`, `conversation_id` or `project`, optional `completed`, `current`, `blockers` (lists), `idempotency_key` |
 
-A conversation id is `AGENT:SESSION_ID`. `project_use` remembers the project for
-that conversation on the server, so the other tools only need the conversation id.
+The agent makes one conversation id per conversation (`AGENT:RANDOM`).
+`project_use` remembers the project for that conversation on the server, so the
+other tools only need the conversation id. The server's MCP instructions teach
+agents the chat commands, so nothing is installed into the agent.
+
+### Signing in
+
+When the server is configured with `CONTITEXT_PUBLIC_URL` and
+`CONTITEXT_AUTHORIZATION_SERVER`, a request without a valid token gets
+`401` with `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource/mcp"`,
+and that document names the sign-in service (MCP authorization, RFC 9728).
+Contitext Cloud's panel is that service: agents register themselves (RFC 7591),
+the person signs in and clicks Allow, and the agent receives a `context` token
+(OAuth 2.1 with PKCE). `contitext login` does the same and asks for `manage`.
+Tokens issued this way are ordinary tokens: listed and revocable like any other.
 
 ## HTTP
 

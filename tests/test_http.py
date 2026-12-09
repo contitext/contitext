@@ -22,6 +22,24 @@ def test_version_and_auth(client, people):
     people.add("ann")
     assert client.get("/v1/me", headers=auth(people.tokens["ann"]["context"])).json()["user"] == "ann"
     assert client.post("/mcp", json={}).status_code == 401
+    # Without a sign-in service, agents are told only that a token is needed.
+    assert client.post("/mcp", json={}).headers["www-authenticate"] == "Bearer"
+    assert client.get("/.well-known/oauth-protected-resource/mcp").status_code == 404
+
+
+def test_agents_are_told_where_to_sign_in(factory):
+    from fastapi.testclient import TestClient
+    from contitext.api import create_app
+    app = create_app(factory, purge=False, public_url="https://api.example.com/",
+                     authorization_server="https://app.example.com")
+    with TestClient(app) as client:
+        challenge = client.post("/mcp", json={}).headers["www-authenticate"]
+        assert challenge == 'Bearer resource_metadata="https://api.example.com/.well-known/oauth-protected-resource/mcp"'
+        assert client.get("/v1/me").headers["www-authenticate"] == challenge
+        for path in ("/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource"):
+            metadata = client.get(path).json()
+            assert metadata["resource"] == "https://api.example.com/mcp"
+            assert metadata["authorization_servers"] == ["https://app.example.com"]
 
 
 def test_rest_flow(client, people):
@@ -60,6 +78,9 @@ def test_mcp_tools(client, people):
     assert [p["project"] for p in mcp(client, token, "project_list")] == ["demo"]
     assert "no project selected" in mcp(client, token, "context_record", conversation_id="other",
                                         kind="note", text="x")["error"]
+    assert mcp(client, token, "project_archive", project="demo")["state"] == "archived"
+    assert mcp(client, token, "project_list") == []
+    assert mcp(client, token, "project_archive", project="demo", archived=False)["state"] == "active"
     # A manage token cannot be used by agents only in the sense of scope; it still works over MCP.
     assert mcp(client, people.tokens["ann"]["manage"], "project_list")
 
@@ -83,7 +104,7 @@ def test_admin_acts_for_a_user(client, people):
     admin = auth(people.tokens["root"]["admin"])
     ann_id = client.get("/admin/users", headers=admin, params={"user": "ann"}).json()[0]["id"]
     acting = {**admin, "X-Contitext-Act-As": ann_id}
-    assert client.get("/v1/me", headers=acting).json() == {"user": "ann", "name": "Ann", "scope": "manage",
+    assert client.get("/v1/me", headers=acting).json() | {"token_id": None} == {"token_id": None, "user": "ann", "name": "Ann", "scope": "manage",
                                                             "admin": False}
     assert client.post("/v1/projects", headers=acting, json={"name": "p"}).json()["full_name"] == "ann/p"
     assert client.delete("/v1/projects/ann/p", headers=acting).json()["state"] == "deleted"
