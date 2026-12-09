@@ -23,6 +23,7 @@ from contitext.errors import ContitextError, Unauthorized
 
 log = logging.getLogger("contitext")
 _caller: ContextVar[Caller | None] = ContextVar("contitext_caller", default=None)
+ACT_AS = "x-contitext-act-as"
 MAX_IMPORT_BYTES = 64 * 1024 * 1024
 PURGE_INTERVAL_SECONDS = 3600
 
@@ -56,10 +57,11 @@ def create_app(factory: sessionmaker[Session], *, purge: bool = True) -> FastAPI
 
     async def call(request: Request, fn: Callable, *args, **kwargs):
         bearer = _bearer(request.headers)
+        act_as = request.headers.get(ACT_AS)
 
         def work():
             with transaction(factory) as session:
-                return fn(session, authenticate(session, bearer), *args, **kwargs)
+                return fn(session, authenticate(session, bearer, act_as), *args, **kwargs)
         return await anyio.to_thread.run_sync(work)
 
     @app.get("/version")
@@ -200,9 +202,11 @@ def create_app(factory: sessionmaker[Session], *, purge: bool = True) -> FastAPI
     async def export(request: Request, owner: str, name: str):
         bearer = _bearer(request.headers)
 
+        act_as = request.headers.get(ACT_AS)
+
         def collect():
             with transaction(factory) as session:
-                return list(service.export(session, authenticate(session, bearer), ref(owner, name)))
+                return list(service.export(session, authenticate(session, bearer, act_as), ref(owner, name)))
         lines = await anyio.to_thread.run_sync(collect)
         return StreamingResponse(iter(lines), media_type="application/x-ndjson",
                                  headers={"Content-Disposition": f'attachment; filename="{name}.jsonl"'})

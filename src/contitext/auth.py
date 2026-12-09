@@ -61,7 +61,26 @@ def caller_for(user: User, token: Token | None, scope: str | None = None) -> Cal
                   user.is_admin)
 
 
-def authenticate(session: Session, bearer: str | None) -> Caller:
+def authenticate(session: Session, bearer: str | None, act_as: str | None = None) -> Caller:
+    """The caller behind a bearer token.
+
+    An admin token may act for one user (``act_as`` is the user's id): the Cloud
+    panel does this for the person signed in to it. The result is that user with
+    manage scope; the audit log records the admin token."""
+    caller = _authenticate(session, bearer)
+    if act_as is None:
+        return caller
+    caller.require("admin")
+    try:
+        user = session.get(User, UUID(act_as))
+    except ValueError:
+        user = None
+    if user is None:
+        raise Unauthorized("the user to act for does not exist")
+    return Caller(user.id, user.handle, user.name, caller.token_id, "manage", None, user.is_admin)
+
+
+def _authenticate(session: Session, bearer: str | None) -> Caller:
     if not bearer:
         raise Unauthorized("a bearer token is required")
     now = datetime.now(timezone.utc)

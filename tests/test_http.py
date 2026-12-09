@@ -75,3 +75,18 @@ def test_admin_api(client, people):
     assert client.get("/admin/users", headers=admin, params={"subject": "kc|9"}).json()[0]["user"] == "jessy"
     assert client.delete(f"/admin/users/{user['id']}", headers=admin).json()["deleted"] == "jessy"
     assert client.get("/v1/me", headers=auth(token)).status_code == 401
+
+
+def test_admin_acts_for_a_user(client, people):
+    people.add("root", admin=True)
+    people.add("ann")
+    admin = auth(people.tokens["root"]["admin"])
+    ann_id = client.get("/admin/users", headers=admin, params={"user": "ann"}).json()[0]["id"]
+    acting = {**admin, "X-Contitext-Act-As": ann_id}
+    assert client.get("/v1/me", headers=acting).json() == {"user": "ann", "name": "Ann", "scope": "manage",
+                                                            "admin": False}
+    assert client.post("/v1/projects", headers=acting, json={"name": "p"}).json()["full_name"] == "ann/p"
+    assert client.delete("/v1/projects/ann/p", headers=acting).json()["state"] == "deleted"
+    # Only admin tokens may act for someone.
+    other = {**auth(people.tokens["ann"]["manage"]), "X-Contitext-Act-As": ann_id}
+    assert client.get("/v1/me", headers=other).status_code == 403
