@@ -18,8 +18,56 @@ def _cell(value) -> str:
     return str(value)
 
 
+def _is_event(value) -> bool:
+    return isinstance(value, dict) and "kind" in value and "payload" in value
+
+
+def _event(event: dict) -> str:
+    """One entry on one line: time, kind, text, who wrote it."""
+    payload = event["payload"] or {}
+    if event["kind"] == "handoff":
+        text = f"{payload.get('summary', '')} Next: {payload.get('next_action', '')}"
+    else:
+        text = payload.get("text") or json.dumps(payload, ensure_ascii=False)
+    who = event.get("author") or ""
+    if event.get("agent"):
+        who += f" via {event['agent']}"
+    when = (event.get("created_at") or "")[:16].replace("T", " ")
+    return f"{when}  {event['kind']:<10}  {text}  ({who})"
+
+
+def _context(c: dict) -> str:
+    """A project and where it stands: what an agent says after use or status."""
+    lines = [f"{c['full_name']} ({c['role']}, {c['state']}, {c['events']} entries)"]
+    handoff = c.get("latest_handoff")
+    if handoff:
+        p = handoff["payload"]
+        lines += ["", "Latest handoff: " + _event(handoff).split("  ", 1)[0] + f" by {handoff.get('author')}",
+                  f"  Summary: {p.get('summary', '')}"]
+        for label, key in (("Done", "completed"), ("Now", "current"), ("Blockers", "blockers")):
+            for item in p.get(key) or []:
+                lines.append(f"  {label}: {item}")
+        lines.append(f"  Next: {p.get('next_action', '')}")
+    else:
+        lines += ["", "No handoff yet."]
+    if c.get("since_handoff"):
+        lines += ["", "Since then:"] + [f"  {_event(e)}" for e in c["since_handoff"]]
+    if c.get("recent_decisions"):
+        lines += ["", "Recent decisions:"] + [f"  {_event(e)}" for e in c["recent_decisions"]]
+    return "\n".join(lines)
+
+
 def render(value) -> str:
-    """Plain text for people: lists of records as a table, records as `key: value` lines."""
+    """Plain text for people: entries one per line, a project with its handoff, other
+    lists of records as a table and records as `key: value` lines."""
+    if isinstance(value, dict) and "latest_handoff" in value:
+        return _context(value)
+    if _is_event(value):
+        return ("Already recorded: " if value.get("duplicate") else "Saved: ") + _event(value)
+    if isinstance(value, list) and value and all(_is_event(v) for v in value):
+        return "\n".join(_event(v) for v in value)
+    if isinstance(value, dict) and isinstance(value.get("events"), list) and all(_is_event(v) for v in value["events"]):
+        return "\n".join(_event(v) for v in value["events"]) or "(none)"
     if isinstance(value, list):
         if not value:
             return "(none)"

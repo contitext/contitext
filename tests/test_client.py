@@ -100,3 +100,23 @@ def test_chat_and_terminal_have_the_same_commands():
     assert sorted(set(listed) - {"help"}) == sorted(CHAT)
     commands = cli.parser()._subparsers._group_actions[0].choices
     assert set(CHAT) <= set(commands)
+
+
+def test_terminal_output_is_readable():
+    from contitext.cli import render
+    decision = {"id": "1", "kind": "decision", "payload": {"text": "Use a light theme"}, "author": "Jessy",
+                "agent": "codex", "created_at": "2026-12-09T15:29:23.620293+00:00", "imported": False}
+    handoff = {"id": "2", "kind": "handoff", "author": "Jessy", "agent": "terminal",
+               "created_at": "2026-12-09T15:50:24+00:00", "imported": False,
+               "payload": {"summary": "Navigation sketch done", "next_action": "Confirm the search box",
+                           "completed": [], "current": [], "blockers": []}}
+    context = {"project": "proj", "full_name": "jessy/proj", "role": "owner", "state": "active", "events": 6,
+               "latest_handoff": handoff, "since_handoff": [decision], "recent_decisions": [decision]}
+    text = render(context)
+    assert text.startswith("jessy/proj (owner, active, 6 entries)")
+    assert "Summary: Navigation sketch done" in text and "Next: Confirm the search box" in text
+    assert "2026-12-09 15:29  decision    Use a light theme  (Jessy via codex)" in text
+    assert "{" not in text
+    assert render([decision, handoff]).splitlines()[1].endswith(
+        "Navigation sketch done Next: Confirm the search box  (Jessy via terminal)")
+    assert render(decision).startswith("Saved: 2026-12-09 15:29  decision")
