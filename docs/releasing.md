@@ -35,7 +35,16 @@ The `publish` workflow (its file name is what PyPI trusts) then tests the tagged
 
 Homebrew is not part of each release. When a release has proven stable, run the
 **homebrew** workflow by hand with its version; it opens a pull request on
-`jessysw/homebrew-tap`.
+`jessysw/homebrew-tap`. Run it at least a day after the PyPI upload: Homebrew
+resolves Python packages only from uploads more than a day old, so before that it
+fails with "Unable to determine dependencies".
+
+Homebrew 6 installs only from taps you trust, so people install with:
+
+```sh
+brew trust jessysw/tap
+brew install jessysw/tap/contitext
+```
 
 Secrets and settings the workflows rely on:
 
