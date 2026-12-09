@@ -1,0 +1,182 @@
+from datetime import timedelta
+
+import pytest
+from sqlalchemy import select, update
+
+from contitext import service
+from contitext.db import transaction
+from contitext.errors import Conflict, Forbidden, Invalid, NotFound, Unauthorized
+from contitext.models import Event, Project
+
+
+def do(factory, fn, *args, **kwargs):
+    with transaction(factory) as session:
+        return fn(session, *args, **kwargs)
+
+
+def test_create_list_and_short_names(factory, people):
+    people.add("ann"), people.add("bob")
+    ann, bob = people.caller("ann"), people.caller("bob")
+    created = do(factory, service.create_project, ann, "contitext", "Contitext")
+    assert created["project"] == "contitext" and created["full_name"] == "ann/contitext"
+    with pytest.raises(Conflict):
+        do(factory, service.create_project, ann, "contitext")
+    do(factory, service.create_project, bob, "contitext")
+    do(factory, service.share, ann, "contitext", "bob", "writer")
+    # bob's own project wins for the short name; ann's is ann/contitext to him.
+    assert do(factory, service.status, bob, "contitext")["full_name"] == "bob/contitext"
+    assert do(factory, service.status, bob, "ann/contitext")["project"] == "ann/contitext"
+    assert [p["project"] for p in do(factory, service.list_projects, bob)] == ["contitext", "ann/contitext"]
+
+
+def test_ambiguous_short_name_lists_choices(factory, people):
+    for h in ("ann", "bob", "cat"):
+        people.add(h)
+    ann, bob, cat = (people.caller(h) for h in ("ann", "bob", "cat"))
+    for owner in (ann, bob):
+        do(factory, service.create_project, owner, "site")
+        do(factory, service.share, owner, "site", "cat", "reader")
+    with pytest.raises(Conflict) as error:
+        do(factory, service.status, cat, "site")
+    assert error.value.details["choices"] == ["ann/site", "bob/site"]
+
+
+def test_roles_and_scopes(factory, people):
+    people.add("ann"), people.add("bob")
+    ann = people.caller("ann")
+    do(factory, service.create_project, ann, "p")
+    do(factory, service.share, ann, "p", "bob", "reader")
+    bob = people.caller("bob", "context")
+    assert do(factory, service.status, bob, "ann/p")["role"] == "reader"
+    with pytest.raises(Forbidden):
+        do(factory, service.record, bob, "ann/p", "note", "hi")
+    with pytest.raises(Forbidden):  # context tokens cannot delete or share
+        do(factory, service.delete_project, people.caller("ann", "context"), "p")
+    with pytest.raises(Forbidden):
+        do(factory, service.share, people.caller("ann", "context"), "p", "bob", "writer")
+    do(factory, service.unshare, ann, "p", "bob")
+    with pytest.raises(NotFound):
+        do(factory, service.status, bob, "ann/p")
+
+
+def test_record_handoff_status_search_events(factory, people):
+    people.add("ann")
+    ann = people.caller("ann", "context")
+    do(factory, service.create_project, ann, "p")
+    do(factory, service.record, ann, "p", "decision", "Use PostgreSQL 18")
+    do(factory, service.handoff, ann, "p", "Schema done", "Write the API", completed=["schema"], blockers=[])
+    do(factory, service.record, ann, "p", "question", "Which port?")
+    again = do(factory, service.record, ann, "p", "note", "once", idempotency_key="k1")
+    assert do(factory, service.record, ann, "p", "note", "once", idempotency_key="k1")["id"] == again["id"]
+    status = do(factory, service.status, ann, "p")
+    assert status["latest_handoff"]["payload"]["next_action"] == "Write the API"
+    assert [e["payload"]["text"] for e in status["since_handoff"]] == ["Which port?", "once"]
+    assert status["recent_decisions"][0]["payload"]["text"] == "Use PostgreSQL 18"
+    assert status["events"] == 4
+    assert [e["kind"] for e in do(factory, service.search, ann, "p", "postgresql 18")] == ["decision"]
+    page = do(factory, service.events, ann, "p", limit=3)
+    assert len(page["events"]) == 3 and page["next"]
+    assert len(do(factory, service.events, ann, "p", limit=3, before=page["next"])["events"]) == 1
+    with pytest.raises(Invalid):
+        do(factory, service.record, ann, "p", "handoff", "use context_handoff")
+
+
+def test_conversation_binding(factory, people):
+    people.add("ann")
+    ann = people.caller("ann", "context")
+    assert do(factory, service.conversation_status, ann, "conv-1")["bound"] is False
+    do(factory, service.create_project, ann, "p")
+    do(factory, service.use, ann, "conv-1", "p")
+    assert do(factory, service.conversation_status, ann, "conv-1")["full_name"] == "ann/p"
+    assert do(factory, service.project_for, ann, "conv-1", None) == "ann/p"
+    with pytest.raises(Invalid):
+        do(factory, service.project_for, ann, "conv-2", None)
+
+
+def test_archive_trash_restore_purge(factory, people):
+    people.add("ann")
+    ann = people.caller("ann")
+    do(factory, service.create_project, ann, "p")
+    do(factory, service.use, ann, "c", "p")
+    do(factory, service.set_archived, ann, "p", True)
+    with pytest.raises(Forbidden):
+        do(factory, service.record, ann, "p", "note", "x")
+    assert do(factory, service.list_projects, ann) == []
+    assert len(do(factory, service.list_projects, ann, archived=True)) == 1
+    do(factory, service.set_archived, ann, "p", False)
+    deleted = do(factory, service.delete_project, ann, "p")
+    assert deleted["state"] == "deleted" and deleted["purge_after"]
+    assert do(factory, service.conversation_status, ann, "c")["bound"] is False
+    with pytest.raises(NotFound):
+        do(factory, service.status, ann, "p")
+    assert [p["project"] for p in do(factory, service.list_projects, ann, trash=True)] == ["p"]
+    do(factory, service.restore_project, ann, "p")
+    do(factory, service.delete_project, ann, "p")
+    with transaction(factory) as session:
+        session.execute(update(Project).values(purge_after=service.now() - timedelta(seconds=1)))
+    assert do(factory, service.purge_expired) == 1
+    assert do(factory, service.list_projects, ann, trash=True) == []
+
+
+def test_tokens_limited_to_projects_and_revocation(factory, people):
+    from contitext.auth import authenticate
+    people.add("ann")
+    ann = people.caller("ann")
+    do(factory, service.create_project, ann, "a")
+    do(factory, service.create_project, ann, "b")
+    token = do(factory, service.create_token, ann, "laptop", "context", projects=["a"])
+    limited = do(factory, authenticate, token["token"])
+    assert [p["project"] for p in do(factory, service.list_projects, limited)] == ["a"]
+    with pytest.raises(NotFound):
+        do(factory, service.status, limited, "b")
+    with pytest.raises(Forbidden):
+        do(factory, service.create_project, limited, "c")
+    do(factory, service.revoke_token, ann, token["id"])
+    with pytest.raises(Unauthorized):
+        do(factory, authenticate, token["token"])
+
+
+def test_export_import_roundtrip(factory, people):
+    people.add("ann"), people.add("bob")
+    ann = people.caller("ann")
+    do(factory, service.create_project, ann, "p", "P")
+    do(factory, service.record, ann, "p", "note", "first")
+    do(factory, service.handoff, ann, "p", "s", "n")
+    lines = do(factory, lambda s, c, r: list(service.export(s, c, r)), ann, "p")
+    bob = people.caller("bob")
+    result = do(factory, service.import_project, bob, lines)
+    assert result["full_name"] == "bob/p" and result["imported_events"] == 2
+    status = do(factory, service.status, bob, "p")
+    assert status["latest_handoff"]["author"] == "Ann" and status["latest_handoff"]["imported"]
+    with pytest.raises(Conflict):
+        do(factory, service.import_project, bob, lines)
+    assert do(factory, service.import_project, bob, lines, name="p2")["imported_events"] == 2
+
+
+def test_delete_account_keeps_entries_elsewhere(factory, people):
+    people.add("ann"), people.add("bob")
+    ann, bob = people.caller("ann"), people.caller("bob")
+    do(factory, service.create_project, ann, "shared")
+    do(factory, service.share, ann, "shared", "bob", "writer")
+    do(factory, service.create_project, bob, "mine")
+    do(factory, service.record, bob, "ann/shared", "note", "from bob")
+    with pytest.raises(Invalid):
+        do(factory, service.delete_account, bob, "nope")
+    assert do(factory, service.delete_account, bob, "bob") == {"deleted": "bob", "projects_erased": 1}
+    entry = do(factory, service.status, ann, "shared")["since_handoff"][0]
+    assert entry["author"] == "Bob"
+
+
+def test_admin_users_and_tokens(factory, people):
+    people.add("root", admin=True)
+    admin = people.caller("root", "admin")
+    user = do(factory, service.create_user, admin, "Jessy Wang", email="jessy@example.com", subject="kc|1")
+    assert user["user"] == "jessy"
+    assert do(factory, service.create_user, admin, "Other", subject="kc|1")["id"] == user["id"]
+    assert do(factory, service.create_user, admin, "J", email="jessy@example.org")["user"] == "jessy-2"
+    token = do(factory, service.admin_issue, admin, user["id"], "panel", "manage", expires_seconds=600)
+    assert token["scope"] == "manage" and token["expires_at"]
+    with pytest.raises(Forbidden):
+        do(factory, service.find_users, people.caller("root", "manage"))
+    with pytest.raises(Forbidden):
+        do(factory, service.admin_issue, admin, user["id"], "x", "admin")

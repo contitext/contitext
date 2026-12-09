@@ -1,3 +1,3 @@
-"""PostgreSQL-backed Contitext service."""
+"""Shared project context for AI agents."""
 
-__version__ = "0.13.0"
+__version__ = "0.20.0"

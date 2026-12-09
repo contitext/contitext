@@ -1,7 +1,0 @@
-Server status: 0 failed checks, warnings present
-Version       0.12.0
-Build commit  abc123
-Installation  pip
-Update check  disabled
-OK Database: Database reachable
-! 3 undeliverable writes. Inspect: contitext connection check

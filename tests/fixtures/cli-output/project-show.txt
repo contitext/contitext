@@ -1,9 +1,0 @@
-local · team/launch: OK
-Workspace: team
-Display name: Launch coordination and deployment checklist
-Status: active
-Access:
-PRINCIPAL_ID                          ROLE
-00000000-0000-4000-8000-000000000001  owner
-1 acces
-Full details: add --json.

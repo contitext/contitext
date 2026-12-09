@@ -1,161 +1,101 @@
-"""Local bearer-token authentication and project authorization."""
+"""Bearer tokens: issue, hash, authenticate.
 
+A token belongs to one user and has one scope:
+
+- ``context``: what agents need — list, create and use projects, read and write context.
+- ``manage``: everything ``context`` can do, plus sharing, renaming, deleting,
+  tokens, import and deleting the account. For the person, not for agents.
+- ``admin``: the instance's user administration (``/admin``), for the server's
+  operator or the Cloud panel.
+"""
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 import hashlib
-import hmac
-import json
-from types import MappingProxyType
-from typing import Any, Mapping
+import secrets
 from uuid import UUID
 
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from contitext.errors import Forbidden, Invalid, Unauthorized
+from contitext.models import Token, User
+
+SCOPES = ("context", "manage", "admin")
+PREFIX = "ctx_"
 
 
-class AuthenticationError(RuntimeError):
-    """Raised when a bearer credential is absent or unknown."""
+def digest(token: str) -> bytes:
+    return hashlib.sha256(token.encode()).digest()
 
 
-class ProjectNotFoundError(RuntimeError):
-    """Used for both unknown and unauthorized projects."""
-
-
-class GrantDeniedError(RuntimeError):
-    """An authenticated grant does not permit this operation."""
-
-
-GRANT_OPERATIONS = frozenset({
-    "project_list", "project_create", "project_bind", "project_current",
-    "context_get", "context_search", "context_record", "context_handoff", "export", "project_import",
-})
+def new_token() -> str:
+    return PREFIX + secrets.token_urlsafe(32)
 
 
 @dataclass(frozen=True)
-class PrincipalIdentity:
-    principal_id: UUID
+class Caller:
+    user_id: UUID
+    handle: str
     name: str
-    workspace_ids: frozenset[UUID] | None = None
-    operations: frozenset[str] | None = None
-    credential_id: UUID | None = None
-    credential_kind: str = 'config'
-    authorization_policy: str = 'legacy-v1'
+    token_id: UUID | None
+    scope: str
     project_ids: frozenset[UUID] | None = None
-    resource: str | None = None
-    purpose: str = "context"
+    is_admin: bool = False
 
-    def require_operation(self, operation: str) -> None:
-        if self.operations is not None and operation not in self.operations:
-            raise GrantDeniedError("credential does not permit this operation")
+    def require(self, scope: str) -> None:
+        allowed = {"context": ("context", "manage"), "manage": ("manage",), "admin": ("admin",)}[scope]
+        if self.scope not in allowed:
+            raise Forbidden(f"this needs a {scope} token; this one is {self.scope}",
+                            needed_scope=scope)
 
-
-def require_context(identity):
-    if identity.purpose != 'context':
-        raise GrantDeniedError('human management credentials cannot access context or MCP; use a separate context credential')
-    return identity
+    def may_use(self, project_id: UUID) -> bool:
+        return self.project_ids is None or project_id in self.project_ids
 
 
-def credential_identity(principal, credential, *, kind='database', resource=None):
-    """Only authenticators call this with a verified live credential/grant row."""
-    return PrincipalIdentity(principal.id,principal.name,
-        frozenset(UUID(v) for v in credential.workspace_ids) if credential.workspace_ids is not None else None,
-        frozenset(credential.operations) if credential.operations is not None else None,
-        credential.id,kind,credential.authorization_policy,
-        frozenset(UUID(v) for v in credential.project_ids) if credential.project_ids is not None else None, resource, credential.purpose)
+def caller_for(user: User, token: Token | None, scope: str | None = None) -> Caller:
+    return Caller(user.id, user.handle, user.name, token.id if token else None,
+                  token.scope if token else (scope or "manage"),
+                  frozenset(token.project_ids) if token and token.project_ids is not None else None,
+                  user.is_admin)
 
 
-@dataclass(frozen=True)
-class _StoredCredential:
-    token_hash: bytes
-    identity: PrincipalIdentity
+def authenticate(session: Session, bearer: str | None) -> Caller:
+    if not bearer:
+        raise Unauthorized("a bearer token is required")
+    now = datetime.now(timezone.utc)
+    row = session.execute(select(Token, User).join(User, User.id == Token.user_id)
+                          .where(Token.token_hash == digest(bearer))).one_or_none()
+    if row is None:
+        raise Unauthorized("unknown token")
+    token, user = row
+    if token.revoked_at is not None:
+        raise Unauthorized("this token was revoked")
+    if token.expires_at is not None and token.expires_at <= now:
+        raise Unauthorized("this token has expired")
+    if token.scope == "admin" and not user.is_admin:
+        raise Unauthorized("admin token for a user who is no longer an admin")
+    if token.last_used_at is None or now - token.last_used_at > timedelta(minutes=5):
+        session.execute(update(Token).where(Token.id == token.id).values(last_used_at=now))
+    return caller_for(user, token)
 
 
-class TokenStore:
-    """In-memory bearer map retaining hashes only.
-
-    Used to read a legacy CONTITEXT_AUTH_TOKENS map during
-    ``credential import-config`` and as an in-process resolver in tests. A
-    running service never authenticates against it.
-    """
-
-    def __init__(self, credentials: Mapping[bytes, PrincipalIdentity]) -> None:
-        self._credentials = MappingProxyType(dict(credentials))
-
-    @classmethod
-    def from_json(cls, raw: str) -> "TokenStore":
-        try:
-            parsed: Any = json.loads(raw)
-        except json.JSONDecodeError as exc:
-            raise AuthenticationError("invalid CONTITEXT_AUTH_TOKENS JSON") from exc
-        if not isinstance(parsed, dict) or not parsed:
-            raise AuthenticationError("at least one local bearer credential is required")
-
-        credentials: dict[bytes, PrincipalIdentity] = {}
-        for plaintext, details in parsed.items():
-            if not isinstance(plaintext, str) or not plaintext:
-                raise AuthenticationError("bearer credentials must be non-empty strings")
-            if not isinstance(details, dict):
-                raise AuthenticationError("credential metadata must be an object")
-            try:
-                identity = PrincipalIdentity(
-                    principal_id=UUID(str(details["principal_id"])),
-                    name=str(details["name"]),
-                )
-            except (KeyError, ValueError) as exc:
-                raise AuthenticationError("credential metadata requires principal_id and name") from exc
-            digest = hashlib.sha256(plaintext.encode("utf-8")).digest()
-            if digest in credentials:
-                raise AuthenticationError("duplicate bearer credential")
-            credentials[digest] = identity
-        return cls(credentials)
-
-    def resolve(self, bearer_token: str) -> PrincipalIdentity:
-        candidate = hashlib.sha256(bearer_token.encode("utf-8")).digest()
-        for digest, identity in self._credentials.items():
-            if hmac.compare_digest(candidate, digest):
-                return identity
-        raise AuthenticationError("invalid bearer credential")
-
-    def __repr__(self) -> str:
-        return f"TokenStore(credentials={len(self._credentials)}, plaintext=redacted)"
-
-    def hashed_credentials(self):
-        """Trusted migration input; never includes plaintext tokens."""
-        return tuple(self._credentials.items())
-
-
-ROLE_LEVEL = {"reader": 1, "writer": 2, "owner": 3}
-
-
-def require_project_access(
-    session: Session,
-    principal_id: UUID,
-    project_id: str,
-    minimum_role: str = "reader",
-) -> str:
-    """Return the granted role or raise the non-enumerating not-found error."""
-    from contitext.namespaces import ProjectResolver
-    return ProjectResolver().resolve(session, principal_id, project_id, minimum_role).role
-
-
-def active_principal(session, principal_id, *, required=True, lock=True):
-    """Fence erasure for a transaction, including already-resolved identities.
-
-    SHARE (not KEY SHARE) conflicts with the erased_at update. Take this before
-    credential, membership, workspace or project locks. Read-only snapshots may
-    use lock=False: they represent authorization at their snapshot's start.
-    """
-    from sqlalchemy import select
-    from contitext.models import Principal
-    statement = select(Principal).where(Principal.id == principal_id)
-    if lock:
-        statement = statement.with_for_update(read=True)
-    item = session.scalar(statement.execution_options(populate_existing=True))
-    if item is None and required:
-        raise AuthenticationError("authenticated principal is not provisioned")
-    if item is not None and item.erased_at is not None:
-        raise AuthenticationError("principal is erased")
-    if item is not None and item.deletion_requested_at is not None:
-        raise AuthenticationError("account deletion is pending; contact the operator to cancel within the cancellation window")
-    return item
+def issue(session: Session, user: User, name: str, scope: str, *, project_ids=None,
+          expires_at: datetime | None = None, secret: str | None = None) -> tuple[Token, str]:
+    name = name.strip()
+    if not name:
+        raise Invalid("a token needs a name")
+    if scope not in SCOPES:
+        raise Invalid(f"scope must be one of {', '.join(SCOPES)}")
+    if scope == "admin" and not user.is_admin:
+        raise Forbidden("only an admin user can hold an admin token")
+    if expires_at is not None and expires_at <= datetime.now(timezone.utc):
+        raise Invalid("expiry must be in the future")
+    secret = secret or new_token()
+    token = Token(user_id=user.id, name=name, token_hash=digest(secret), scope=scope,
+                  project_ids=sorted(project_ids) if project_ids is not None else None,
+                  expires_at=expires_at)
+    session.add(token)
+    session.flush()
+    return token, secret

@@ -1,3 +1,0 @@
-NAME      DEFAULT  ADDRESS  ACCOUNT
-personal  yes      ssh hub  jessy
-1 connection

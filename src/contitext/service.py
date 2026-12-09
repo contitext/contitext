@@ -1,171 +1,615 @@
-"""Transport-independent Contitext application service."""
+"""Everything Contitext does, independent of MCP, REST or the terminal.
 
+Every function takes a database session and the authenticated caller. Access is
+one rule: the caller's token scope allows the action, the token is not limited
+to other projects, and the caller is a member of the project with a role high
+enough for it.
+"""
 from __future__ import annotations
 
-import os
-from pathlib import Path
+from datetime import datetime, timedelta, timezone
+import json
+import re
+from typing import Iterable, Iterator
+from uuid import UUID, uuid4
 
-from contitext.auth import PrincipalIdentity
-from typing import Any
+from sqlalchemy import delete, func, or_, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
 
-from contitext.repository import Repository
-from contitext.schemas import (
-    BindProjectRequest,
-    AccessibleProject,
-    CreateProjectRequest,
-    ProjectListPage,
-    ContextSearchPage,
-    ContextEventResult,
-    EventKind,
-    HandoffRequest,
-    ProjectContext,
-    EventMetadata,
-    AssemblyOptions,
-    AssembledContext,
-    ProjectBinding,
-    ProjectionResult,
-    RecordContextRequest,
-    StoreContextEventRequest,
-)
+from contitext.auth import Caller, issue
+from contitext.errors import Conflict, Forbidden, Invalid, NotFound
+from contitext.models import AuditEntry, Binding, Event, Member, Project, Token, User
+
+ROLES = {"reader": 1, "writer": 2, "owner": 3}
+RECORD_KINDS = ("note", "decision", "question", "checkpoint")
+KINDS = (*RECORD_KINDS, "handoff")
+TRASH_DAYS = 30
+MAX_PAYLOAD_BYTES = 64 * 1024
+NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
+HANDLE = re.compile(r"[a-z0-9][a-z0-9-]{0,38}")
+EXPORT_FORMAT = "contitext-project-v1"
 
 
-class ProjectionUnavailableError(RuntimeError):
-    pass
+def now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
-class WriterFencedError(RuntimeError):
-    pass
+def _audit(session: Session, caller: Caller | None, action: str, target: str | None = None, **detail) -> None:
+    session.add(AuditEntry(user_id=caller.user_id if caller else None, token_id=caller.token_id if caller else None,
+                           action=action, target=target, detail=detail or None))
 
 
-class ContextService:
-    def __init__(
-        self,
-        repository: Repository,
-        projector: Any | None = None,
-        writer_fence_file: str | Path | None = None,
-    ) -> None:
-        self._repository = repository
-        self._projector = projector
-        configured_fence = writer_fence_file or os.environ.get(
-            "CONTITEXT_WRITER_FENCE_FILE"
-        )
-        self._writer_fence_file = Path(configured_fence) if configured_fence else None
+# ---------------------------------------------------------------- references
 
-    def _require_writers_unfenced(self) -> None:
-        if self._writer_fence_file is not None and self._writer_fence_file.exists():
-            raise WriterFencedError("context-service writers are fenced for database maintenance")
-
-    def ready(self) -> bool:
-        return self._repository.ready()
-
-    def list_projects(
-        self, principal: PrincipalIdentity, *, limit: int = 100, cursor: str | None = None,
-    ) -> ProjectListPage:
-        return self._repository.list_projects(principal, limit=limit, cursor=cursor)
-
-    def create_project(
-        self, principal: PrincipalIdentity, request: CreateProjectRequest,
-    ) -> AccessibleProject:
-        self._require_writers_unfenced()
-        validated = CreateProjectRequest.model_validate(request, from_attributes=True)
-        return self._repository.create_project(principal, validated)
-
-    def bind_project(
-        self,
-        principal: PrincipalIdentity,
-        request: BindProjectRequest,
-    ) -> ProjectBinding:
-        self._require_writers_unfenced()
-        return self._repository.bind_project(principal, request)
-
-    def current_project(
-        self,
-        principal: PrincipalIdentity,
-        scope_id: str,
-    ) -> ProjectBinding:
-        return self._repository.current_project(principal, scope_id)
-
-    def record_context(
-        self,
-        principal: PrincipalIdentity,
-        request: RecordContextRequest,
-    ) -> ContextEventResult:
-        self._require_writers_unfenced()
-        validated = RecordContextRequest.model_validate(request, from_attributes=True)
-        return self._repository.record_context(principal, validated)
-
-    def get_context(
-        self,
-        principal: PrincipalIdentity,
-        project_id: str,
-        *, task_id: str | None = None, token_budget: int | None = None,
-    ) -> ProjectContext | AssembledContext:
-        if task_id is not None or token_budget is not None:
-            options = AssemblyOptions(task_id=task_id, token_budget=4000 if token_budget is None else token_budget)
-            return self._repository.assemble_context(principal, project_id, options)
-        return self._repository.get_context(principal, project_id)
-
-    def search_context(
-        self,
-        principal: PrincipalIdentity,
-        project_id: str,
-        query: str,
-        *,
-        limit: int = 20,
-        cursor: str | None = None,
-    ) -> ContextSearchPage:
-        return self._repository.search_context(
-            principal, project_id, query, limit=limit, cursor=cursor
-        )
-
-    def list_events(self, principal: PrincipalIdentity, project_id: str, *, limit: int = 20,
-                    cursor: str | None = None, kinds: list[str] | None = None):
-        return self._repository.list_events(principal, project_id, limit=limit, cursor=cursor, kinds=kinds)
-
-    def create_handoff(
-        self,
-        principal: PrincipalIdentity,
-        request: HandoffRequest,
-    ) -> ContextEventResult:
-        self._require_writers_unfenced()
-        return self._repository.record_context(
-            principal,
-            StoreContextEventRequest(
-                project_id=request.project_id,
-                scope_id=request.scope_id,
-                session_id=request.session_id,
-                agent_id=request.agent_id,
-                source_kind=request.source_kind,
-                source_id=request.source_id,
-                event_kind=EventKind.handoff,
-                event_metadata=request.event_metadata,
-                payload={
-                    "summary": request.summary,
-                    "next_action": request.next_action,
-                    "completed": request.completed,
-                    "current": request.current,
-                    "blockers": request.blockers,
-                },
-                idempotency_key=request.idempotency_key,
-                expected_binding_updated_at=request.expected_binding_updated_at,
-            ),
-        )
-
-    def project_context(
-        self,
-        principal: PrincipalIdentity,
-        project_id: str,
-    ) -> ProjectionResult:
-        self._require_writers_unfenced()
-        if self._projector is None:
-            raise ProjectionUnavailableError("projection is not configured")
-        return self._projector.project(principal, project_id)
+def _split(reference: str) -> tuple[str | None, str]:
+    reference = (reference or "").strip()
+    owner, _, name = reference.rpartition("/")
+    if owner and not HANDLE.fullmatch(owner) or not NAME.fullmatch(name):
+        raise Invalid(f"not a project name: {reference!r}. Use NAME or OWNER/NAME "
+                      "(lower-case letters, digits, '.', '_' and '-').")
+    return owner or None, name
 
 
-    def audit_project(self, principal, project_id, *, limit=100, cursor=None):
-        from contitext.audit_views import AuditReader
-        return AuditReader(self._repository._session_factory).project(principal, project_id, limit=limit, cursor=cursor)
+def reference(project: Project, owner_handle: str, caller: Caller) -> str:
+    """How the caller names this project: just NAME for their own, OWNER/NAME otherwise."""
+    return project.name if project.owner_id == caller.user_id else f"{owner_handle}/{project.name}"
 
-    def audit_workspace(self, principal, workspace, *, limit=100, cursor=None):
-        from contitext.audit_views import AuditReader
-        return AuditReader(self._repository._session_factory).workspace(principal, workspace, limit=limit, cursor=cursor)
+
+def _visible(caller: Caller, *, states=("active", "archived")):
+    query = (select(Project, Member.role, User.handle)
+             .join(Member, (Member.project_id == Project.id) & (Member.user_id == caller.user_id))
+             .join(User, User.id == Project.owner_id)
+             .where(Project.state.in_(states)))
+    if caller.project_ids is not None:
+        query = query.where(Project.id.in_(caller.project_ids))
+    return query
+
+
+def resolve(session: Session, caller: Caller, ref: str, *, role: str = "reader",
+            states=("active", "archived"), lock: bool = False) -> tuple[Project, str, str]:
+    """The project the caller means, its owner's handle and the caller's role."""
+    owner, name = _split(ref)
+    query = _visible(caller, states=states).where(Project.name == name)
+    if owner:
+        query = query.where(User.handle == owner)
+    if lock:
+        query = query.with_for_update(of=Project)
+    rows = session.execute(query).all()
+    if not owner and len(rows) > 1:
+        own = [row for row in rows if row[0].owner_id == caller.user_id]
+        if own:
+            rows = own
+        else:
+            choices = sorted(f"{handle}/{project.name}" for project, _, handle in rows)
+            raise Conflict(f"{name!r} matches several projects; say which: {', '.join(choices)}",
+                           choices=choices)
+    if not rows:
+        raise NotFound(f"no project {ref!r} that you can use")
+    project, member_role, handle = rows[0]
+    if ROLES[member_role] < ROLES[role]:
+        raise Forbidden(f"you are a {member_role} of {ref!r}; this needs {role}")
+    return project, handle, member_role
+
+
+def describe(project: Project, handle: str, role: str, caller: Caller) -> dict:
+    return {"project": reference(project, handle, caller), "full_name": f"{handle}/{project.name}",
+            "display_name": project.display_name, "owner": handle, "role": role, "state": project.state,
+            "created_at": project.created_at.isoformat() if project.created_at else None,
+            "purge_after": project.purge_after.isoformat() if project.purge_after else None}
+
+
+# ------------------------------------------------------------------ projects
+
+def list_projects(session: Session, caller: Caller, *, archived: bool = False, trash: bool = False) -> list[dict]:
+    caller.require("context")
+    states = ("deleted",) if trash else ("active", "archived") if archived else ("active",)
+    query = _visible(caller, states=states).order_by(User.handle != caller.handle, User.handle, Project.name)
+    if trash:
+        query = query.where(Project.owner_id == caller.user_id)
+    return [describe(p, h, r, caller) for p, r, h in session.execute(query)]
+
+
+def create_project(session: Session, caller: Caller, name: str, display_name: str | None = None) -> dict:
+    caller.require("context")
+    if caller.project_ids is not None:
+        raise Forbidden("this token is limited to some projects and cannot create new ones")
+    owner, name = _split(name)
+    if owner and owner != caller.handle:
+        raise Forbidden("you can only create projects under your own name")
+    exists = session.scalar(select(Project).where(Project.owner_id == caller.user_id, Project.name == name))
+    if exists is not None:
+        where = " (it is in the trash; restore it or pick another name)" if exists.state == "deleted" else ""
+        raise Conflict(f"you already have a project named {name!r}{where}")
+    project = Project(owner_id=caller.user_id, name=name, display_name=(display_name or name).strip() or name)
+    session.add(project)
+    session.flush()
+    session.add(Member(project_id=project.id, user_id=caller.user_id, role="owner"))
+    _audit(session, caller, "project.create", f"{caller.handle}/{name}")
+    session.flush()
+    return describe(project, caller.handle, "owner", caller)
+
+
+def rename(session: Session, caller: Caller, ref: str, display_name: str) -> dict:
+    caller.require("manage")
+    project, handle, role = resolve(session, caller, ref, role="owner", lock=True)
+    if not display_name.strip():
+        raise Invalid("the display name cannot be empty")
+    project.display_name = display_name.strip()
+    _audit(session, caller, "project.rename", f"{handle}/{project.name}", display_name=project.display_name)
+    return describe(project, handle, role, caller)
+
+
+def set_archived(session: Session, caller: Caller, ref: str, archived: bool) -> dict:
+    """Archived projects are read-only and hidden from the default list. Reversible."""
+    caller.require("context")
+    project, handle, role = resolve(session, caller, ref, role="owner", lock=True)
+    target = "archived" if archived else "active"
+    if project.state != target:
+        project.state, project.state_changed_at = target, now()
+        _audit(session, caller, "project.archive" if archived else "project.unarchive", f"{handle}/{project.name}")
+    return describe(project, handle, role, caller)
+
+
+def delete_project(session: Session, caller: Caller, ref: str) -> dict:
+    """Move a project to the trash; it is erased after TRASH_DAYS unless restored."""
+    caller.require("manage")
+    project, handle, role = resolve(session, caller, ref, role="owner", lock=True)
+    project.state, project.state_changed_at = "deleted", now()
+    project.purge_after = now() + timedelta(days=TRASH_DAYS)
+    session.execute(delete(Binding).where(Binding.project_id == project.id))
+    _audit(session, caller, "project.delete", f"{handle}/{project.name}")
+    return describe(project, handle, role, caller)
+
+
+def restore_project(session: Session, caller: Caller, ref: str) -> dict:
+    caller.require("manage")
+    project, handle, role = resolve(session, caller, ref, role="owner", states=("deleted",), lock=True)
+    project.state, project.state_changed_at, project.purge_after = "active", now(), None
+    _audit(session, caller, "project.restore", f"{handle}/{project.name}")
+    return describe(project, handle, role, caller)
+
+
+def purge_expired(session: Session) -> int:
+    """Erase projects whose time in the trash is over."""
+    gone = session.execute(select(Project.id, User.handle, Project.name).join(User, User.id == Project.owner_id)
+                           .where(Project.state == "deleted", Project.purge_after <= now())).all()
+    for project_id, handle, name in gone:
+        session.execute(delete(Project).where(Project.id == project_id))
+        _audit(session, None, "project.purge", f"{handle}/{name}")
+    return len(gone)
+
+
+# ------------------------------------------------------------------- sharing
+
+def members(session: Session, caller: Caller, ref: str) -> list[dict]:
+    caller.require("context")
+    project, _, _ = resolve(session, caller, ref)
+    rows = session.execute(select(User.handle, User.name, Member.role).join(Member, Member.user_id == User.id)
+                           .where(Member.project_id == project.id)
+                           .order_by(Member.role != "owner", User.handle))
+    return [{"user": h, "name": n, "role": r} for h, n, r in rows]
+
+
+def share(session: Session, caller: Caller, ref: str, handle: str, role: str) -> list[dict]:
+    caller.require("manage")
+    if role not in ("writer", "reader"):
+        raise Invalid("role must be writer or reader")
+    project, owner, _ = resolve(session, caller, ref, role="owner", lock=True)
+    user = session.scalar(select(User).where(User.handle == handle))
+    if user is None:
+        raise NotFound(f"no user {handle!r} on this server")
+    if user.id == project.owner_id:
+        raise Invalid("the owner is always a member")
+    session.execute(insert(Member).values(project_id=project.id, user_id=user.id, role=role)
+                    .on_conflict_do_update(index_elements=["project_id", "user_id"], set_={"role": role}))
+    _audit(session, caller, "project.share", f"{owner}/{project.name}", user=handle, role=role)
+    return members(session, caller, ref)
+
+
+def unshare(session: Session, caller: Caller, ref: str, handle: str) -> list[dict]:
+    caller.require("manage")
+    project, owner, _ = resolve(session, caller, ref, role="owner", lock=True)
+    user = session.scalar(select(User).where(User.handle == handle))
+    if user is None or user.id == project.owner_id:
+        raise Invalid(f"{handle!r} is not a member you can remove")
+    session.execute(delete(Member).where(Member.project_id == project.id, Member.user_id == user.id))
+    session.execute(delete(Binding).where(Binding.project_id == project.id, Binding.user_id == user.id))
+    _audit(session, caller, "project.unshare", f"{owner}/{project.name}", user=handle)
+    return members(session, caller, ref)
+
+
+def leave(session: Session, caller: Caller, ref: str) -> None:
+    caller.require("context")
+    project, owner, role = resolve(session, caller, ref)
+    if role == "owner":
+        raise Invalid("the owner cannot leave; delete the project instead")
+    session.execute(delete(Member).where(Member.project_id == project.id, Member.user_id == caller.user_id))
+    session.execute(delete(Binding).where(Binding.project_id == project.id, Binding.user_id == caller.user_id))
+    _audit(session, caller, "project.leave", f"{owner}/{project.name}")
+
+
+# ------------------------------------------------------------------- context
+
+def _flatten(value) -> str:
+    if isinstance(value, str):
+        return value
+    if isinstance(value, dict):
+        return "\n".join(_flatten(v) for v in value.values())
+    if isinstance(value, (list, tuple)):
+        return "\n".join(_flatten(v) for v in value)
+    return "" if value is None else str(value)
+
+
+def event_dict(event: Event) -> dict:
+    return {"id": str(event.id), "kind": event.kind, "payload": event.payload, "author": event.author_name,
+            "agent": event.agent, "created_at": event.created_at.isoformat(), "imported": event.imported}
+
+
+def _write(session: Session, caller: Caller, project: Project, kind: str, payload: dict, *, agent=None,
+           session_id=None, conversation_id=None, idempotency_key=None) -> dict:
+    if project.state != "active":
+        raise Forbidden(f"project {project.name!r} is archived and read-only; unarchive it to write")
+    if len(json.dumps(payload, ensure_ascii=False).encode()) > MAX_PAYLOAD_BYTES:
+        raise Invalid(f"an entry can be at most {MAX_PAYLOAD_BYTES // 1024} KiB")
+    if idempotency_key:
+        existing = session.scalar(select(Event).where(Event.project_id == project.id,
+                                                      Event.idempotency_key == idempotency_key))
+        if existing is not None:
+            return {**event_dict(existing), "duplicate": True}
+    event = Event(project_id=project.id, kind=kind, payload=payload, text=_flatten(payload),
+                  author_id=caller.user_id, author_name=caller.name, token_id=caller.token_id,
+                  agent=agent, session_id=session_id, conversation_id=conversation_id,
+                  idempotency_key=idempotency_key or None)
+    session.add(event)
+    session.flush()
+    session.refresh(event)
+    return event_dict(event)
+
+
+def record(session: Session, caller: Caller, ref: str, kind: str, text: str, *, details: dict | None = None,
+           **origin) -> dict:
+    caller.require("context")
+    if kind not in RECORD_KINDS:
+        raise Invalid(f"kind must be one of {', '.join(RECORD_KINDS)}")
+    if not (text or "").strip():
+        raise Invalid("text cannot be empty")
+    if details is not None and not isinstance(details, dict):
+        raise Invalid("details must be an object")
+    project, _, _ = resolve(session, caller, ref, role="writer")
+    return _write(session, caller, project, kind, {"text": text.strip(), **({"details": details} if details else {})},
+                  **origin)
+
+
+def handoff(session: Session, caller: Caller, ref: str, summary: str, next_action: str, *,
+            completed: Iterable[str] = (), current: Iterable[str] = (), blockers: Iterable[str] = (),
+            **origin) -> dict:
+    caller.require("context")
+    if not (summary or "").strip() or not (next_action or "").strip():
+        raise Invalid("a handoff needs a summary and a next action")
+    lists = {"completed": list(completed or ()), "current": list(current or ()), "blockers": list(blockers or ())}
+    if any(not isinstance(item, str) for items in lists.values() for item in items):
+        raise Invalid("completed, current and blockers are lists of text")
+    project, _, _ = resolve(session, caller, ref, role="writer")
+    return _write(session, caller, project, "handoff",
+                  {"summary": summary.strip(), "next_action": next_action.strip(), **lists}, **origin)
+
+
+def events(session: Session, caller: Caller, ref: str, *, limit: int = 20, before: int | None = None,
+           kinds: Iterable[str] | None = None) -> dict:
+    """The timeline, newest first. ``next`` continues it."""
+    caller.require("context")
+    if not 1 <= limit <= 200:
+        raise Invalid("limit must be between 1 and 200")
+    project, _, _ = resolve(session, caller, ref)
+    query = select(Event).where(Event.project_id == project.id).order_by(Event.seq.desc()).limit(limit + 1)
+    if before is not None:
+        query = query.where(Event.seq < before)
+    if kinds:
+        bad = set(kinds) - set(KINDS)
+        if bad:
+            raise Invalid(f"unknown kind: {', '.join(sorted(bad))}")
+        query = query.where(Event.kind.in_(list(kinds)))
+    rows = list(session.scalars(query))
+    more = len(rows) > limit
+    rows = rows[:limit]
+    return {"events": [event_dict(e) for e in rows], "next": rows[-1].seq if more else None}
+
+
+def search(session: Session, caller: Caller, ref: str, query: str, *, limit: int = 20) -> list[dict]:
+    caller.require("context")
+    terms = [t for t in (query or "").split() if t]
+    if not terms:
+        raise Invalid("search needs some words")
+    project, _, _ = resolve(session, caller, ref)
+    statement = select(Event).where(Event.project_id == project.id)
+    for term in terms[:10]:
+        escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        statement = statement.where(Event.text.ilike(f"%{escaped}%", escape="\\"))
+    return [event_dict(e) for e in session.scalars(statement.order_by(Event.seq.desc()).limit(min(limit, 50)))]
+
+
+def context(session: Session, caller: Caller, project: Project, handle: str, role: str) -> dict:
+    """What an agent needs to pick up a project: the latest handoff and what happened since."""
+    latest = session.scalar(select(Event).where(Event.project_id == project.id, Event.kind == "handoff")
+                            .order_by(Event.seq.desc()).limit(1))
+    since = select(Event).where(Event.project_id == project.id, Event.kind != "handoff")
+    if latest is not None:
+        since = since.where(Event.seq > latest.seq)
+    recent = list(session.scalars(since.order_by(Event.seq.desc()).limit(30)))
+    decisions = list(session.scalars(select(Event).where(Event.project_id == project.id, Event.kind == "decision")
+                                     .order_by(Event.seq.desc()).limit(10)))
+    total = session.scalar(select(func.count()).select_from(Event).where(Event.project_id == project.id))
+    return {**describe(project, handle, role, caller), "events": total,
+            "latest_handoff": event_dict(latest) if latest else None,
+            "since_handoff": [event_dict(e) for e in reversed(recent)],
+            "recent_decisions": [event_dict(e) for e in decisions]}
+
+
+def status(session: Session, caller: Caller, ref: str) -> dict:
+    caller.require("context")
+    project, handle, role = resolve(session, caller, ref)
+    return context(session, caller, project, handle, role)
+
+
+# ------------------------------------------------------------- conversations
+
+def use(session: Session, caller: Caller, conversation_id: str, ref: str, *, session_id: str | None = None) -> dict:
+    """Select the project a conversation works on, and return its context."""
+    caller.require("context")
+    if not (conversation_id or "").strip():
+        raise Invalid("conversation_id is required")
+    project, handle, role = resolve(session, caller, ref)
+    session.execute(insert(Binding).values(user_id=caller.user_id, conversation_id=conversation_id,
+                                           project_id=project.id, session_id=session_id)
+                    .on_conflict_do_update(index_elements=["user_id", "conversation_id"],
+                                           set_={"project_id": project.id, "session_id": session_id,
+                                                 "updated_at": func.now()}))
+    return context(session, caller, project, handle, role)
+
+
+def bound(session: Session, caller: Caller, conversation_id: str) -> str | None:
+    """The full name of the conversation's project, or None."""
+    caller.require("context")
+    row = session.execute(select(Project, User.handle).join(Binding, Binding.project_id == Project.id)
+                          .join(User, User.id == Project.owner_id)
+                          .where(Binding.user_id == caller.user_id, Binding.conversation_id == conversation_id)
+                          ).one_or_none()
+    return f"{row[1]}/{row[0].name}" if row else None
+
+
+def conversation_status(session: Session, caller: Caller, conversation_id: str) -> dict:
+    full = bound(session, caller, conversation_id)
+    if full is None:
+        return {"bound": False, "message": "No project is selected in this conversation. "
+                "List them with project_list and select one with project_use."}
+    try:
+        return {"bound": True, **status(session, caller, full)}
+    except (NotFound, Forbidden):
+        return {"bound": False, "message": f"The project selected earlier ({full}) is no longer available to you."}
+
+
+def project_for(session: Session, caller: Caller, conversation_id: str | None, ref: str | None) -> str:
+    """An explicit project wins; otherwise the conversation's project."""
+    if ref:
+        return ref
+    full = bound(session, caller, conversation_id) if conversation_id else None
+    if full is None:
+        raise Invalid("no project selected in this conversation; select one with project_use")
+    return full
+
+
+# -------------------------------------------------------------------- tokens
+
+def list_tokens(session: Session, caller: Caller) -> list[dict]:
+    caller.require("manage")
+    rows = session.scalars(select(Token).where(Token.user_id == caller.user_id).order_by(Token.created_at))
+    return [token_dict(t) for t in rows]
+
+
+def token_dict(token: Token) -> dict:
+    return {"id": str(token.id), "name": token.name, "scope": token.scope,
+            "projects": [str(p) for p in token.project_ids] if token.project_ids is not None else None,
+            "created_at": token.created_at.isoformat() if token.created_at else None,
+            "expires_at": token.expires_at.isoformat() if token.expires_at else None,
+            "revoked_at": token.revoked_at.isoformat() if token.revoked_at else None,
+            "last_used_at": token.last_used_at.isoformat() if token.last_used_at else None}
+
+
+def create_token(session: Session, caller: Caller, name: str, scope: str = "context", *,
+                 projects: Iterable[str] | None = None, expires_days: int | None = None) -> dict:
+    caller.require("manage")
+    if scope not in ("context", "manage"):
+        raise Invalid("scope must be context or manage")
+    project_ids = None
+    if projects is not None:
+        project_ids = [resolve(session, caller, ref)[0].id for ref in projects]
+    if expires_days is not None and expires_days < 1:
+        raise Invalid("expiry must be at least one day")
+    user = session.get(User, caller.user_id)
+    token, secret = issue(session, user, name, scope, project_ids=project_ids,
+                          expires_at=now() + timedelta(days=expires_days) if expires_days else None)
+    _audit(session, caller, "token.create", str(token.id), name=token.name, scope=scope)
+    return {**token_dict(token), "token": secret}
+
+
+def revoke_token(session: Session, caller: Caller, token_id: str) -> dict:
+    caller.require("manage")
+    try:
+        token = session.get(Token, UUID(token_id))
+    except ValueError:
+        token = None
+    if token is None or token.user_id != caller.user_id:
+        raise NotFound("no such token")
+    if token.revoked_at is None:
+        token.revoked_at = now()
+        _audit(session, caller, "token.revoke", str(token.id))
+    return token_dict(token)
+
+
+# ------------------------------------------------------------------- account
+
+def me(session: Session, caller: Caller) -> dict:
+    return {"user": caller.handle, "name": caller.name, "scope": caller.scope, "admin": caller.is_admin}
+
+
+def delete_account(session: Session, caller: Caller, confirm: str) -> dict:
+    """Erase the account: its projects (with all their entries), tokens and memberships.
+
+    Entries it wrote in other people's projects stay, under its name."""
+    caller.require("manage")
+    if confirm != caller.handle:
+        raise Invalid(f"to delete the account, confirm with its user name: {caller.handle}")
+    return _delete_user(session, caller, caller.user_id)
+
+
+def _delete_user(session: Session, caller: Caller | None, user_id: UUID) -> dict:
+    user = session.get(User, user_id)
+    if user is None:
+        raise NotFound("no such user")
+    owned = session.scalar(select(func.count()).select_from(Project).where(Project.owner_id == user_id))
+    handle = user.handle
+    _audit(session, caller, "user.delete", handle, projects=owned)
+    session.delete(user)
+    session.flush()
+    return {"deleted": handle, "projects_erased": owned}
+
+
+# --------------------------------------------------------------------- admin
+
+def find_users(session: Session, caller: Caller, *, subject: str | None = None, handle: str | None = None) -> list[dict]:
+    caller.require("admin")
+    query = select(User).order_by(User.created_at)
+    if subject:
+        query = query.where(User.subject == subject)
+    if handle:
+        query = query.where(User.handle == handle)
+    return [user_dict(u) for u in session.scalars(query)]
+
+
+def user_dict(user: User) -> dict:
+    return {"id": str(user.id), "user": user.handle, "name": user.name, "email": user.email,
+            "subject": user.subject, "admin": user.is_admin,
+            "created_at": user.created_at.isoformat() if user.created_at else None}
+
+
+def _free_handle(session: Session, wanted: str) -> str:
+    base = re.sub(r"[^a-z0-9-]+", "-", wanted.lower()).strip("-")[:32] or "user"
+    if not base[0].isalnum():
+        base = "u" + base
+    handle, n = base, 1
+    while session.scalar(select(User.id).where(User.handle == handle)) is not None:
+        n += 1
+        handle = f"{base}-{n}"
+    return handle
+
+
+def create_user(session: Session, caller: Caller | None, name: str, *, handle: str | None = None,
+                email: str | None = None, subject: str | None = None, admin: bool = False) -> dict:
+    """Create a user, or return the existing one with the same login subject."""
+    if caller is not None:
+        caller.require("admin")
+    if subject:
+        existing = session.scalar(select(User).where(User.subject == subject))
+        if existing is not None:
+            return user_dict(existing)
+    if not (name or "").strip():
+        raise Invalid("a user needs a name")
+    if handle:
+        if not HANDLE.fullmatch(handle):
+            raise Invalid("a user name is 1-39 lower-case letters, digits or '-'")
+        if session.scalar(select(User.id).where(User.handle == handle)) is not None:
+            raise Conflict(f"user name {handle!r} is taken")
+    else:
+        handle = _free_handle(session, (email or "").split("@")[0] or name)
+    user = User(handle=handle, name=name.strip(), email=email or None, subject=subject or None, is_admin=admin)
+    session.add(user)
+    session.flush()
+    _audit(session, caller, "user.create", handle)
+    return user_dict(user)
+
+
+def admin_issue(session: Session, caller: Caller | None, user_id: str, name: str, scope: str, *,
+                expires_seconds: int | None = None) -> dict:
+    if caller is not None:
+        caller.require("admin")
+    user = session.get(User, UUID(user_id))
+    if user is None:
+        raise NotFound("no such user")
+    token, secret = issue(session, user, name, scope,
+                          expires_at=now() + timedelta(seconds=expires_seconds) if expires_seconds else None)
+    _audit(session, caller, "token.create", str(token.id), user=user.handle, scope=scope)
+    return {**token_dict(token), "token": secret}
+
+
+def admin_delete_user(session: Session, caller: Caller, user_id: str) -> dict:
+    caller.require("admin")
+    return _delete_user(session, caller, UUID(user_id))
+
+
+# ---------------------------------------------------------- export / import
+
+def export(session: Session, caller: Caller, ref: str) -> Iterator[str]:
+    """One JSON object per line: the project, then every entry oldest first."""
+    caller.require("context")
+    project, handle, _ = resolve(session, caller, ref)
+    yield json.dumps({"format": EXPORT_FORMAT, "project": {
+        "name": project.name, "display_name": project.display_name, "owner": handle, "state": project.state,
+        "created_at": project.created_at.isoformat()}}, ensure_ascii=False) + "\n"
+    last = -1
+    while True:
+        batch = list(session.scalars(select(Event).where(Event.project_id == project.id, Event.seq > last)
+                                     .order_by(Event.seq).limit(500)))
+        if not batch:
+            return
+        for e in batch:
+            yield json.dumps({"id": str(e.id), "kind": e.kind, "payload": e.payload, "author": e.author_name,
+                              "agent": e.agent, "session_id": e.session_id, "idempotency_key": e.idempotency_key,
+                              "created_at": e.created_at.isoformat()}, ensure_ascii=False) + "\n"
+        last = batch[-1].seq
+
+
+def import_project(session: Session, caller: Caller, lines: Iterable[str], *, name: str | None = None) -> dict:
+    """Create a new project from an export. Entries keep their author names and times."""
+    caller.require("manage")
+    lines = iter(lines)
+    try:
+        header = json.loads(next(lines))
+    except (StopIteration, ValueError):
+        raise Invalid("not a Contitext export: the first line must be the project") from None
+    if not isinstance(header, dict) or header.get("format") != EXPORT_FORMAT:
+        raise Invalid(f"not a {EXPORT_FORMAT} export")
+    meta = header.get("project") or {}
+    created = create_project(session, caller, name or meta.get("name", ""), meta.get("display_name"))
+    project, _, _ = resolve(session, caller, created["project"])
+    count = 0
+    for number, line in enumerate(lines, start=2):
+        if not line.strip():
+            continue
+        try:
+            item = json.loads(line)
+            kind, payload = item["kind"], item["payload"]
+            created_at = datetime.fromisoformat(item["created_at"])
+        except (ValueError, KeyError, TypeError):
+            raise Invalid(f"line {number} is not an entry") from None
+        if kind not in KINDS or not isinstance(payload, dict) or created_at.tzinfo is None:
+            raise Invalid(f"line {number} is not an entry")
+        event_id = item.get("id")
+        try:
+            event_id = UUID(event_id) if event_id else uuid4()
+        except ValueError:
+            event_id = uuid4()
+        if session.get(Event, event_id) is not None:
+            event_id = uuid4()
+        session.add(Event(id=event_id, project_id=project.id, kind=kind, payload=payload, text=_flatten(payload),
+                          author_id=None, author_name=str(item.get("author") or "unknown"),
+                          agent=item.get("agent"), session_id=item.get("session_id"),
+                          idempotency_key=item.get("idempotency_key"), imported=True, created_at=created_at))
+        count += 1
+        if count % 500 == 0:
+            session.flush()
+    if meta.get("state") == "archived":
+        project.state, project.state_changed_at = "archived", now()
+    _audit(session, caller, "project.import", created["full_name"], events=count)
+    session.flush()
+    return {**created, "state": project.state, "imported_events": count}

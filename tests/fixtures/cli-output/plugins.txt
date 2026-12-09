@@ -1,5 +1,0 @@
-Contitext plugins export: OK
-Output: /private/plugin
-Files: bridge.json · bridge.mjs
-Runtime activation: not_verified
-Full details: add --json.

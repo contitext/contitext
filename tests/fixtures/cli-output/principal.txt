@@ -1,6 +1,0 @@
-Contitext principal list: OK
-Principals:
-ID                                    NAME
-00000000-0000-4000-8000-000000000001  Jessy
-1 principal
-Full details: add --json.

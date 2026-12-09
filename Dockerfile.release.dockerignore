@@ -1,4 +1,0 @@
-**
-!Dockerfile.release
-!dist/
-!dist/*.whl

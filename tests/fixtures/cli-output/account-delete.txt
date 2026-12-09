@@ -1,5 +1,0 @@
-Contitext account delete: OK
-State: pending_deletion
-Execute after: 2026-12-12T00:00:00Z
-Message: Credentials revoked. An operator can cancel within 7 days.
-Full details: add --json.

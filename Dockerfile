@@ -1,12 +1,11 @@
-FROM python:3.12-slim
-
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 CONTITEXT_INSTALL_METHOD=oci
+FROM python:3.13-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin app
 WORKDIR /app
-COPY pyproject.toml build_backend.py README.md LICENSE NOTICE ./
+COPY pyproject.toml README.md LICENSE NOTICE ./
 COPY src ./src
-COPY integrations/PROJECT-CONTEXT-PROTOCOL.md ./integrations/PROJECT-CONTEXT-PROTOCOL.md
-RUN pip install --no-cache-dir .
-USER app
+RUN pip install --no-cache-dir . && rm -rf /app/src
+USER 10001
 EXPOSE 8000
-CMD ["contitext", "serve", "--host", "0.0.0.0"]
+ENTRYPOINT ["contitext"]
+CMD ["server", "run", "--host", "0.0.0.0", "--port", "8000"]
