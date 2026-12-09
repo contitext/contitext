@@ -1,161 +1,88 @@
 # Self-hosting
 
-A self-hosted Contitext server is one Docker Compose deployment built from a
-release checkout: PostgreSQL 18, a one-off `operator` step that applies
-migrations and database grants, and the service, which runs with a restricted
-database role. It is reached over HTTP, the same way as Contitext Cloud. Run the
-`contitext server …` commands below on the server host, in the deployment
-directory or with `--directory DIR`.
+A Contitext server is the `contitext` package or the
+`ghcr.io/contitext/contitext` image, with PostgreSQL 16 or newer. It serves MCP
+at `/mcp` and the HTTP API at `/v1`, both with bearer tokens. Put it behind
+HTTPS for anything other than localhost.
 
-## Install
+## With Docker Compose
 
-Follow [installation](installation.md#run-your-own-server):
+`compose.yaml` in this repository runs PostgreSQL and the server on
+`127.0.0.1:8000`. Set a database password first:
 
 ```sh
-git clone --branch v0.13.0 --depth 1 https://github.com/contitext/contitext.git
-cd contitext
-contitext server install --user "Your Name"
-contitext server status
+export POSTGRES_PASSWORD=$(openssl rand -hex 16)
+docker compose up -d
 ```
 
-Use `--port` when 18791 is taken on the host, and a checkout directory name that
-no other deployment on the host uses: Compose names the deployment after it. The
-install checks both before writing anything, and removes what it created if the
-first start fails.
-
-The deployment directory holds the private `.env`, your `agent-credential.json`
-and `agent-connection.json`. Keep them out of Git and out of shared folders.
-Data lives in the Compose volume `postgres18-data`; `docker compose down` keeps
-it, `docker compose down -v` deletes it.
-
-## Reaching the server
-
-The service listens on `127.0.0.1:18791` (change it with `--port`). PostgreSQL
-has no published port.
-
-- **Over SSH**, for computers that can already `ssh` to the server:
-
-  ```sh
-  contitext connection add personal --ssh SERVER_HOST --server-dir /absolute/path/to/contitext
-  ```
-
-  The connection copies the credential over SSH and opens an SSH tunnel to the
-  loopback service for each use. Nothing else is exposed on the network.
-
-- **Over HTTPS**, behind your own front end (reverse proxy with TLS). Install or
-  reinstall with `--url https://your.host/mcp`, issue each person a credential
-  file, and connect with:
-
-  ```sh
-  contitext connection add work --url https://your.host/mcp --credential-file /absolute/path/credential.json
-  ```
-
-Do not publish port 18791 or PostgreSQL directly.
-
-## People, agents and credentials
-
-Every account and credential is stored in the database.
+Create the first user and their tokens:
 
 ```sh
-contitext server user add "Alice" --human --workspace personal
-contitext server credential issue "Alice" --output /absolute/path/alice-credential.json
+docker compose exec server contitext server init --user alice --name "Alice" --token-dir /tmp/tokens
+docker compose cp server:/tmp/tokens ./tokens && docker compose exec server rm -r /tmp/tokens
+```
+
+This writes three tokens:
+
+| Token | Used for |
+| --- | --- |
+| `context.token` | agents |
+| `manage.token` | yourself, in the terminal |
+| `admin.token` | user administration |
+
+A self-hosted server has no browser sign-in (Contitext Cloud's panel provides
+that), so agents and terminals use these tokens. On each computer:
+
+```sh
+contitext login https://contitext.example.com --token-file manage.token
+claude mcp add --transport http --scope user contitext https://contitext.example.com/mcp \
+  --header "Authorization: Bearer $(cat context.token)"
+codex mcp add contitext --url https://contitext.example.com/mcp --bearer-token-env-var CONTITEXT_TOKEN
+```
+
+For Codex, set `CONTITEXT_TOKEN` to the context token in the environment it
+starts in.
+
+To add browser sign-in, run the server behind an OAuth 2.1 authorization server
+that issues Contitext tokens, and set `CONTITEXT_PUBLIC_URL` (this server's
+address) and `CONTITEXT_AUTHORIZATION_SERVER` (the sign-in service). The server
+then tells agents where to sign in ([RFC 9728](https://www.rfc-editor.org/rfc/rfc9728)).
+
+## Without Docker
+
+```sh
+pipx install contitext
+export DATABASE_URL=postgresql+psycopg://contitext:PASSWORD@localhost/contitext
+contitext server init --user alice --name "Alice" --token-dir ./tokens
+contitext server run --host 127.0.0.1 --port 8000
+```
+
+`server run` brings the database schema up to date before it starts.
+
+## Administration
+
+All of these need `DATABASE_URL`:
+
+```sh
+contitext server user add "Bob" --user bob [--email bob@example.com] [--admin]
 contitext server user list
-contitext server credential list
-contitext server credential revoke CREDENTIAL_ID
+contitext server user delete bob --yes
+contitext server token issue bob --name laptop --scope context --output bob.token
+contitext server token list
+contitext server token revoke TOKEN_ID
+contitext server purge     # erase projects whose 30 days in the trash are over (the server also does this hourly)
 ```
 
-- `--human` marks a person. In 0.13 workspaces, credentials are issued to
-  people; an agent uses the credential of the person it works for. Issue one
-  credential per agent (`--label codex`) to revoke them separately.
-- When the name is taken, `user add` shows that account and asks whether it is
-  the same person (`--existing`) or someone new, who needs a distinguishing name.
-- A credential file is written once, privately; the command never prints the
-  token. Give it to its owner over a private channel.
-- A person's agent credential is valid for one year. Revoke or rotate it at any
-  time; the history it wrote is kept.
-
-Sharing projects and renaming, archiving or deleting them is done from a
-terminal with a **management credential**, which lasts at most 24 hours and is
-never given to agents:
-
-```sh
-contitext server credential issue "Your Name" --management --output /absolute/path/admin.json
-```
-
-Then, on your computer, add it as a second connection and share:
-
-```sh
-contitext connection add personal-admin --ssh SERVER_HOST --server-dir DIR --credential-file DIR/admin.json --management
-contitext share add personal/research Alice --role writer
-```
-
-See the [command reference](commands.md#share).
+Users can then create more tokens for themselves with `contitext token create`.
 
 ## Backups
 
-```sh
-contitext server backup
-```
-
-This writes a private `pg_dump` file under `backups/` in the deployment
-directory and prints its path. Copy backups off the host. A backup contains
-projects, history, accounts and credential hashes; the deployment's `.env` is not
-in it.
-
-To check a backup, or to move to another host, create a **new** deployment from
-it in a separate checkout whose directory has a different name (Compose names a
-deployment after its directory; the install refuses a name already in use). The
-original is not touched:
+Back up the PostgreSQL database (for example with `pg_dump`). Each project can
+also be exported to a JSON Lines file and imported elsewhere:
 
 ```sh
-contitext server install --restore /absolute/path/backups/FILE.dump --port 18792
+contitext export my-project -o my-project.jsonl
+contitext import my-project.jsonl --connection other-server
 ```
 
-The restored deployment keeps the server identity, so existing connections can
-be pointed at it. `server upgrade` also takes a backup before it migrates.
-
-## Upgrades
-
-Within 0.13, check out the new release in the deployment directory and upgrade:
-
-```sh
-git fetch --tags
-git checkout v0.13.1
-contitext server upgrade --check
-contitext server upgrade
-```
-
-`server upgrade` backs up the database, rebuilds from the checkout and applies
-migrations. Then upgrade the CLI on each computer with `contitext upgrade` and
-refresh agents with `contitext agents install`.
-
-From 0.12, follow [upgrading to 0.13](upgrading-to-0.13.md).
-
-## Maintenance
-
-Trash expiry, account deletion and import expiry run as due tasks:
-
-```sh
-contitext server maintenance
-```
-
-Run it from your normal scheduler, for example daily.
-
-## Reading copies
-
-The optional `reader` service exports projects as Markdown for Obsidian or any
-Markdown reader:
-
-```sh
-mkdir -p reader-vault
-docker compose --profile reader up --build -d --wait
-```
-
-See [the reader guide](obsidian.md). Reading copies are rebuilt from the
-database and are not a backup.
-
-## Trust boundaries
-
-Docker access on the server host, the `.env` file and the database are operator
-capabilities: anyone with them can read or change all data. Give people and
-agents credentials, never shell or database access. See [SECURITY.md](../SECURITY.md).
+An import keeps every entry's id, author and time.

@@ -1,5 +1,0 @@
-Contitext resolve: OK
-Status: resolved
-Project id: team/launch
-Bound: no
-Full details: add --json.

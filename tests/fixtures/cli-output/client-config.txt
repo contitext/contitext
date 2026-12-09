@@ -1,5 +1,0 @@
-MCP client configuration: 1 servers
-contitext-work:
-  Command: /private/bin/python
-  Args: -I · -m · contitext.cli · connect · --connection · /private/work.json
-- Use --json to generate an importable client configuration document.

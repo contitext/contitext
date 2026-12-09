@@ -1,7 +1,0 @@
-work
-  PROJECT  NAME                          STATUS  ROLE
-  launch   Launch coordination and dep…  active
-  1 project
-
-personal
-  FAILED: connection_unavailable; check this connection and retry

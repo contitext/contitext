@@ -1,0 +1,99 @@
+# Push a tag vX.Y.Z (matching src/contitext/__init__.py and server.json) to release:
+# PyPI, the GHCR image and the MCP Registry entry. Homebrew is separate and manual.
+name: release
+on:
+  push:
+    tags: ["v*.*.*"]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: contitext
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: contitext_test
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 20
+    env:
+      CONTITEXT_TEST_DATABASE_URL: postgresql+psycopg://contitext:test-only@127.0.0.1:5432/contitext_test
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          code=$(python -c 'import re; print(re.search(r"__version__ = \"(.+)\"", open("src/contitext/__init__.py").read())[1])')
+          registry=$(python -c 'import json; print(json.load(open("server.json"))["version"])')
+          test "$version" = "$code" && test "$version" = "$registry" \
+            || { echo "tag $version, code $code, server.json $registry must match"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - run: pip install -e ".[test]" build
+      - run: python -m pytest -q
+      - run: python -m build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  pypi:
+    needs: check
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/contitext
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  image:
+    needs: check
+    runs-on: ubuntu-latest
+    environment: oci
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/contitext/contitext:${{ needs.check.outputs.version }}
+            ghcr.io/contitext/contitext:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/contitext/contitext
+            org.opencontainers.image.version=${{ needs.check.outputs.version }}
+
+  mcp-registry:
+    needs: [check, pypi]
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish

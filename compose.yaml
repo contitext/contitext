@@ -1,93 +1,34 @@
+# A self-hosted Contitext server: PostgreSQL and the server on 127.0.0.1:8000.
+# Put an HTTPS proxy in front of it to reach it from other computers.
+#
+#   POSTGRES_PASSWORD=... docker compose up -d
+#   docker compose exec server contitext server init --user YOU --name "Your Name" --token-dir /tmp/tokens
 services:
   postgres:
-    # PostgreSQL 18 keeps its data under /var/lib/postgresql/18; earlier Contitext
-    # installers used 18 too, so their backups restore here (server install --restore).
     image: postgres:18
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:?run contitext server install}
-      POSTGRES_DB: ${POSTGRES_DB:?run contitext server install}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run contitext server install}
+      POSTGRES_USER: contitext
+      POSTGRES_DB: contitext
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
     volumes:
-      - postgres18-data:/var/lib/postgresql
+      - postgres-data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      test: ["CMD-SHELL", "pg_isready -U contitext -d contitext"]
       interval: 2s
-      timeout: 5s
       retries: 30
     restart: unless-stopped
 
-  # One-off owner-role step on every start: migrate, provision the restricted
-  # runtime role and apply the first-run seed. Also runs trusted operator
-  # commands, for example: docker compose run --rm operator contitext credential list
-  operator:
+  server:
+    image: ${CONTITEXT_IMAGE:-ghcr.io/contitext/contitext:0.20.0}
     build: .
-    env_file: .env
     environment:
-      DATABASE_URL: ${CONTITEXT_OWNER_DATABASE_URL:?run contitext server install}
+      DATABASE_URL: postgresql+psycopg://contitext:${POSTGRES_PASSWORD}@postgres:5432/contitext
     depends_on:
       postgres:
         condition: service_healthy
-    command: ["contitext", "server", "prepare"]
-    init: true
-    read_only: true
-    tmpfs: [/tmp]
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    restart: "no"
-
-  # Serves MCP, management, lifecycle, import and export over HTTP with the
-  # restricted runtime role. Bound to loopback; reach it through an SSH tunnel
-  # or an HTTPS front end.
-  app:
-    build: .
-    env_file: .env
-    environment:
-      DATABASE_URL: ${CONTITEXT_RUNTIME_DATABASE_URL:?run contitext server install}
-    depends_on:
-      operator:
-        condition: service_completed_successfully
     ports:
-      - "127.0.0.1:${CONTITEXT_PORT:-18791}:8000"
-    command: ["contitext", "server", "run", "--host", "0.0.0.0", "--port", "8000"]
-    init: true
-    read_only: true
-    tmpfs: [/tmp]
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    healthcheck:
-      test: ["CMD", "python", "-c", "import os,urllib.request; r=urllib.request.Request('http://127.0.0.1:8000/health/ready', headers={'Host': '127.0.0.1:' + os.environ.get('CONTITEXT_PORT', '18791')}); urllib.request.urlopen(r, timeout=3)"]
-      interval: 5s
-      timeout: 5s
-      retries: 30
-    restart: unless-stopped
-
-  reader:
-    profiles: [reader]
-    build: .
-    env_file: .env
-    environment:
-      DATABASE_URL: ${CONTITEXT_RUNTIME_DATABASE_URL:?run contitext server install}
-      CONTITEXT_CREDENTIAL_FILE: /run/contitext/credential.json
-    user: "${CONTITEXT_READER_UID:-10001}:${CONTITEXT_READER_GID:-10001}"
-    depends_on:
-      app:
-        condition: service_healthy
-    volumes:
-      - ./reader-vault:/vault
-      - ./agent-credential.json:/run/contitext/credential.json:ro
-    command: ["contitext", "export", "--output", "/vault", "--watch", "60"]
-    init: true
-    read_only: true
-    tmpfs: [/tmp]
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    healthcheck:
-      test: ["CMD", "python", "-c", "import json,datetime,pathlib; m=json.loads(pathlib.Path('/vault/.contitext-reader.json').read_text()); t=datetime.datetime.fromisoformat(m['last_success']); assert not m.get('pending') and (datetime.datetime.now(datetime.timezone.utc)-t).total_seconds()<150"]
-      interval: 15s
-      timeout: 5s
-      retries: 4
-      start_period: 20s
+      - "127.0.0.1:8000:8000"
     restart: unless-stopped
 
 volumes:
-  postgres18-data:
+  postgres-data:

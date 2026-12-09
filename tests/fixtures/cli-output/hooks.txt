@@ -1,6 +1,0 @@
-Contitext hooks install: OK
-Changed: yes
-Config: /private/hooks.json
-Backup: /private/hooks.backup
-- Review and trust the hook in your client, then start a new session.
-Full details: add --json.

@@ -1,6 +1,0 @@
-local
-
-PROJECT  NAME                          STATUS  ROLE
-launch   Launch coordination and dep…  active
-1 project
-2 archived projects not shown; show them with: contitext project list --archived
