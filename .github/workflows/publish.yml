@@ -1,5 +1,5 @@
 # Push a tag vX.Y.Z (matching src/contitext/__init__.py and server.json) to release:
-# PyPI, the GHCR image and the MCP Registry entry. Homebrew is separate and manual.
+# PyPI, the GHCR image and the MCP Registry entry.
 name: release
 on:
   push:

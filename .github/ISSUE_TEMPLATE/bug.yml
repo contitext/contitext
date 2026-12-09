@@ -12,7 +12,7 @@ body:
     id: installation
     attributes:
       label: Install method
-      options: [Homebrew, pip, pipx, uv, OCI or Docker Compose, Source checkout, Other]
+      options: [pip, pipx, uv, OCI or Docker Compose, Source checkout, Other]
     validations: {required: true}
   - type: input
     id: host
