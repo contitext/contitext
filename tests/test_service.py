@@ -84,20 +84,26 @@ def test_record_handoff_status_search_events(factory, people):
 def test_workspace_binding(factory, people):
     people.add("ann")
     ann = people.caller("ann", "context")
-    assert do(factory, service.workspace_status, ann, "conv-1")["bound"] is False
+    assert do(factory, service.workspace_status, ann, "/home/ann/w1")["bound"] is False
     do(factory, service.create_project, ann, "p")
-    do(factory, service.use, ann, "conv-1", "p")
-    assert do(factory, service.workspace_status, ann, "conv-1")["full_name"] == "ann/p"
-    assert do(factory, service.project_for, ann, "conv-1", None) == "ann/p"
+    do(factory, service.use, ann, "/home/ann/w1", "p")
+    assert do(factory, service.workspace_status, ann, "/home/ann/w1")["full_name"] == "ann/p"
+    assert do(factory, service.project_for, ann, "/home/ann/w1", None) == "ann/p"
     with pytest.raises(Invalid):
-        do(factory, service.project_for, ann, "conv-2", None)
+        do(factory, service.project_for, ann, "/home/ann/w2", None)
+    # A project name is not a folder; Windows paths and conversation ids are fine.
+    for wrong in ("p", "", "  ", "~/site"):
+        with pytest.raises(Invalid):
+            do(factory, service.use, ann, wrong, "p")
+    for right in ("C:\\work\\site", "codex:7f3a9c2e"):
+        do(factory, service.use, ann, right, "p")
 
 
 def test_archive_trash_restore_purge(factory, people):
     people.add("ann")
     ann = people.caller("ann")
     do(factory, service.create_project, ann, "p")
-    do(factory, service.use, ann, "c", "p")
+    do(factory, service.use, ann, "claude:c1", "p")
     do(factory, service.set_archived, ann, "p", True)
     with pytest.raises(Forbidden):
         do(factory, service.record, ann, "p", "note", "x")
@@ -106,7 +112,7 @@ def test_archive_trash_restore_purge(factory, people):
     do(factory, service.set_archived, ann, "p", False)
     deleted = do(factory, service.delete_project, ann, "p")
     assert deleted["state"] == "deleted" and deleted["purge_after"]
-    assert do(factory, service.workspace_status, ann, "c")["bound"] is False
+    assert do(factory, service.workspace_status, ann, "claude:c1")["bound"] is False
     with pytest.raises(NotFound):
         do(factory, service.status, ann, "p")
     assert [p["project"] for p in do(factory, service.list_projects, ann, trash=True)] == ["p"]

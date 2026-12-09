@@ -357,12 +357,16 @@ def status(session: Session, caller: Caller, ref: str) -> dict:
 # or a conversation id where there is no folder. Every agent and terminal of the
 # same person in the same folder works on the same project.
 
+WORKSPACE = re.compile(r"(/|[A-Za-z]:[\\/]|\\\\)|[A-Za-z][\w.-]*:\S+$")
+
+
 def use(session: Session, caller: Caller, workspace: str, ref: str, *, session_id: str | None = None) -> dict:
     """Select the project a workspace works on, and return its context."""
     caller.require("context")
     workspace = (workspace or "").strip()
-    if not workspace:
-        raise Invalid("workspace is required: the folder you work in, or a conversation id")
+    if not WORKSPACE.match(workspace):
+        raise Invalid("workspace must be the absolute path of the folder you work in "
+                      "(or, with no folder, AGENT:ID for this conversation), not a project name")
     project, handle, role = resolve(session, caller, ref)
     session.execute(insert(Binding).values(user_id=caller.user_id, workspace=workspace,
                                            project_id=project.id, session_id=session_id)
