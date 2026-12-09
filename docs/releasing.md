@@ -3,7 +3,7 @@
 1. Set the version in `src/contitext/__init__.py` and `server.json`, merge to `main`.
 2. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 
-The `release` workflow then tests the tagged code and publishes:
+The `publish` workflow (its file name is what PyPI trusts) then tests the tagged code and publishes:
 
 | Channel | What | For |
 | --- | --- | --- |
