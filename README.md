@@ -65,7 +65,7 @@ the [Cloud panel](https://app.contitext.com), or in a terminal.
 
 ```sh
 pipx install contitext
-contitext login             # opens the browser, like an agent
+contitext login             # shows a code to enter in any browser, also over SSH
 contitext use my-project
 contitext status
 ```

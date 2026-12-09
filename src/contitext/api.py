@@ -113,6 +113,10 @@ def create_app(factory: sessionmaker[Session], *, purge: bool = True, public_url
                            expires_days: Annotated[int | None, Body()] = None):
         return await call(request, service.create_token, name, scope, projects=projects, expires_days=expires_days)
 
+    @app.patch("/v1/tokens/{token_id}")
+    async def rename_token(request: Request, token_id: str, name: Annotated[str, Body(embed=True)]):
+        return await call(request, service.rename_token, token_id, name)
+
     @app.delete("/v1/tokens/{token_id}")
     async def revoke_token(request: Request, token_id: str):
         return await call(request, service.revoke_token, token_id)
@@ -347,6 +351,7 @@ def _mcp(factory) -> FastMCP:
     mcp = FastMCP("contitext", instructions=INSTRUCTIONS, stateless_http=True, json_response=True,
                   streamable_http_path="/mcp",
                   transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))
+    mcp._mcp_server.version = __version__  # serverInfo.version; FastMCP would report the mcp library's
 
     async def run(fn: Callable, *args, **kwargs) -> Any:
         caller = _caller.get()

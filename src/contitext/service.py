@@ -441,16 +441,33 @@ def create_token(session: Session, caller: Caller, name: str, scope: str = "cont
     return {**token_dict(token), "token": secret}
 
 
-def revoke_token(session: Session, caller: Caller, token_id: str) -> dict:
-    """Revoke one of your tokens. Any token may revoke itself (signing out)."""
-    if token_id != str(caller.token_id):
-        caller.require("manage")
+def _own_token(session: Session, caller: Caller, token_id: str) -> Token:
     try:
         token = session.get(Token, UUID(token_id))
     except ValueError:
         token = None
     if token is None or token.user_id != caller.user_id:
         raise NotFound("no such token")
+    return token
+
+
+def rename_token(session: Session, caller: Caller, token_id: str, name: str) -> dict:
+    """Give a token a name that says which agent and computer it is."""
+    caller.require("manage")
+    name = " ".join(name.split())
+    if not 1 <= len(name) <= 100:
+        raise Invalid("a token name is 1 to 100 characters")
+    token = _own_token(session, caller, token_id)
+    token.name = name
+    _audit(session, caller, "token.rename", str(token.id), name=name)
+    return token_dict(token)
+
+
+def revoke_token(session: Session, caller: Caller, token_id: str) -> dict:
+    """Revoke one of your tokens. Any token may revoke itself (signing out)."""
+    if token_id != str(caller.token_id):
+        caller.require("manage")
+    token = _own_token(session, caller, token_id)
     if token.revoked_at is None:
         token.revoked_at = now()
         _audit(session, caller, "token.revoke", str(token.id))
@@ -593,6 +610,10 @@ def import_project(session: Session, caller: Caller, lines: Iterable[str], *, na
     meta = header.get("project") or {}
     created = create_project(session, caller, name or meta.get("name", ""), meta.get("display_name"))
     project, _, _ = resolve(session, caller, created["project"])
+    try:
+        project.created_at = datetime.fromisoformat(meta["created_at"])
+    except (KeyError, TypeError, ValueError):
+        pass
     count = 0
     for number, line in enumerate(lines, start=2):
         if not line.strip():

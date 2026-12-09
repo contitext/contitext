@@ -3,7 +3,7 @@
   "name": "io.github.contitext/contitext",
   "title": "Contitext",
   "description": "Shared project context for AI agents: decisions, checkpoints and handoffs across agents.",
-  "version": "0.20.0",
+  "version": "0.20.1",
   "repository": {
     "url": "https://github.com/contitext/contitext",
     "source": "github"

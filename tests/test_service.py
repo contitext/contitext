@@ -1,3 +1,4 @@
+import json
 from datetime import timedelta
 
 import pytest
@@ -137,6 +138,11 @@ def test_tokens_limited_to_projects_and_revocation(factory, people):
         do(factory, service.status, limited, "b")
     with pytest.raises(Forbidden):
         do(factory, service.create_project, limited, "c")
+    assert do(factory, service.rename_token, ann, token["id"], " Codex  on hub-1 ")["name"] == "Codex on hub-1"
+    with pytest.raises(Invalid):
+        do(factory, service.rename_token, ann, token["id"], "  ")
+    with pytest.raises(NotFound):
+        do(factory, service.rename_token, people.caller(people.add("bob")), token["id"], "x")
     do(factory, service.revoke_token, ann, token["id"])
     with pytest.raises(Unauthorized):
         do(factory, authenticate, token["token"])
@@ -152,6 +158,9 @@ def test_export_import_roundtrip(factory, people):
     bob = people.caller("bob")
     result = do(factory, service.import_project, bob, lines)
     assert result["full_name"] == "bob/p" and result["imported_events"] == 2
+    original = json.loads(lines[0])["project"]["created_at"]
+    mine = {p["project"]: p for p in do(factory, service.list_projects, bob)}
+    assert mine["p"]["created_at"] == original
     status = do(factory, service.status, bob, "p")
     assert status["latest_handoff"]["author"] == "Ann" and status["latest_handoff"]["imported"]
     with pytest.raises(Conflict):
