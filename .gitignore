@@ -27,3 +27,4 @@ private-clients/
 
 # Generated, immutable distribution build identity.
 src/contitext/_build_info.json
+uv.lock
