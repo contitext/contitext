@@ -21,6 +21,7 @@ jobs:
         run: |
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "bad version"; exit 1; }
           brew tap jessysw/tap
+          brew trust jessysw/tap  # Homebrew 6 loads formulae only from taps you trust
           tap=$(brew --repository jessysw/tap)
           read -r url sha < <(curl -fsSL "https://pypi.org/pypi/contitext/$VERSION/json" \
             | python3 -c 'import json,sys; f=[u for u in json.load(sys.stdin)["urls"] if u["packagetype"]=="sdist"][0]; print(f["url"], f["digests"]["sha256"])')
