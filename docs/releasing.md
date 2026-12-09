@@ -7,7 +7,7 @@ The `release` workflow then tests the tagged code and publishes:
 
 | Channel | What | For |
 | --- | --- | --- |
-| PyPI `contitext` | the client and server | `pipx install contitext` |
+| PyPI `contitext` | the CLI and the server | `pipx install contitext` |
 | `ghcr.io/contitext/contitext:X.Y.Z` (and `latest`) | the server image, amd64 and arm64 | self-hosting, Contitext Cloud |
 | MCP Registry `io.github.contitext/contitext` | the Contitext Cloud remote endpoint | agents that install MCP servers from the registry |
 
