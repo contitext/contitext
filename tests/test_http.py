@@ -58,25 +58,25 @@ def test_rest_flow(client, people):
     assert client.delete("/v1/projects/ann/p", headers=manage).json()["state"] == "deleted"
     imported = client.post("/v1/import", headers=manage, params={"name": "copy"}, content=exported.encode())
     assert imported.json()["imported_events"] == 2
-    assert client.put("/v1/conversations/c1", headers=ctx, json={"project": "copy"}).status_code == 200
-    assert client.get("/v1/conversations/c1", headers=ctx).json()["full_name"] == "ann/copy"
+    assert client.put("/v1/workspace", headers=ctx, json={"workspace": "/home/ann/w", "project": "copy"}).status_code == 200
+    assert client.get("/v1/workspace", headers=ctx, params={"workspace": "/home/ann/w"}).json()["full_name"] == "ann/copy"
 
 
 def test_mcp_tools(client, people):
     people.add("ann")
     token = people.tokens["ann"]["context"]
-    assert mcp(client, token, "project_status", conversation_id="c")["bound"] is False
+    assert mcp(client, token, "project_status", workspace="/home/ann/demo")["bound"] is False
     assert mcp(client, token, "project_create", name="demo")["full_name"] == "ann/demo"
-    used = mcp(client, token, "project_use", conversation_id="c", project="demo")
+    used = mcp(client, token, "project_use", workspace="/home/ann/demo", project="demo")
     assert used["project"] == "demo" and used["latest_handoff"] is None
-    assert mcp(client, token, "context_record", conversation_id="c", kind="decision", text="Ship 0.20")["id"]
-    assert mcp(client, token, "context_handoff", conversation_id="c", summary="Done", next_action="Release",
+    assert mcp(client, token, "context_record", workspace="/home/ann/demo", kind="decision", text="Ship 0.20")["id"]
+    assert mcp(client, token, "context_handoff", workspace="/home/ann/demo", summary="Done", next_action="Release",
                blockers=["waiting for go-ahead"])["kind"] == "handoff"
-    status = mcp(client, token, "project_status", conversation_id="c")
+    status = mcp(client, token, "project_status", workspace="/home/ann/demo")
     assert status["latest_handoff"]["payload"]["blockers"] == ["waiting for go-ahead"]
-    assert mcp(client, token, "context_search", conversation_id="c", query="ship")[0]["kind"] == "decision"
+    assert mcp(client, token, "context_search", workspace="/home/ann/demo", query="ship")[0]["kind"] == "decision"
     assert [p["project"] for p in mcp(client, token, "project_list")] == ["demo"]
-    assert "no project selected" in mcp(client, token, "context_record", conversation_id="other",
+    assert "no project selected" in mcp(client, token, "context_record", workspace="/home/ann/other",
                                         kind="note", text="x")["error"]
     assert mcp(client, token, "project_archive", project="demo")["state"] == "archived"
     assert mcp(client, token, "project_list") == []

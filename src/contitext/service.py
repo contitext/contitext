@@ -247,7 +247,7 @@ def event_dict(event: Event) -> dict:
 
 
 def _write(session: Session, caller: Caller, project: Project, kind: str, payload: dict, *, agent=None,
-           session_id=None, conversation_id=None, idempotency_key=None) -> dict:
+           session_id=None, workspace=None, idempotency_key=None) -> dict:
     if project.state != "active":
         raise Forbidden(f"project {project.name!r} is archived and read-only; unarchive it to write")
     if len(json.dumps(payload, ensure_ascii=False).encode()) > MAX_PAYLOAD_BYTES:
@@ -259,7 +259,7 @@ def _write(session: Session, caller: Caller, project: Project, kind: str, payloa
             return {**event_dict(existing), "duplicate": True}
     event = Event(project_id=project.id, kind=kind, payload=payload, text=_flatten(payload),
                   author_id=caller.user_id, author_name=caller.name, token_id=caller.token_id,
-                  agent=agent, session_id=session_id, conversation_id=conversation_id,
+                  agent=agent, session_id=session_id, workspace=workspace,
                   idempotency_key=idempotency_key or None)
     session.add(event)
     session.flush()
@@ -352,36 +352,40 @@ def status(session: Session, caller: Caller, ref: str) -> dict:
     return context(session, caller, project, handle, role)
 
 
-# ------------------------------------------------------------- conversations
+# ---------------------------------------------------------------- workspaces
+# A workspace is where an agent or the terminal works: the folder's absolute path,
+# or a conversation id where there is no folder. Every agent and terminal of the
+# same person in the same folder works on the same project.
 
-def use(session: Session, caller: Caller, conversation_id: str, ref: str, *, session_id: str | None = None) -> dict:
-    """Select the project a conversation works on, and return its context."""
+def use(session: Session, caller: Caller, workspace: str, ref: str, *, session_id: str | None = None) -> dict:
+    """Select the project a workspace works on, and return its context."""
     caller.require("context")
-    if not (conversation_id or "").strip():
-        raise Invalid("conversation_id is required")
+    workspace = (workspace or "").strip()
+    if not workspace:
+        raise Invalid("workspace is required: the folder you work in, or a conversation id")
     project, handle, role = resolve(session, caller, ref)
-    session.execute(insert(Binding).values(user_id=caller.user_id, conversation_id=conversation_id,
+    session.execute(insert(Binding).values(user_id=caller.user_id, workspace=workspace,
                                            project_id=project.id, session_id=session_id)
-                    .on_conflict_do_update(index_elements=["user_id", "conversation_id"],
+                    .on_conflict_do_update(index_elements=["user_id", "workspace"],
                                            set_={"project_id": project.id, "session_id": session_id,
                                                  "updated_at": func.now()}))
     return context(session, caller, project, handle, role)
 
 
-def bound(session: Session, caller: Caller, conversation_id: str) -> str | None:
-    """The full name of the conversation's project, or None."""
+def bound(session: Session, caller: Caller, workspace: str) -> str | None:
+    """The full name of the workspace's project, or None."""
     caller.require("context")
     row = session.execute(select(Project, User.handle).join(Binding, Binding.project_id == Project.id)
                           .join(User, User.id == Project.owner_id)
-                          .where(Binding.user_id == caller.user_id, Binding.conversation_id == conversation_id)
+                          .where(Binding.user_id == caller.user_id, Binding.workspace == workspace.strip())
                           ).one_or_none()
     return f"{row[1]}/{row[0].name}" if row else None
 
 
-def conversation_status(session: Session, caller: Caller, conversation_id: str) -> dict:
-    full = bound(session, caller, conversation_id)
+def workspace_status(session: Session, caller: Caller, workspace: str) -> dict:
+    full = bound(session, caller, workspace or "")
     if full is None:
-        return {"bound": False, "message": "No project is selected in this conversation. "
+        return {"bound": False, "message": "No project is selected in this folder. "
                 "List them with project_list and select one with project_use."}
     try:
         return {"bound": True, **status(session, caller, full)}
@@ -389,13 +393,13 @@ def conversation_status(session: Session, caller: Caller, conversation_id: str) 
         return {"bound": False, "message": f"The project selected earlier ({full}) is no longer available to you."}
 
 
-def project_for(session: Session, caller: Caller, conversation_id: str | None, ref: str | None) -> str:
-    """An explicit project wins; otherwise the conversation's project."""
+def project_for(session: Session, caller: Caller, workspace: str | None, ref: str | None) -> str:
+    """An explicit project wins; otherwise the workspace's project."""
     if ref:
         return ref
-    full = bound(session, caller, conversation_id) if conversation_id else None
+    full = bound(session, caller, workspace) if workspace else None
     if full is None:
-        raise Invalid("no project selected in this conversation; select one with project_use")
+        raise Invalid("no project selected in this folder; select one with project_use")
     return full
 
 

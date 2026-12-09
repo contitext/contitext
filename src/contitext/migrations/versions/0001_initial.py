@@ -71,13 +71,13 @@ def upgrade():
     )
     op.create_table('bindings',
     sa.Column('user_id', sa.UUID(), nullable=False),
-    sa.Column('conversation_id', sa.Text(), nullable=False),
+    sa.Column('workspace', sa.Text(), nullable=False),
     sa.Column('project_id', sa.UUID(), nullable=False),
     sa.Column('session_id', sa.Text(), nullable=True),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.ForeignKeyConstraint(['project_id'], ['projects.id'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('user_id', 'conversation_id')
+    sa.PrimaryKeyConstraint('user_id', 'workspace')
     )
     op.create_table('events',
     sa.Column('id', sa.UUID(), nullable=False),
@@ -91,7 +91,7 @@ def upgrade():
     sa.Column('token_id', sa.UUID(), nullable=True),
     sa.Column('agent', sa.Text(), nullable=True),
     sa.Column('session_id', sa.Text(), nullable=True),
-    sa.Column('conversation_id', sa.Text(), nullable=True),
+    sa.Column('workspace', sa.Text(), nullable=True),
     sa.Column('idempotency_key', sa.Text(), nullable=True),
     sa.Column('imported', sa.Boolean(), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),

@@ -43,7 +43,8 @@ def run(capsys, *argv):
     return json.loads(out.out)
 
 
-def test_terminal_flow(server, home, people, capsys):
+def test_terminal_flow(server, home, people, capsys, monkeypatch):
+    monkeypatch.chdir(home)
     people.add("ann")
     (home / "ctx").write_text(people.tokens["ann"]["context"])
     (home / "mng").write_text(people.tokens["ann"]["manage"])
@@ -64,12 +65,19 @@ def test_terminal_flow(server, home, people, capsys):
     run(capsys, "archive", "demo")
     assert run(capsys, "list") == []
     run(capsys, "unarchive", "demo")
-    assert run(capsys, "connections")[0]["project"] == "ann/demo"
+    # The selection belongs to the folder: agents in it use the same project, other folders do not.
+    assert run(capsys, "status")["full_name"] == "ann/demo"
+    assert run(capsys, "status", "--project", "demo")["full_name"] == "ann/demo"
+    other = home / "other"
+    other.mkdir()
+    monkeypatch.chdir(other)
+    assert cli.main(["status"]) == 1 and "no project selected in this folder" in capsys.readouterr().err
+    monkeypatch.chdir(home)
     # Deleting needs full access, and says where to get it.
     assert cli.main(["delete", "demo"]) == 1
     assert "full access" in capsys.readouterr().err
     run(capsys, "login", server, "--as", "local", "--token-file", str(home / "mng"))
-    assert run(capsys, "connections")[0]["project"] == "ann/demo"
+    assert run(capsys, "status")["full_name"] == "ann/demo"
     out = home / "demo.jsonl"
     run(capsys, "export", "demo", "-o", str(out))
     run(capsys, "delete", "demo")

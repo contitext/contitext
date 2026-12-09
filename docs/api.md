@@ -8,7 +8,7 @@ allowed), 404, 409 (conflict) or 422 (invalid).
 
 | Scope | Can |
 | --- | --- |
-| `context` | List, create, rename and archive projects; read and write context; select projects for conversations. For agents. |
+| `context` | List, create, rename and archive projects; read and write context; select the project a folder works on. For agents. |
 | `manage` | Everything `context` can, plus share, delete, restore, import, tokens and deleting the account. For people. |
 | `admin` | `/admin` only: create, find and delete users and issue their tokens. Only for admin users. |
 
@@ -39,16 +39,17 @@ Streamable HTTP at `/mcp` (stateless, JSON responses). Tools:
 | --- | --- |
 | `project_list` | `include_archived` |
 | `project_create` | `name`, `display_name` |
-| `project_use` | `conversation_id`, `project`, `session_id` |
+| `project_use` | `workspace`, `project`, `session_id` |
 | `project_archive` | `project`, `archived` (default true; false unarchives) |
-| `project_status` | `conversation_id` or `project` |
-| `context_search` | `query`, `conversation_id` or `project` |
-| `context_record` | `kind` (note, decision, question, checkpoint), `text`, `conversation_id` or `project`, optional `details`, `idempotency_key` |
-| `context_handoff` | `summary`, `next_action`, `conversation_id` or `project`, optional `completed`, `current`, `blockers` (lists), `idempotency_key` |
+| `project_status` | `workspace` or `project` |
+| `context_search` | `query`, `workspace` or `project` |
+| `context_record` | `kind` (note, decision, question, checkpoint), `text`, `workspace` or `project`, optional `details`, `idempotency_key` |
+| `context_handoff` | `summary`, `next_action`, `workspace` or `project`, optional `completed`, `current`, `blockers` (lists), `idempotency_key` |
 
-The agent makes one conversation id per conversation (`AGENT:RANDOM`).
-`project_use` remembers the project for that conversation on the server, so the
-other tools only need the conversation id. The server's MCP instructions teach
+A project is selected per folder. The agent passes the absolute path of the folder
+it works in as `workspace`; `project_use` remembers the project for that folder on
+the server, so every agent, conversation and terminal in the folder shares it. An
+agent with no folder uses one id per conversation (`AGENT:RANDOM`) instead. The server's MCP instructions teach
 agents the chat commands, so nothing is installed into the agent.
 
 ### Signing in
@@ -83,7 +84,7 @@ Tokens issued this way are ordinary tokens: listed and revocable like any other.
 | `GET …/search?q=` | context | Entries containing all the words |
 | `GET …/members`, `PUT/DELETE …/members/{user}` `{"role"}` | manage, owner | Sharing; deleting yourself leaves the project |
 | `GET …/export` | context | JSON Lines: a header line, then one entry per line |
-| `GET/PUT /v1/conversations/{id}` `{"project", "session_id"}` | context | The conversation's project and context; select one |
+| `GET /v1/workspace?workspace=PATH`, `PUT /v1/workspace` `{"workspace", "project", "session_id"}` | context | The folder's project and context; select one |
 
 `/admin/users` (GET with `subject=` or `user=`, POST), `/admin/users/{id}/tokens`
 (POST) and `DELETE /admin/users/{id}` need an admin token. An admin token can also

@@ -41,7 +41,7 @@ terminal, as `contitext COMMAND`:
 | `help` | List the commands (chat) |
 | `list` | Your projects |
 | `create NAME` | Create a project |
-| `use NAME` | Work on a project in this conversation (or terminal) |
+| `use NAME` | Work on a project in this folder: every agent and the terminal in it share the choice |
 | `status` | The current project and its latest handoff |
 | `search WORDS` | Search the project's context |
 | `record note\|decision\|question\|checkpoint TEXT` | Record an entry |

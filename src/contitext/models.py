@@ -99,7 +99,7 @@ class Event(Base):
     token_id: Mapped[UUID | None] = mapped_column(ForeignKey("tokens.id", ondelete="SET NULL"))
     agent: Mapped[str | None] = mapped_column(Text)
     session_id: Mapped[str | None] = mapped_column(Text)
-    conversation_id: Mapped[str | None] = mapped_column(Text)
+    workspace: Mapped[str | None] = mapped_column(Text)
     idempotency_key: Mapped[str | None] = mapped_column(Text)
     # Copied from another server; author and time are as recorded there.
     imported: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
@@ -107,10 +107,11 @@ class Event(Base):
 
 
 class Binding(Base):
-    """Which project a conversation uses. Kept only on the server."""
+    """Which project a workspace uses: the folder an agent or terminal works in
+    (or, without one, a conversation). Kept only on the server."""
     __tablename__ = "bindings"
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
-    conversation_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    workspace: Mapped[str] = mapped_column(Text, primary_key=True)
     project_id: Mapped[UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
     session_id: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now(),

@@ -1,8 +1,11 @@
 """Terminal commands. The everyday ones are the chat commands without the colon:
-`contitext: use demo` in a conversation is `contitext use demo` in a terminal."""
+`contitext: use demo` in a conversation is `contitext use demo` in a terminal.
+Like agents, the terminal selects a project for the folder it runs in, so agents
+and the terminal in the same folder work on the same project."""
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -21,7 +24,7 @@ def add_parsers(commands) -> None:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--connection", help="Which server, if you signed in to several (see contitext connections).")
     on_project = argparse.ArgumentParser(add_help=False)
-    on_project.add_argument("--project", help="This project instead of the one selected with use.")
+    on_project.add_argument("--project", help="This project instead of the one selected for this folder.")
 
     def add(name, text, *parents, group=commands):
         return group.add_parser(name, help=text, parents=[common, *parents])
@@ -41,8 +44,8 @@ def add_parsers(commands) -> None:
     create = add("create", "Create a project.")
     create.add_argument("project")
     create.add_argument("--name", dest="display_name", help="Display name.")
-    add("use", "Select the project the terminal works on and show its context.").add_argument("project")
-    add("status", "The selected project's latest handoff and what happened since.", on_project)
+    add("use", "Select the project this folder works on and show its context.").add_argument("project")
+    add("status", "This folder's project: latest handoff and what happened since.", on_project)
     search = add("search", "Entries containing all the words.", on_project)
     search.add_argument("words", nargs="+")
     record = add("record", "Record a note, decision, question or checkpoint.", on_project)
@@ -109,8 +112,8 @@ def run(args, emit) -> int:
         return emit(_logout(args.name))
     if args.command == "connections":
         data = cfg.load()
-        return emit([{"name": n, "url": e["url"], "user": e.get("user"), "project": e.get("project"),
-                      "default": n == data["default"]} for n, e in data["connections"].items()])
+        return emit([{"name": n, "url": e["url"], "user": e.get("user"), "default": n == data["default"]}
+                     for n, e in data["connections"].items()])
     with Client(args.connection) as c:
         return emit(_dispatch(c, args))
 
@@ -140,9 +143,7 @@ def _login(args) -> dict:
         raise ContitextError(f"{url} did not accept the token ({answer.status_code})")
     me = answer.json()
     data = cfg.load()
-    old = data["connections"].get(name) or {}
-    data["connections"][name] = {"url": url, "token": str(cfg.write_token(name, secret)), "user": me["user"],
-                                 "project": old.get("project") if old.get("url") == url else None}
+    data["connections"][name] = {"url": url, "token": str(cfg.write_token(name, secret)), "user": me["user"]}
     if data["default"] not in data["connections"]:
         data["default"] = name
     cfg.save(data)
@@ -169,10 +170,18 @@ def _logout(name: str | None) -> dict:
     return {"signed_out": name, "token_revoked": revoked}
 
 
+def _here() -> str:
+    return os.getcwd()
+
+
 def _selected(c: Client, args) -> str:
-    project = getattr(args, "project", None) or c.entry.get("project")
+    project = getattr(args, "project", None)
     if not project:
-        raise ContitextError("no project selected. See them with contitext list, then: contitext use PROJECT")
+        found = c.get("/v1/workspace", params={"workspace": _here()})
+        if not found["bound"]:
+            raise ContitextError("no project selected in this folder. See them with contitext list, "
+                                 "then: contitext use PROJECT")
+        project = found["full_name"]
     return c.project_path(project)
 
 
@@ -183,13 +192,15 @@ def _dispatch(c: Client, args):
     if command == "create":
         return c.post("/v1/projects", json={"name": args.project, "display_name": args.display_name})
     if command == "use":
-        status = c.get(c.project_path(args.project))
-        data = cfg.load()
-        data["connections"][c.name]["project"] = status["full_name"]
-        cfg.save(data)
-        return status
+        return c.request("PUT", "/v1/workspace", json={"workspace": _here(), "project": args.project})
     if command == "status":
-        return c.get(_selected(c, args))
+        if args.project:
+            return c.get(c.project_path(args.project))
+        found = c.get("/v1/workspace", params={"workspace": _here()})
+        if not found["bound"]:
+            raise ContitextError("no project selected in this folder. See them with contitext list, "
+                                 "then: contitext use PROJECT")
+        return found
     if command == "search":
         return c.get(f"{_selected(c, args)}/search", params={"q": " ".join(args.words)})
     if command in ("record", "checkpoint"):
