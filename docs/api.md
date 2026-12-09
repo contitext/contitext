@@ -70,7 +70,7 @@ Tokens issued this way are ordinary tokens: listed and revocable like any other.
 | `GET /version`, `GET /health` | none | Version and schema; liveness |
 | `GET /v1/me` | context | Who the token belongs to |
 | `DELETE /v1/account` `{"confirm": USER}` | manage | Erase the account, its projects and tokens |
-| `GET/POST /v1/tokens`, `DELETE /v1/tokens/{id}` | manage | List, create (`name`, `scope`, `projects`, `expires_days`), revoke |
+| `GET/POST /v1/tokens`, `PATCH/DELETE /v1/tokens/{id}` | manage | List, create (`name`, `scope`, `projects`, `expires_days`), rename (`name`), revoke |
 | `GET /v1/resolve?project=REF` | context | Full reference of a project |
 | `GET /v1/projects?archived=&trash=` | context | Projects you can use |
 | `POST /v1/projects` `{"name", "display_name"}` | context | Create |

@@ -29,7 +29,7 @@ def add_parsers(commands) -> None:
     def add(name, text, *parents, group=commands):
         return group.add_parser(name, help=text, parents=[common, *parents])
 
-    login = commands.add_parser("login", help="Sign in (opens the browser).")
+    login = commands.add_parser("login", help="Sign in with a code you enter in any browser.")
     login.add_argument("url", nargs="?", default=CLOUD_URL, help=f"The server (default: Contitext Cloud, {CLOUD_URL}).")
     login.add_argument("--as", dest="name", help="Name for this connection (default: cloud, or the server's host).")
     login.add_argument("--token-file", type=Path, help="For a server without browser sign-in: a file holding a token.")
@@ -96,6 +96,9 @@ def add_parsers(commands) -> None:
     tc.add_argument("--project", action="append", help="Limit it to these projects.")
     tc.add_argument("--days", type=int, help="Expire after this many days.")
     tc.add_argument("--output", type=Path, required=True, help="New file for the token (mode 600).")
+    tr = add("rename", "Rename a token, e.g. to say which computer it is on.", group=token)
+    tr.add_argument("token_id")
+    tr.add_argument("name")
     add("revoke", "Revoke a token.", group=token).add_argument("token_id")
 
     account = commands.add_parser("account", help="Your account.").add_subparsers(
@@ -122,7 +125,11 @@ def _login(args) -> dict:
     url = args.url.rstrip("/").removesuffix("/mcp")
     if not urlparse(url).scheme:
         url = "https://" + url
-    name = args.name or ("cloud" if url == CLOUD_URL else (urlparse(url).hostname or "").split(".")[0].lower())
+    host = (urlparse(url).hostname or "").lower()
+    # A name, not an address: "127-0-0-1" rather than "127".
+    default = host.replace(".", "-").replace(":", "-") if host.replace(".", "").isdigit() or ":" in host \
+        else host.split(".")[0]
+    name = args.name or ("cloud" if url == CLOUD_URL else default)
     if not cfg.NAME.fullmatch(name):
         raise Invalid("a connection name is lower-case letters, digits and '-'; pick one with --as NAME")
     if args.token_file:
@@ -131,9 +138,9 @@ def _login(args) -> dict:
         from contitext import login
         metadata = login.sign_in_service(url)
         if metadata is None:
-            raise ContitextError(f"{url} has no browser sign-in. Ask its operator for a token and run: "
+            raise ContitextError(f"{url} has no sign-in service. Ask its operator for a token and run: "
                                  f"contitext login {url} --token-file FILE")
-        secret = login.browser_sign_in(url, metadata)
+        secret = login.device_sign_in(url, metadata)
     secret = secret.strip()
     try:
         answer = httpx.get(f"{url}/v1/me", headers={"Authorization": f"Bearer {secret}"}, timeout=15)
@@ -242,6 +249,8 @@ def _dispatch(c: Client, args):
         from contitext.server_cli import _write_secret
         _write_secret(args.output, result.pop("token"))
         return {**result, "written_to": str(args.output)}
+    if action == ("token", "rename"):
+        return c.request("PATCH", f"/v1/tokens/{args.token_id}", json={"name": args.name})
     if action == ("token", "revoke"):
         return c.request("DELETE", f"/v1/tokens/{args.token_id}")
     if action == ("account", "show"):

@@ -1,30 +1,29 @@
-"""`contitext login`: sign in through the browser, the same way agents do.
+"""`contitext login`: sign in with a code shown in the terminal.
 
 The server names its sign-in service (RFC 9728). This registers the terminal as
-a client there (RFC 7591), opens the browser at its sign-in page, receives the
-answer on a one-time local address and exchanges it for a token (OAuth 2.1 with
-PKCE). A server without a sign-in service takes a token file instead.
+a client there (RFC 7591) and asks for a device code (RFC 8628): the person opens
+the sign-in address in any browser, on this computer or another one, enters the
+code and allows the terminal, which meanwhile waits for its token. It works the
+same over SSH, with nothing to forward or paste. A server without a sign-in
+service takes a token file instead.
 """
 from __future__ import annotations
 
-import base64
-import hashlib
-from http.server import BaseHTTPRequestHandler, HTTPServer
-import secrets
+import socket
 import sys
 import threading
-from urllib.parse import parse_qs, urlencode, urlparse
+import time
 import webbrowser
 
 import httpx
 
 from contitext.errors import ContitextError
 
-WAIT_SECONDS = 300
-CLIENT_NAME = "Contitext terminal"
-DONE_PAGE = (b"<!doctype html><meta charset=utf-8><title>Contitext</title>"
-             b"<body style='font-family:system-ui;margin:4em'><h1>Signed in</h1>"
-             b"<p>You can close this tab and go back to the terminal.</p>")
+DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
+
+
+def computer_name() -> str:
+    return socket.gethostname().split(".")[0] or "this computer"
 
 
 def sign_in_service(url: str) -> dict | None:
@@ -42,63 +41,64 @@ def sign_in_service(url: str) -> dict | None:
         raise ContitextError(f"{url} did not answer as a Contitext server: {error}") from None
 
 
-def _receiver() -> tuple[HTTPServer, dict]:
-    answer: dict = {}
+def _offer_browser(address: str, open_browser) -> None:
+    """Enter opens the browser here; over SSH the person just uses their own."""
+    if not sys.stdin.isatty():
+        return
 
-    class Handler(BaseHTTPRequestHandler):
-        def do_GET(self):  # noqa: N802
-            query = parse_qs(urlparse(self.path).query)
-            if urlparse(self.path).path != "/callback":
-                self.send_error(404)
-                return
-            answer.update({k: v[0] for k, v in query.items()})
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.end_headers()
-            self.wfile.write(DONE_PAGE)
-
-        def log_message(self, *_):
-            pass
-
-    return HTTPServer(("127.0.0.1", 0), Handler), answer
+    def wait():
+        try:
+            sys.stdin.readline()
+        except (OSError, ValueError):
+            return
+        open_browser(address)
+    threading.Thread(target=wait, daemon=True).start()
 
 
-def browser_sign_in(url: str, metadata: dict, *, open_browser=webbrowser.open) -> str:
-    """Sign in through the browser and return the new token."""
-    server, answer = _receiver()
-    redirect = f"http://127.0.0.1:{server.server_address[1]}/callback"
+def _error(answer: httpx.Response) -> str | None:
+    try:
+        return answer.json().get("error")
+    except ValueError:
+        return None
+
+
+def device_sign_in(url: str, metadata: dict, *, open_browser=webbrowser.open, sleep=time.sleep) -> str:
+    """Sign in with a device code and return the new token."""
+    if "device_authorization_endpoint" not in metadata:
+        raise ContitextError(f"{url} cannot sign in a terminal. Ask its operator for a token and run: "
+                             f"contitext login {url} --token-file FILE")
     try:
         registered = httpx.post(metadata["registration_endpoint"], timeout=15, json={
-            "client_name": CLIENT_NAME, "redirect_uris": [redirect], "grant_types": ["authorization_code"],
-            "response_types": ["code"], "token_endpoint_auth_method": "none"})
+            "client_name": f"Contitext terminal on {computer_name()}", "grant_types": [DEVICE_GRANT],
+            "token_endpoint_auth_method": "none"})
         registered.raise_for_status()
         client_id = registered.json()["client_id"]
-        verifier = secrets.token_urlsafe(48)
-        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
-        state = secrets.token_urlsafe(16)
-        address = metadata["authorization_endpoint"] + "?" + urlencode({
-            "response_type": "code", "client_id": client_id, "redirect_uri": redirect, "state": state,
-            "code_challenge": challenge, "code_challenge_method": "S256", "scope": "manage",
-            "resource": f"{url}/mcp"})
-        print(f"Sign in in your browser. If it does not open, open this address:\n{address}\n", file=sys.stderr)
-        server.timeout = WAIT_SECONDS
-        waiter = threading.Thread(target=server.handle_request, daemon=True)
-        waiter.start()
-        open_browser(address)
-        waiter.join(WAIT_SECONDS + 5)
-        if not answer:
-            raise ContitextError("no answer from the browser; run contitext login again")
-        if answer.get("error"):
-            raise ContitextError(f"sign-in did not finish: {answer.get('error_description') or answer['error']}")
-        if answer.get("state") != state or not answer.get("code"):
-            raise ContitextError("the browser's answer does not match this sign-in; run contitext login again")
-        exchanged = httpx.post(metadata["token_endpoint"], timeout=15, data={
-            "grant_type": "authorization_code", "code": answer["code"], "redirect_uri": redirect,
-            "client_id": client_id, "code_verifier": verifier})
-        if exchanged.status_code != 200:
-            raise ContitextError(f"sign-in failed: {exchanged.text[:300]}")
-        return exchanged.json()["access_token"]
+        asked = httpx.post(metadata["device_authorization_endpoint"], timeout=15,
+                           data={"client_id": client_id, "scope": "manage", "resource": f"{url}/mcp"})
+        asked.raise_for_status()
+        device = asked.json()
+        print(f"To sign in, open {device['verification_uri']}\nand enter the code: {device['user_code']}\n"
+              "Waiting... (press Enter to open the browser on this computer)", file=sys.stderr)
+        _offer_browser(device.get("verification_uri_complete") or device["verification_uri"], open_browser)
+        interval = int(device.get("interval") or 5)
+        deadline = time.monotonic() + int(device.get("expires_in") or 600)
+        while time.monotonic() < deadline:
+            sleep(interval)
+            answer = httpx.post(metadata["token_endpoint"], timeout=15, data={
+                "grant_type": DEVICE_GRANT, "device_code": device["device_code"], "client_id": client_id})
+            if answer.status_code == 200:
+                return answer.json()["access_token"]
+            problem = _error(answer)
+            if problem == "authorization_pending":
+                continue
+            if problem == "slow_down":
+                interval += 5
+                continue
+            if problem == "access_denied":
+                raise ContitextError("sign-in was cancelled in the browser")
+            if problem == "expired_token":
+                break
+            raise ContitextError(f"sign-in failed: {answer.text[:300]}")
+        raise ContitextError("the code expired before it was used; run contitext login again")
     except httpx.HTTPError as error:
         raise ContitextError(f"sign-in failed: {error}") from None
-    finally:
-        server.server_close()
