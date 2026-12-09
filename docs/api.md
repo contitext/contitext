@@ -1,0 +1,77 @@
+# HTTP API and MCP tools
+
+Every request needs `Authorization: Bearer TOKEN`. Errors are JSON:
+`{"error": CODE, "message": TEXT}`, with status 401 (no or bad token), 403 (not
+allowed), 404, 409 (conflict) or 422 (invalid).
+
+## Tokens and permissions
+
+| Scope | Can |
+| --- | --- |
+| `context` | List, create, rename and archive projects; read and write context; select projects for conversations. For agents. |
+| `manage` | Everything `context` can, plus share, delete, restore, import, tokens and deleting the account. For people. |
+| `admin` | `/admin` only: create, find and delete users and issue their tokens. Only for admin users. |
+
+A token can be limited to some projects and can expire.
+
+Project roles:
+
+| Role | Can |
+| --- | --- |
+| reader | read |
+| writer | read and write |
+| owner | everything, including sharing, archiving and deleting |
+
+## Project references
+
+Your own projects are `NAME`; projects others shared with you are `OWNER/NAME`.
+A short name means your own project. If you own none by that name, it means the
+one shared project with that name. If several shared projects have that name,
+the request fails with 409 and lists the choices. API paths always use the full
+`/v1/projects/OWNER/NAME`; `GET /v1/resolve?project=REF` turns a short name into
+the full one.
+
+## MCP
+
+Streamable HTTP at `/mcp` (stateless, JSON responses). Tools:
+
+| Tool | Arguments |
+| --- | --- |
+| `project_list` | `include_archived` |
+| `project_create` | `name`, `display_name` |
+| `project_use` | `conversation_id`, `project`, `session_id` |
+| `project_status` | `conversation_id` or `project` |
+| `context_search` | `query`, `conversation_id` or `project` |
+| `context_record` | `kind` (note, decision, question, checkpoint), `text`, `conversation_id` or `project`, optional `details`, `idempotency_key` |
+| `context_handoff` | `summary`, `next_action`, `conversation_id` or `project`, optional `completed`, `current`, `blockers` (lists), `idempotency_key` |
+
+A conversation id is `AGENT:SESSION_ID`. `project_use` remembers the project for
+that conversation on the server, so the other tools only need the conversation id.
+
+## HTTP
+
+| Method and path | Scope | Does |
+| --- | --- | --- |
+| `GET /version`, `GET /health` | none | Version and schema; liveness |
+| `GET /v1/me` | context | Who the token belongs to |
+| `DELETE /v1/account` `{"confirm": USER}` | manage | Erase the account, its projects and tokens |
+| `GET/POST /v1/tokens`, `DELETE /v1/tokens/{id}` | manage | List, create (`name`, `scope`, `projects`, `expires_days`), revoke |
+| `GET /v1/resolve?project=REF` | context | Full reference of a project |
+| `GET /v1/projects?archived=&trash=` | context | Projects you can use |
+| `POST /v1/projects` `{"name", "display_name"}` | context | Create |
+| `POST /v1/import?name=` (JSON Lines body) | manage | Import an export as a new project |
+| `GET/PATCH/DELETE /v1/projects/{o}/{n}` | context / context / manage | Status; rename (`display_name`); move to trash |
+| `POST …/archive`, `…/unarchive` | context, owner | Archive is read-only and reversible |
+| `POST …/restore` | manage, owner | Bring back from the trash |
+| `GET …/events?limit=&before=&kind=` | context | Entries, newest first |
+| `POST …/events` `{"kind", "text", "details"}` | context, writer | Record an entry |
+| `POST …/handoffs` `{"summary", "next_action", "completed", "current", "blockers"}` | context, writer | Write a handoff |
+| `GET …/search?q=` | context | Entries containing all the words |
+| `GET …/members`, `PUT/DELETE …/members/{user}` `{"role"}` | manage, owner | Sharing; deleting yourself leaves the project |
+| `GET …/export` | context | JSON Lines: a header line, then one entry per line |
+| `GET/PUT /v1/conversations/{id}` `{"project", "session_id"}` | context | The conversation's project and context; select one |
+
+`/admin/users` (GET with `subject=` or `user=`, POST), `/admin/users/{id}/tokens`
+(POST) and `DELETE /admin/users/{id}` need an admin token. An admin token can also
+act for a user with the header `X-Contitext-Act-As: USER_ID`: the request runs as
+that user with manage scope. The Cloud panel works this way.

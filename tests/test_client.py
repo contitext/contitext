@@ -112,6 +112,8 @@ def test_agents_install_status_remove(server, home, people, capsys):
     assert [h["command"] for g in settings["hooks"]["SessionStart"] for h in g["hooks"]][0] == "other-tool"
     codex = (home / ".codex/config.toml").read_text()
     assert "contitext-personal" not in codex and "[mcp_servers.other]" in codex and "[mcp_servers.contitext]" in codex
+    assert 'default_tools_approval_mode = "approve"' in codex
+    assert settings["permissions"]["allow"] == ["mcp__contitext", "mcp__contitext-home"]
     hermes = (home / ".hermes/config.yaml").read_text()
     assert '"gh"' in hermes and "contitext-cloud" not in hermes and "plugins: []" in hermes
     assert (home / ".hermes/skills/contitext/SKILL.md").exists()
@@ -119,6 +121,7 @@ def test_agents_install_status_remove(server, home, people, capsys):
     agents.remove(home)
     assert sorted(json.loads((home / ".claude.json").read_text())["mcpServers"]) == ["other"]
     assert "CONTITEXT" not in (home / ".claude/CLAUDE.md").read_text()
+    assert "permissions" not in json.loads((home / ".claude/settings.json").read_text())
     assert not (home / ".hermes/skills/contitext/SKILL.md").exists()
     assert (home / ".claude.json.contitext-backup").exists()
 

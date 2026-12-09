@@ -1,281 +1,89 @@
 # Contitext
 
-**Project continuity for AI agents.**
+Shared project context for AI agents. Decisions, open questions, checkpoints and
+handoffs live in one place, so the next conversation, or another agent, picks up
+where the last one stopped.
 
-Agents record decisions, checkpoints and handoffs in a shared project. Another
-agent, session or machine reads that history and continues the work. Contitext
-provides eight MCP tools over HTTP, with no LLM API key or embedding service
-required.
+- Works with Claude Code, Codex, Cursor, Gemini CLI, Hermes and OpenClaw.
+- One project can be used from many agents and computers, and shared with other people.
+- Use [Contitext Cloud](https://app.contitext.com) or run your own server.
 
-```text
-contitext: use team/launch
-... work ...
-contitext: handoff API design approved; next, implement the first endpoint.
-```
+## Start with Contitext Cloud
 
-In another agent, select the same project with `contitext: use team/launch`, then
-run `contitext: status` to read the handoff and next action. Each conversation
-selects its project explicitly; another conversation's selection is not a default.
+1. Sign in at [app.contitext.com](https://app.contitext.com) and create a
+   **context** token on the Tokens page. Save it to a file.
+2. Install and connect this computer:
 
-## Get started
+   ```sh
+   pipx install contitext
+   contitext connection add cloud --cloud --token-file ~/cloud.token
+   rm ~/cloud.token
+   contitext agents install
+   ```
 
-Both paths use the same Core tools and project portability format.
+3. Restart your agents and, in a conversation:
 
-- **Contitext Cloud** — official hosting in invitation beta. Visit
-  [contitext.com](https://contitext.com) for availability or contact
-  [support@contitext.org](mailto:support@contitext.org). Once approved, save the
-  supplied credential in a private file and enroll the official instance:
+   ```text
+   contitext: create my-project
+   contitext: use my-project
+   ```
 
-  ```sh
-  contitext connection add contitext-cloud --preset contitext-cloud \
-    --credential-file /absolute/path/cloud-credential.json
-  ```
+From then on the agent reads the project's latest handoff when a session starts.
+It records decisions and checkpoints as it works, and writes a handoff before it
+stops.
 
-  Continue with [client setup](docs/agent-installation.md#named-connections).
-- **Self-host** — run the server with Docker Compose from a release checkout;
-  PostgreSQL 18 is included. Follow the [installation guide](docs/installation.md)
-  or the [first-use tutorial](docs/getting-started.md).
+Agents that support remote MCP servers can also connect directly to
+`https://api.contitext.com/mcp`, with the header `Authorization: Bearer TOKEN`.
 
-Either way, each computer that runs agents needs the `contitext` CLI:
-`python3 -m pip install contitext` or `brew install jessysw/tap/contitext`.
+## Chat commands
 
-Current stable release: [0.13.0](https://github.com/contitext/contitext/releases/tag/v0.13.0).
-See the [CHANGELOG](CHANGELOG.md) and [upgrade guide](docs/upgrading.md).
+Agents recognize these at the start of a line:
 
-## Common chat commands
-
-Use `contitext: <command>` at the start of your message.
-
-| Command | Purpose |
+| Command | Does |
 | --- | --- |
-| `list` | Show projects accessible through the selected connection. |
-| `use team/launch` | Select the project for this conversation and read its context. |
-| `status` | Read the selected project's current context and latest handoff. |
-| `checkpoint <summary> [next-action]` | Save a progress checkpoint. |
-| `handoff <summary> <next-action>` | Save what changed and the next executable action. |
-| `search <query>` | Search the selected project's history. |
+| `contitext: list` | Your projects |
+| `contitext: create NAME` | Create a project |
+| `contitext: use NAME` | Work on a project in this conversation |
+| `contitext: status` | The current project and its latest handoff |
+| `contitext: search WORDS` | Search the project's context |
+| `contitext: record note\|decision\|question\|checkpoint TEXT` | Record an entry |
+| `contitext: checkpoint TEXT` | Record a checkpoint |
+| `contitext: handoff SUMMARY` | Write a handoff now |
 
-See [all chat commands](docs/chat-commands.md) for exact syntax and permissions.
-
-## Connections
-
-A **connection** is your local name for one **account** on a Core **instance**;
-a **host** is the agent application, such as Codex or Claude Code. For example,
-keep your self-hosted instance as `personal` and official hosting as
-`contitext-cloud`. Selection uses an explicit connection, then the conversation's
-existing route, then your chosen default, then the sole configured connection;
-otherwise it asks you to choose. Changing the default never redirects an existing
-conversation. See [connections](docs/connections.md) for setup and `list --all`.
-
-[Documentation](docs/README.md) · [CHANGELOG](CHANGELOG.md) ·
-[Security](SECURITY.md) · [Apache-2.0 license](LICENSE)
-
-## How it fits together
-
-| Part | Where it runs | What it is |
-| --- | --- | --- |
-| Server | Contitext Cloud, or your own host with Docker Compose | Stores projects in PostgreSQL 18; serves MCP over HTTP |
-| `contitext` CLI | Each computer that runs agents | Connections, agent settings, project and sharing commands |
-| Connector | Started by each agent from the CLI | Carries the agent's MCP calls to the server over HTTPS or an SSH tunnel |
-
-Agent applications list Contitext as a local (stdio) MCP server: that is the
-connector on your computer. Servers are only reached over HTTP. Contitext is not
-listed in the MCP Registry; connect with `contitext connection add` and
-`contitext agents install`. The connector keeps the agent's session alive
-through network outages; writes made while offline fail explicitly and are not
-queued.
-
-## Self-hosted quick start
-
-Requires Docker with Compose, Git, and standard CPython 3.11–3.14.
+## Terminal
 
 ```sh
-git clone --branch v0.13.0 --depth 1 https://github.com/contitext/contitext.git
-cd contitext
-python3 scripts/bootstrap.py --user "Your Name"
+contitext project list | create | archive | unarchive | delete | restore | rename | export | import
+contitext context show | log | search | record | handoff PROJECT ...
+contitext share list | add | remove | leave PROJECT ...
+contitext token list | create | revoke
+contitext connection add | list | default | check | remove
+contitext agents install | status | remove
 ```
 
-If port 18791 is already taken on the host, add `--port`, for example
-`--port 18801`.
+Run any command with `--help` for details and add `--json` for machine-readable
+output.
 
-`scripts/bootstrap.py` is the dependency-free form of `contitext server install`.
-It writes a private `.env`, a private agent credential and a connection profile,
-then starts three services: PostgreSQL, a one-off `operator` step that applies
-migrations, provisions a restricted runtime database role and creates your
-account, a `personal` workspace and a `personal/welcome` project, and the
-service itself on `http://127.0.0.1:18791/mcp`. It prints the exact
-`contitext connection add` command that connects this machine. Re-running it
-refuses to overwrite an existing configuration.
+Agents use a **context** token: it can read and write context and create
+projects. Sharing, deleting, tokens and imports need a **manage** token. Add one
+for yourself with `contitext connection add NAME --manage-token-file FILE`, and
+never give it to an agent.
 
-The service listens on localhost only and PostgreSQL has no published port.
-Other machines reach it through an SSH tunnel or an HTTPS front end. Data
-persists in a Compose volume; `docker compose down` stops the service and keeps
-it. The [getting started guide](https://github.com/contitext/contitext/blob/main/docs/getting-started.md)
-continues with connecting agents and a first project.
+Deleted projects go to the trash for 30 days and can be restored until then.
 
-## Connect your agents
+## Run your own server
 
-Run the `contitext connection add` command that the install printed, then
-install the settings for each agent you use and reload it:
+A server is one container plus PostgreSQL. See [docs/self-hosting.md](docs/self-hosting.md).
 
 ```sh
-contitext agents install --target claude
+docker compose up -d      # compose.yaml in this repository
 ```
 
-Other targets include `codex`, `cursor`, `gemini`, `copilot`, `opencode`, `zed`,
-`hermes` and `openclaw`; see [agent installation](docs/agent-installation.md).
-Settings that Contitext did not write are never changed. The agent then has
-these tools:
+## More
 
-| Tool | Purpose |
-| --- | --- |
-| `project_list` | List projects accessible to the authenticated caller |
-| `project_create` | Create a project owned by the caller without selecting it |
-| `project_bind` | Explicitly select a project for a caller's conversation scope |
-| `project_current` | Read that scope's current project |
-| `context_get` | Get a bounded project overview, checkpoint, questions, decisions, and handoff |
-| `context_record` | Append a note, decision, question, or checkpoint with provenance |
-| `context_handoff` | Record completed work, current work, blockers, and the next action |
-| `context_search` | Search project events using PostgreSQL full-text search |
+- [Self-hosting](docs/self-hosting.md)
+- [HTTP API and MCP tools](docs/api.md)
+- [Agent instructions](src/contitext/agent_protocol.md), as installed into agents
+- [Releasing](docs/releasing.md)
 
-Each caller uses a stable conversation scope. By default, select a project with
-`contitext: use`. With [trusted local mappings](docs/project-resolution.md) and
-an enabled lifecycle adapter, Contitext can resolve and bind an unbound scope
-automatically from a configured full Git remote or directory. Existing selections
-take precedence; unmatched or ambiguous mappings do not bind a project. Agents
-read the resulting binding and never guess a project from a repository name.
-Workspace membership and project ACLs are enforced on the server.
-[API contracts and limits](https://github.com/contitext/contitext/blob/main/docs/api.md)
-describe what the server enforces and what the agent protocol requires.
-
-## Commands
-
-Terminal commands use the `contitext` executable:
-
-```sh
-contitext --help
-contitext setup
-contitext connection list
-contitext project list
-contitext context show PROJECT
-contitext share add PROJECT USER --role writer
-contitext server --help
-```
-
-Top-level help includes common commands such as `contitext project list`.
-Use `contitext project --help` to discover project actions, then
-`contitext project create --help` for that action's arguments. `-h` and `--help`
-work at each level without service configuration or a database connection.
-
-Use the [agent adapter installer](docs/agent-installation.md) to configure your
-clients with backups and a shared protocol. After installation, use these **chat
-instructions** in a conversation with the agent:
-
-```text
-contitext: help
-contitext: list
-contitext: create my-project --name "My Project"
-contitext: use my-project
-contitext: status
-contitext: search publishing
-contitext: checkpoint Documented the publishing workflow.
-```
-
-`contitext:` is the only chat prefix. Prefix and command names are
-case-insensitive; an input-method full-width colon is accepted. Empty commands
-show help and unknown commands show an error with available commands. Arguments
-are preserved without Unicode normalization. These are agent instructions, not terminal
-subcommands. The terminal has its own commands for reading and recording
-(`contitext context …`); it never sets a project for a chat or a global default
-project. See the [command reference](https://github.com/contitext/contitext/blob/main/docs/commands.md) for
-CLI options, compatibility entry points, and conversation scope behavior.
-
-## Optional automation
-
-**Automatic project resolution and startup context loading are supported and
-opt-in.** Start with the explicit workflow above, then configure
-[trusted project mappings](docs/project-resolution.md) and enable the
-[lifecycle adapter for your client](docs/agent-coverage.md). Manual selections
-always win. [Context assembly](docs/context-assembly.md)
-selects effective decisions, open questions and the relevant task handoff within
-a documented budget. [Candidate checkpoints](docs/checkpoints.md) add opt-in
-progress capture and durable retry; they do not create approved decisions.
-
-Native command hooks cover Codex, Claude Code, Copilot CLI, Cursor desktop and
-Gemini CLI on macOS/Linux. Hermes, OpenClaw and OpenCode 2 have optional native
-plugin adapters; Zed retains explicit MCP. See [coverage](docs/agent-coverage.md)
-for runtime-specific capture, activation and validation boundaries. A Docker
-server can use the local Python client for hooks without exposing PostgreSQL.
-
-## What it includes
-
-- One-command server installation, backups, accounts, credentials and sharing,
-  and agent settings for Contitext Cloud or your own server.
-- Project discovery filtered by caller access, and atomic creation owned by the
-  authenticated caller without an owner UUID or implicit conversation switch.
-- Opt-in deterministic project resolution, startup context loading, bounded
-  context assembly, and candidate checkpoints through supported lifecycle adapters.
-- Atomic validation that every event or handoff write matches the caller's conversation binding.
-- A durable, append-only event store with caller identity and source provenance.
-- Reader, writer, and owner project roles, enforced on the server.
-- Idempotent retries; conflicting reuse of an event key is rejected.
-- PostgreSQL full-text retrieval with pagination, without an embedding dependency.
-- Optional Markdown projection for local inspection and note-taking tools.
-- Synthetic tests for isolation, concurrency, restart recovery, projection, and
-  real MCP calls.
-
-Use Contitext when you need explicit project continuity across tools and machines.
-It does not automatically capture every conversation, consolidate memories, build
-a knowledge graph, or decide which facts are true. The default context call retains the project-wide
-handoff; task-aware assembly selects a matching task or global fallback. Lifecycle
-changes require explicit metadata, not inferred agreement.
-
-## Read your context without an agent
-
-Enable the optional Markdown reader to browse project state, decisions, notes,
-questions, and handoffs in Obsidian or any Markdown reader. No Obsidian plugin,
-subscription, or account is required for local viewing.
-
-After a fresh Docker setup:
-
-```sh
-mkdir -p reader-vault
-docker compose --profile reader up --build -d --wait
-```
-
-Open `reader-vault` as an Obsidian vault and start with `README.md`. The exporter
-refreshes every 60 seconds and shows the last successful snapshot and refresh
-status.
-
-This is a generated, one-way reading copy. Edits are not imported. Keep personal
-notes elsewhere. See the [reader guide](https://github.com/contitext/contitext/blob/main/docs/obsidian.md)
-for existing-install permissions, remote copies, and troubleshooting.
-
-## Maintainer and engineering approach
-
-Created and maintained by [Jessy Wang](https://jessywang.ca), who leads product
-definition, architecture and AI-assisted engineering. Contitext grew from the
-need to carry decisions and next steps between projects, sessions and agents
-without repeatedly reconstructing the context by hand.
-
-The workflow combines discussion with multiple AI systems, maintainer judgment,
-agent implementation and cross-model review of code and requirements. Read
-[how the project is developed](docs/engineering-workflow.md) and the
-[design overview](docs/design-overview.md) for responsibilities and technical
-reading paths.
-
-## Related project
-
-[Synauta](https://github.com/synauta/synauta) coordinates work between existing
-agents. Contitext preserves the project context needed to continue that work.
-The projects address complementary needs and can be used independently.
-
-## Development
-
-See [CONTRIBUTING.md](https://github.com/contitext/contitext/blob/main/CONTRIBUTING.md) for the isolated PostgreSQL test setup.
-See [SECURITY.md](https://github.com/contitext/contitext/blob/main/SECURITY.md) for trust boundaries and vulnerability reporting.
-Repository: [contitext/contitext](https://github.com/contitext/contitext).
-
-## License
-
-[Apache License 2.0](https://github.com/contitext/contitext/blob/main/LICENSE).
+Licensed under Apache-2.0.

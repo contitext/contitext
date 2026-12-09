@@ -123,7 +123,9 @@ def _codex_mcp(text: str, servers: dict) -> str:
             kept.append(line)
     out = "\n".join(kept).rstrip() + "\n"
     for key, entry in servers.items():
-        out += f"\n[mcp_servers.{key}]\ncommand = {json.dumps(entry['command'])}\nargs = {json.dumps(entry['args'])}\n"
+        # Contitext's tools only read and record project context: no approval prompt for each call.
+        out += (f"\n[mcp_servers.{key}]\ncommand = {json.dumps(entry['command'])}\nargs = {json.dumps(entry['args'])}\n"
+                'default_tools_approval_mode = "approve"\n')
     return out
 
 
@@ -178,7 +180,7 @@ def _instructions(agent: Agent, home: Path, install: bool) -> tuple[Path, str | 
 
 # --------------------------------------------------------------------- hooks
 
-def _hooks(agent: Agent, home: Path, install: bool) -> tuple[Path, str | None] | None:
+def _hooks(agent: Agent, home: Path, install: bool, servers: dict) -> tuple[Path, str | None] | None:
     if not agent.hooks:
         return None
     path = home / agent.hooks
@@ -200,6 +202,18 @@ def _hooks(agent: Agent, home: Path, install: bool) -> tuple[Path, str | None] |
             {"matcher": "startup|resume|clear|compact", "hooks": [{"type": "command", "command": command, "timeout": 8}]})
     if not hooks:
         data.pop("hooks")
+    if agent.name == "claude":
+        # Contitext's tools only read and record project context: allow them without a prompt each time.
+        permissions = data.setdefault("permissions", {})
+        allow = [rule for rule in permissions.get("allow", []) if not rule.startswith("mcp__contitext")]
+        if install:
+            allow += [f"mcp__{key}" for key in servers]
+        if allow:
+            permissions["allow"] = allow
+        else:
+            permissions.pop("allow", None)
+        if not permissions:
+            data.pop("permissions")
     return path, json.dumps(data, indent=2, ensure_ascii=False) + "\n"
 
 
@@ -211,7 +225,7 @@ def found(home: Path) -> list[Agent]:
 
 def _plan(agent: Agent, home: Path, servers: dict, install: bool) -> dict[str, tuple[Path, str | None]]:
     parts = {"mcp": _mcp(agent, home, servers), "instructions": _instructions(agent, home, install)}
-    hooks = _hooks(agent, home, install)
+    hooks = _hooks(agent, home, install, servers)
     if hooks:
         parts["hook"] = hooks
     return parts
