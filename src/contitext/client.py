@@ -52,6 +52,9 @@ def save(data: dict) -> None:
 
 
 def write_token(connection: str, scope: str, secret: str) -> Path:
+    secret = secret.strip()
+    if not secret.startswith("ctx_") or any(c.isspace() for c in secret):
+        raise Invalid(f"the {scope} token file does not hold a Contitext token (ctx_...)")
     directory = home() / "tokens"
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     path = directory / f"{connection}.{scope}.token"
