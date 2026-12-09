@@ -8,6 +8,15 @@ where the last one stopped.
 - One project can be used from many agents and computers, and shared with other people.
 - Use [Contitext Cloud](https://app.contitext.com) or run your own server.
 
+## Terms
+
+| Term | What it is |
+| --- | --- |
+| **Server** (Core, in code) | Stores users, projects and context, and checks who may do what. Agents and the CLI talk to it. Self-hosting means running it: `contitext server run`, or the `ghcr.io/contitext/contitext` image. |
+| **CLI** | The `contitext` command in a terminal. Agents do not need it: they talk to the server directly over MCP. |
+| **Connection** | The link from one agent or CLI on one computer to one server. Its credential is a **token**; revoking the token ends the connection. |
+| **Contitext Cloud** | The server we host at contitext.com, with a web panel and GitHub or Google sign-in. |
+
 ## Start with Contitext Cloud
 
 Add Contitext to your agent once. The first time the agent uses it, your
