@@ -354,19 +354,27 @@ def status(session: Session, caller: Caller, ref: str) -> dict:
 
 # ---------------------------------------------------------------- workspaces
 # A workspace is where an agent or the terminal works: the folder's absolute path,
-# or a conversation id where there is no folder. Every agent and terminal of the
-# same person in the same folder works on the same project.
+# or, for an agent without one (a web or phone app), its connection: the choice then
+# holds in all its conversations. Every agent and terminal of the same person in the
+# same folder works on the same project. AGENT:ID, one conversation, is what agents
+# were told to send before 0.20.2.
 
 WORKSPACE = re.compile(r"(/|[A-Za-z]:[\\/]|\\\\)|[A-Za-z][\w.-]*:\S+$")
 
 
-def use(session: Session, caller: Caller, workspace: str, ref: str, *, session_id: str | None = None) -> dict:
+def workspace_key(caller: Caller, workspace: str | None) -> str:
+    """The folder, or this connection when there is none."""
+    workspace = (workspace or "").strip()
+    return workspace or f"connection:{caller.token_id}"
+
+
+def use(session: Session, caller: Caller, workspace: str | None, ref: str, *, session_id: str | None = None) -> dict:
     """Select the project a workspace works on, and return its context."""
     caller.require("context")
-    workspace = (workspace or "").strip()
+    workspace = workspace_key(caller, workspace)
     if not WORKSPACE.match(workspace):
-        raise Invalid("workspace must be the absolute path of the folder you work in "
-                      "(or, with no folder, AGENT:ID for this conversation), not a project name")
+        raise Invalid("workspace must be the absolute path of the folder you work in, not a project name; "
+                      "leave it out only if you have no folder")
     project, handle, role = resolve(session, caller, ref)
     session.execute(insert(Binding).values(user_id=caller.user_id, workspace=workspace,
                                            project_id=project.id, session_id=session_id)
@@ -376,20 +384,21 @@ def use(session: Session, caller: Caller, workspace: str, ref: str, *, session_i
     return context(session, caller, project, handle, role)
 
 
-def bound(session: Session, caller: Caller, workspace: str) -> str | None:
+def bound(session: Session, caller: Caller, workspace: str | None) -> str | None:
     """The full name of the workspace's project, or None."""
     caller.require("context")
     row = session.execute(select(Project, User.handle).join(Binding, Binding.project_id == Project.id)
                           .join(User, User.id == Project.owner_id)
-                          .where(Binding.user_id == caller.user_id, Binding.workspace == workspace.strip())
+                          .where(Binding.user_id == caller.user_id, Binding.workspace == workspace_key(caller, workspace))
                           ).one_or_none()
     return f"{row[1]}/{row[0].name}" if row else None
 
 
-def workspace_status(session: Session, caller: Caller, workspace: str) -> dict:
-    full = bound(session, caller, workspace or "")
+def workspace_status(session: Session, caller: Caller, workspace: str | None) -> dict:
+    full = bound(session, caller, workspace)
     if full is None:
-        return {"bound": False, "message": "No project is selected in this folder. "
+        where = "in this folder" if (workspace or "").strip() else "for this connection"
+        return {"bound": False, "message": f"No project is selected {where}. "
                 "List them with project_list and select one with project_use."}
     try:
         return {"bound": True, **status(session, caller, full)}
@@ -401,9 +410,12 @@ def project_for(session: Session, caller: Caller, workspace: str | None, ref: st
     """An explicit project wins; otherwise the workspace's project."""
     if ref:
         return ref
-    full = bound(session, caller, workspace) if workspace else None
+    full = bound(session, caller, workspace)
     if full is None:
-        raise Invalid("no project selected in this folder; select one with project_use")
+        if (workspace or "").strip():
+            raise Invalid("no project selected in this folder; select one with project_use")
+        raise Invalid("no project selected for this connection; if you work in a folder, pass its absolute "
+                      "path as workspace, otherwise select one with project_use")
     return full
 
 
