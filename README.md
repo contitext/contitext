@@ -23,6 +23,11 @@ Add Contitext to your agent once. The first time the agent uses it, your
 browser opens: sign in with GitHub or Google, click **Allow**, and the agent is
 connected. There is nothing to install and no token to copy.
 
+`https://api.contitext.com` below is Contitext Cloud, the server we host. If you
+[run your own server](#run-your-own-server), use its address instead, for example
+`https://contitext.example.com/mcp`, and a token instead of the browser: see
+[Self-hosting](docs/self-hosting.md#connect-agents-and-terminals).
+
 | Agent | Add it |
 | --- | --- |
 | Claude Code | `claude mcp add --transport http --scope user contitext https://api.contitext.com/mcp`, then `claude mcp login contitext` |
@@ -69,11 +74,15 @@ the [Cloud panel](https://app.contitext.com), or in a terminal.
 ## Terminal
 
 ```sh
-pipx install contitext
-contitext login             # shows a code to enter in any browser, also over SSH
+pipx install contitext      # needs Python 3.11 or newer
+contitext login             # Contitext Cloud: shows a code to enter in any browser
 contitext use my-project
 contitext status
 ```
+
+For your own server, sign in with
+`contitext login https://contitext.example.com --token-file manage.token`. More on
+installing, signing in and upgrading: [The terminal](docs/agent-setup.md#the-terminal-optional).
 
 Besides the commands above: `log`, `delete`, `restore`, `rename`, `export`,
 `import`, `share list|add|remove|leave`, `token list|create|rename|revoke`,

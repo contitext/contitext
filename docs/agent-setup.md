@@ -4,9 +4,19 @@ Add Contitext to each agent once on each computer. The agent opens your browser;
 you sign in with GitHub or Google and allow it. You install nothing and copy no
 token, and Contitext never sees your agent's account, model or API keys.
 
-This page is for [Contitext Cloud](https://app.contitext.com), which is
-invitation-only for now. For your own server, see
-[Self-hosting](self-hosting.md): agents there use a token instead of the browser.
+## Which server
+
+The commands on this page use `https://api.contitext.com`. That is
+[Contitext Cloud](https://app.contitext.com), the server we host; it is
+invitation-only for now.
+
+If you run your own server, two things differ:
+
+- **Address:** use your server's instead, for example
+  `https://contitext.example.com/mcp`.
+- **Sign-in:** your server has no browser sign-in unless you add one, so agents
+  and the terminal use a token. The commands are in
+  [Self-hosting](self-hosting.md#connect-agents-and-terminals).
 
 Any agent that can add a remote MCP server over HTTP and sign in with OAuth
 should work. Claude Code, Codex and Hermes are the ones we have tested.
@@ -96,16 +106,43 @@ The address works once and only for a short time, so paste it right away.
 Agents do not need the `contitext` command. It is for you, for the same commands
 and for what agents may not do, such as sharing and deleting:
 
+### Install
+
+Install it on each computer where you want to use it in a terminal. It needs
+Python 3.11 or newer, and either [pipx](https://pipx.pypa.io) or
+[uv](https://docs.astral.sh/uv/):
+
 ```sh
 pipx install contitext      # or: uv tool install contitext
-contitext login
+contitext --version
 ```
 
-`contitext login` shows a code. Open the address it prints in any browser, on
-any computer, and enter the code within ten minutes. Over SSH it works the same,
-with nothing to paste back.
+Both normally put the command in `~/.local/bin`; `command -v contitext` shows
+where it is. If the shell cannot find it, run `pipx ensurepath` or
+`uv tool update-shell` and open a new terminal.
 
-To upgrade, run `pipx upgrade contitext` or `uv tool upgrade contitext`,
+### Sign in
+
+The terminal signs in separately from your agents, once per computer.
+
+| Server | Sign in |
+| --- | --- |
+| Contitext Cloud | `contitext login` |
+| Your own | `contitext login https://contitext.example.com --token-file manage.token` |
+
+For Contitext Cloud it shows a code. Open the address it prints in any browser,
+on any computer, sign in, and enter the code within ten minutes. Over SSH it
+works the same, with nothing to paste back.
+
+For your own server, the file holds a token
+[created on that server](self-hosting.md#with-docker-compose).
+
+The sign-in is kept in `~/.config/contitext`, readable only by you.
+`contitext connections` lists the servers you are signed in to.
+
+### Upgrade
+
+Run `pipx upgrade contitext` or `uv tool upgrade contitext`,
 whichever you installed it with. You stay signed in, and agents need no upgrade.
 
 ## Disconnect
