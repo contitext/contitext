@@ -1,0 +1,140 @@
+# Connect your agents
+
+Add Contitext to each agent once on each computer. The agent opens your browser;
+you sign in with GitHub or Google and allow it. You install nothing and copy no
+token, and Contitext never sees your agent's account, model or API keys.
+
+This page is for [Contitext Cloud](https://app.contitext.com), which is
+invitation-only for now. For your own server, see
+[Self-hosting](self-hosting.md): agents there use a token instead of the browser.
+
+Any agent that can add a remote MCP server over HTTP and sign in with OAuth
+should work. Claude Code, Codex and Hermes are the ones we have tested.
+
+## Add an agent
+
+### Claude Code
+
+```sh
+claude mcp add --transport http --scope user contitext https://api.contitext.com/mcp
+claude mcp login contitext
+```
+
+`--scope user` makes it available in every folder.
+
+### Codex
+
+```sh
+codex mcp add contitext --url https://api.contitext.com/mcp
+```
+
+Sign-in starts right away.
+
+### Hermes
+
+```sh
+hermes mcp add contitext --url https://api.contitext.com/mcp --auth oauth
+```
+
+After you allow it, Hermes asks which tools to enable. Press Enter for all of
+them; until you answer, the connection is not saved.
+
+### Any other agent
+
+Ask it:
+
+> Add the remote MCP server https://api.contitext.com/mcp, named contitext (HTTP
+> transport, sign in with OAuth).
+
+### The page you allow it on
+
+The page shows which agent is asking and what it may do. Name the connection
+after the agent and the computer, such as "Codex on my laptop", so you can find
+it later under [Tokens](https://app.contitext.com/tokens). Only allow a request
+you just started yourself.
+
+Agents can read and write the context of your projects, and create and archive
+projects. They cannot rename, delete or share projects, or manage tokens.
+
+## Start using it
+
+Agents that were already running do not see the new connection. Start a new
+session, or in Hermes run `/reload mcp`. Then, in a conversation:
+
+```text
+contitext: list
+contitext: create my-project
+contitext: use my-project
+```
+
+If `contitext: list` answers with your projects, or says you have none, the
+agent is connected.
+
+`use` applies to the folder you are in. Every agent and terminal in that folder
+then works on the same project, and new conversations there continue from its
+latest handoff without another `use`. The folder is known by its full path, so
+the same path on another of your computers has the same project.
+
+## On a remote computer
+
+Over SSH, the agent runs on one computer and your browser on another. After you
+click **Allow**, the browser goes to an address starting with `http://127.0.0.1`
+or `http://localhost` and cannot open it. That is expected: copy the whole
+address from the address bar and paste it into the terminal where the agent is
+waiting.
+
+| Agent | Sign in over SSH |
+| --- | --- |
+| Claude Code | `claude mcp login contitext --no-browser` |
+| Codex | `codex mcp login contitext --no-browser` (if `codex mcp add` is already waiting, press Ctrl-C first) |
+| Hermes | `hermes mcp add` as above; it notices SSH and asks for the address |
+
+The address works once and only for a short time, so paste it right away.
+
+## The terminal (optional)
+
+Agents do not need the `contitext` command. It is for you, for the same commands
+and for what agents may not do, such as sharing and deleting:
+
+```sh
+pipx install contitext      # or: uv tool install contitext
+contitext login
+```
+
+`contitext login` shows a code. Open the address it prints in any browser, on
+any computer, and enter the code within ten minutes. Over SSH it works the same,
+with nothing to paste back.
+
+To upgrade, run `pipx upgrade contitext` or `uv tool upgrade contitext`,
+whichever you installed it with. You stay signed in, and agents need no upgrade.
+
+## Disconnect
+
+Revoke the connection under [Tokens](https://app.contitext.com/tokens). It stops
+working at once; your projects and their entries stay. Then remove it from the
+agent:
+
+| Agent | Remove it |
+| --- | --- |
+| Claude Code | `claude mcp remove contitext -s user` |
+| Codex | `codex mcp remove contitext` |
+| Hermes | `hermes mcp remove contitext` |
+| Terminal | `contitext logout` (this also revokes its token) |
+
+Connections do not expire. If a computer is lost, revoke every connection named
+after it.
+
+## If something goes wrong
+
+| What you see | What to do |
+| --- | --- |
+| The agent does not know `contitext:` commands | It started before you added Contitext. Start a new session, or `/reload mcp` in Hermes. An app that runs agents for you may need a restart too. |
+| The browser cannot open `127.0.0.1` after **Allow** | The agent is on another computer. See [On a remote computer](#on-a-remote-computer). |
+| "this token was revoked" or "unknown token" | Sign in again: `claude mcp logout contitext` then `claude mcp login contitext`, `codex mcp login contitext`, or `hermes mcp login contitext`. |
+| "No project is selected in this folder" | Run `contitext: use PROJECT` there. A subfolder counts as a different folder. |
+| "Not open yet" after signing in | That account's email is not on the invitation list. |
+| "already has a Contitext account" | You signed in before with the other provider. Sign in that way, then add this one on the [Account](https://app.contitext.com/account) page. |
+| "That code is not valid or has expired" | A code works once, for ten minutes. Run `contitext login` again. |
+
+Still stuck? [Open an issue](https://github.com/contitext/contitext/issues) with
+the agent, its version and the message. Leave out tokens and sign-in addresses.
