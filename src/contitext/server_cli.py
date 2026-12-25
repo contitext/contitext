@@ -33,6 +33,9 @@ def add_parser(commands) -> None:
     add.add_argument("--email")
     add.add_argument("--admin", action="store_true")
     users.add_parser("list", help="List users.")
+    users.add_parser("suspend", help="Stop an account: its tokens and sign-in no longer work. "
+                                     "Nothing is deleted.").add_argument("user")
+    users.add_parser("resume", help="Let a suspended account be used again.").add_argument("user")
     remove = users.add_parser("delete", help="Delete a user, their projects and tokens.")
     remove.add_argument("user")
     remove.add_argument("--yes", action="store_true", help="Confirm; nothing is deleted without it.")
@@ -114,6 +117,8 @@ def _administer(session, args):
         if args.user_action == "list":
             return [service.user_dict(u) for u in session.scalars(select(User).order_by(User.created_at))]
         user = _user(session, args.user)
+        if args.user_action in ("suspend", "resume"):
+            return service.set_suspended(session, user, args.user_action == "suspend")
         if not args.yes:
             raise ContitextError(f"this erases {args.user} and every project they own; repeat with --yes")
         return service._delete_user(session, None, user.id)

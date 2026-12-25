@@ -1,13 +1,15 @@
 import json
+import secrets
 from datetime import timedelta
 
 import pytest
 from sqlalchemy import select, update
 
 from contitext import service
+from contitext.auth import authenticate
 from contitext.db import transaction
 from contitext.errors import Conflict, Forbidden, Invalid, NotFound, Unauthorized
-from contitext.models import Event, Project
+from contitext.models import Event, Project, User
 
 
 def do(factory, fn, *args, **kwargs):
@@ -213,3 +215,48 @@ def test_admin_users_and_tokens(factory, people):
         do(factory, service.find_users, people.caller("root", "manage"))
     with pytest.raises(Forbidden):
         do(factory, service.admin_issue, admin, user["id"], "x", "admin")
+
+
+def test_account_limits(factory, people, monkeypatch):
+    people.add("ann")
+    people.add("bob")
+    ann, bob = people.caller("ann"), people.caller("bob")
+    monkeypatch.setenv("CONTITEXT_MAX_PROJECTS", "2")
+    for name in ("p", "q"):
+        do(factory, service.create_project, ann, name)
+    do(factory, service.delete_project, ann, "q")
+    with pytest.raises(Forbidden, match="at most 2 projects"):
+        do(factory, service.create_project, ann, "r")
+    do(factory, service.create_project, bob, "mine")
+
+    # Random text, so compression does not hide the size.
+    big = lambda: secrets.token_hex(30_000)
+    do(factory, service.share, ann, "p", "bob", "writer")
+    monkeypatch.setenv("CONTITEXT_MAX_STORAGE_MB", "1")
+    with pytest.raises(Forbidden, match="full"):
+        for _ in range(20):
+            do(factory, service.record, bob, "ann/p", "note", big())
+    kept = len(do(factory, service.events, ann, "p", limit=200)["events"])
+    assert 5 < kept < 20
+    with pytest.raises(Forbidden, match="full"):
+        do(factory, service.record, ann, "p", "note", "one more " + big())
+    do(factory, service.record, bob, "mine", "note", "the owner's account counts, not the writer's")
+    exported = do(factory, lambda s, c: list(service.export(s, c, "p")), ann)
+    monkeypatch.setenv("CONTITEXT_MAX_STORAGE_MB", "0")
+    do(factory, service.import_project, bob, exported, name="copy")
+
+
+def test_suspended_account(factory, people):
+    people.add("ann")
+    with transaction(factory) as session:
+        user = session.scalar(select(User).where(User.handle == "ann"))
+        assert service.set_suspended(session, user, True)["suspended"] is True
+    for scope in ("context", "manage"):
+        with pytest.raises(Forbidden, match="suspended"):
+            people.caller("ann", scope)
+    people.add("root", admin=True)
+    with transaction(factory) as session, pytest.raises(Forbidden, match="suspended"):
+        authenticate(session, people.tokens["root"]["admin"], str(user.id))
+    with transaction(factory) as session:
+        service.set_suspended(session, session.get(User, user.id), False)
+    assert people.caller("ann").handle == "ann"

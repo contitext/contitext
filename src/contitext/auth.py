@@ -24,6 +24,7 @@ from contitext.models import Token, User
 
 SCOPES = ("context", "manage", "admin")
 PREFIX = "ctx_"
+SUSPENDED = "this account is suspended; contact whoever runs this server"
 
 
 def digest(token: str) -> bytes:
@@ -77,6 +78,8 @@ def authenticate(session: Session, bearer: str | None, act_as: str | None = None
         user = None
     if user is None:
         raise Unauthorized("the user to act for does not exist")
+    if user.suspended_at is not None:
+        raise Forbidden(SUSPENDED)
     return Caller(user.id, user.handle, user.name, caller.token_id, "manage", None, user.is_admin)
 
 
@@ -89,6 +92,8 @@ def _authenticate(session: Session, bearer: str | None) -> Caller:
     if row is None:
         raise Unauthorized("unknown token")
     token, user = row
+    if user.suspended_at is not None:
+        raise Forbidden(SUSPENDED)
     if token.revoked_at is not None:
         raise Unauthorized("this token was revoked")
     if token.expires_at is not None and token.expires_at <= now:
