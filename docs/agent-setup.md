@@ -109,7 +109,7 @@ and for what agents may not do, such as sharing and deleting:
 ### Install
 
 Install it on each computer where you want to use it in a terminal. It needs
-Python 3.11 or newer, and either [pipx](https://pipx.pypa.io) or
+Python 3.11 to 3.15, and either [pipx](https://pipx.pypa.io) or
 [uv](https://docs.astral.sh/uv/):
 
 ```sh

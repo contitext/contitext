@@ -20,7 +20,8 @@ does not ship.
 
 ## Steps
 
-1. Set the version in `src/contitext/__init__.py` and `server.json`, merge to `main`.
+1. Set the version in `src/contitext/__init__.py`, `server.json` and the image in
+   `compose.yaml`, merge to `main`.
 2. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 3. Approve the `oci` environment when the GHCR job asks.
 4. Create the GitHub Release: `gh release create vX.Y.Z --generate-notes`.
