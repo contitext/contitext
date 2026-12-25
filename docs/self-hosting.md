@@ -30,18 +30,22 @@ This writes three tokens:
 | `manage.token` | yourself, in the terminal |
 | `admin.token` | user administration |
 
+## Connect agents and terminals
+
 A self-hosted server has no browser sign-in (Contitext Cloud's panel provides
-that), so agents and terminals use these tokens. On each computer:
+that), so agents and terminals use these tokens. Replace
+`https://contitext.example.com` with your server's address. On each computer:
 
 ```sh
 contitext login https://contitext.example.com --token-file manage.token
 claude mcp add --transport http --scope user contitext https://contitext.example.com/mcp \
   --header "Authorization: Bearer $(cat context.token)"
 codex mcp add contitext --url https://contitext.example.com/mcp --bearer-token-env-var CONTITEXT_TOKEN
+hermes mcp add contitext --url https://contitext.example.com/mcp --auth header
 ```
 
 For Codex, set `CONTITEXT_TOKEN` to the context token in the environment it
-starts in.
+starts in. Hermes asks for the context token.
 
 To add browser sign-in, run the server behind an OAuth 2.1 authorization server
 that issues Contitext tokens, and set `CONTITEXT_PUBLIC_URL` (this server's
