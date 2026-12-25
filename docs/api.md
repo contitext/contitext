@@ -8,8 +8,8 @@ allowed), 404, 409 (conflict) or 422 (invalid).
 
 | Scope | Can |
 | --- | --- |
-| `context` | List, create, rename and archive projects; read and write context; select the project a folder works on. For agents. |
-| `manage` | Everything `context` can, plus share, delete, restore, import, tokens and deleting the account. For people. |
+| `context` | List, create and archive projects; read and write context; select the project a folder works on. For agents. |
+| `manage` | Everything `context` can, plus rename, share, delete, restore, import, tokens and deleting the account. For people. |
 | `admin` | `/admin` only: create, find and delete users and issue their tokens. Only for admin users. |
 
 A token can be limited to some projects and can expire.
@@ -75,7 +75,7 @@ Tokens issued this way are ordinary tokens: listed and revocable like any other.
 | `GET /v1/projects?archived=&trash=` | context | Projects you can use |
 | `POST /v1/projects` `{"name", "display_name"}` | context | Create |
 | `POST /v1/import?name=` (JSON Lines body) | manage | Import an export as a new project |
-| `GET/PATCH/DELETE /v1/projects/{o}/{n}` | context / context / manage | Status; rename (`display_name`); move to trash |
+| `GET/PATCH/DELETE /v1/projects/{o}/{n}` | context / manage / manage | Status; rename (`display_name`); move to trash |
 | `POST …/archive`, `…/unarchive` | context, owner | Archive is read-only and reversible |
 | `POST …/restore` | manage, owner | Bring back from the trash |
 | `GET …/events?limit=&before=&kind=` | context | Entries, newest first |

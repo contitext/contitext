@@ -27,7 +27,11 @@ connected. There is nothing to install and no token to copy.
 | --- | --- |
 | Claude Code | `claude mcp add --transport http --scope user contitext https://api.contitext.com/mcp`, then `claude mcp login contitext` |
 | Codex | `codex mcp add contitext --url https://api.contitext.com/mcp` |
+| Hermes | `hermes mcp add contitext --url https://api.contitext.com/mcp --auth oauth` |
 | Any other | Ask it: *Add the remote MCP server https://api.contitext.com/mcp, named contitext (HTTP transport, sign in with OAuth).* |
+
+On a remote computer, or if something does not work, see
+[Connect your agents](docs/agent-setup.md).
 
 Then, in a conversation:
 
@@ -37,8 +41,9 @@ contitext: use my-project
 ```
 
 From then on the agent records decisions and checkpoints as it works, and
-writes a handoff before it stops. The next conversation, in any agent, starts
-with `contitext: use my-project` and picks up from that handoff.
+writes a handoff before it stops. The next conversation in the same folder, in any
+agent, picks up from that handoff; in another folder, start with
+`contitext: use my-project`.
 
 ## Commands
 
@@ -71,7 +76,7 @@ contitext status
 ```
 
 Besides the commands above: `log`, `delete`, `restore`, `rename`, `export`,
-`import`, `share list|add|remove|leave`, `token list|create|revoke`,
+`import`, `share list|add|remove|leave`, `token list|create|rename|revoke`,
 `account show|delete`, `connections` and `logout`. Run any of them with
 `--help`, and add `--json` for machine-readable output.
 
@@ -87,6 +92,7 @@ docker compose up -d      # compose.yaml in this repository
 
 ## More
 
+- [Connect your agents](docs/agent-setup.md)
 - [Self-hosting](docs/self-hosting.md)
 - [HTTP API and MCP tools](docs/api.md)
 - [Releasing](docs/releasing.md)
