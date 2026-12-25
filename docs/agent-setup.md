@@ -7,8 +7,8 @@ token, and Contitext never sees your agent's account, model or API keys.
 ## Which server
 
 The commands on this page use `https://api.contitext.com`. That is
-[Contitext Cloud](https://app.contitext.com), the server we host; it is
-invitation-only for now.
+[Contitext Cloud](https://app.contitext.com), the server we host. It is a free
+beta; signing in with GitHub or Google creates your account.
 
 If you run your own server, two things differ:
 
@@ -82,7 +82,8 @@ agent is connected.
 
 `use` applies to the folder you are in. Every agent and terminal in that folder
 then works on the same project, and new conversations there continue from its
-latest handoff without another `use`. The folder is known by its full path, so
+latest handoff without another `use`. In a web or phone app, which has no folder,
+the choice applies to all its conversations. The folder is known by its full path, so
 the same path on another of your computers has the same project.
 
 ## On a remote computer
@@ -169,7 +170,6 @@ after it.
 | The browser cannot open `127.0.0.1` after **Allow** | The agent is on another computer. See [On a remote computer](#on-a-remote-computer). |
 | "this token was revoked" or "unknown token" | Sign in again: `claude mcp logout contitext` then `claude mcp login contitext`, `codex mcp login contitext`, or `hermes mcp login contitext`. |
 | "No project is selected in this folder" | Run `contitext: use PROJECT` there. A subfolder counts as a different folder. |
-| "Not open yet" after signing in | That account's email is not on the invitation list. |
 | "already has a Contitext account" | You signed in before with the other provider. Sign in that way, then add this one on the [Account](https://app.contitext.com/account) page. |
 | "That code is not valid or has expired" | A code works once, for ten minutes. Run `contitext login` again. |
 
