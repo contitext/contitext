@@ -74,7 +74,7 @@ the [Cloud panel](https://app.contitext.com), or in a terminal.
 ## Terminal
 
 ```sh
-pipx install contitext      # needs Python 3.11 or newer
+pipx install contitext      # needs Python 3.11 to 3.15
 contitext login             # Contitext Cloud: shows a code to enter in any browser
 contitext use my-project
 contitext status

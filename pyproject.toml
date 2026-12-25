@@ -9,7 +9,7 @@ description = "Shared project context for AI agents: state, decisions, checkpoin
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
-requires-python = ">=3.11,<3.15"
+requires-python = ">=3.11,<3.16"
 authors = [{name = "Contitext contributors"}]
 keywords = ["mcp", "agents", "context", "memory", "handoff", "postgresql"]
 classifiers = [
