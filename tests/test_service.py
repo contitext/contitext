@@ -93,11 +93,29 @@ def test_workspace_binding(factory, people):
     with pytest.raises(Invalid):
         do(factory, service.project_for, ann, "/home/ann/w2", None)
     # A project name is not a folder; Windows paths and conversation ids are fine.
-    for wrong in ("p", "", "  ", "~/site"):
+    for wrong in ("p", "~/site"):
         with pytest.raises(Invalid):
             do(factory, service.use, ann, wrong, "p")
     for right in ("C:\\work\\site", "codex:7f3a9c2e"):
         do(factory, service.use, ann, right, "p")
+
+
+def test_project_per_connection_without_a_folder(factory, people):
+    people.add("ann")
+    chat, other = people.caller("ann", "context"), people.caller("ann", "manage")
+    for name in ("p", "q"):
+        do(factory, service.create_project, chat, name)
+    with pytest.raises(Invalid, match="for this connection"):
+        do(factory, service.project_for, chat, None, None)
+    do(factory, service.use, chat, None, "p")
+    do(factory, service.use, chat, "/home/ann/w1", "q")
+    # Every conversation of this connection, and only of this one; folders keep their own.
+    for blank in (None, "", "  "):
+        assert do(factory, service.workspace_status, chat, blank)["full_name"] == "ann/p"
+    assert do(factory, service.project_for, chat, "/home/ann/w1", None) == "ann/q"
+    assert do(factory, service.workspace_status, other, None)["bound"] is False
+    do(factory, service.use, chat, None, "q")
+    assert do(factory, service.project_for, chat, None, None) == "ann/q"
 
 
 def test_archive_trash_restore_purge(factory, people):

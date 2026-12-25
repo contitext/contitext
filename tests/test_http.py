@@ -78,6 +78,11 @@ def test_mcp_tools(client, people):
     assert [p["project"] for p in mcp(client, token, "project_list")] == ["demo"]
     assert "no project selected" in mcp(client, token, "context_record", workspace="/home/ann/other",
                                         kind="note", text="x")["error"]
+    # No folder: the project is remembered for the connection.
+    assert mcp(client, token, "project_status")["bound"] is False
+    assert mcp(client, token, "project_use", project="demo")["project"] == "demo"
+    assert mcp(client, token, "context_record", kind="note", text="from a phone")["id"]
+    assert mcp(client, token, "project_status")["full_name"] == "ann/demo"
     assert mcp(client, token, "project_archive", project="demo")["state"] == "archived"
     assert mcp(client, token, "project_list") == []
     assert mcp(client, token, "project_archive", project="demo", archived=False)["state"] == "active"

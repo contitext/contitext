@@ -108,7 +108,7 @@ class Event(Base):
 
 class Binding(Base):
     """Which project a workspace uses: the folder an agent or terminal works in
-    (or, without one, a conversation). Kept only on the server."""
+    (or, without one, its connection). Kept only on the server."""
     __tablename__ = "bindings"
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     workspace: Mapped[str] = mapped_column(Text, primary_key=True)

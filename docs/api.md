@@ -39,7 +39,7 @@ Streamable HTTP at `/mcp` (stateless, JSON responses). Tools:
 | --- | --- |
 | `project_list` | `include_archived` |
 | `project_create` | `name`, `display_name` |
-| `project_use` | `workspace`, `project`, `session_id` |
+| `project_use` | `project`, `workspace`, `session_id` |
 | `project_archive` | `project`, `archived` (default true; false unarchives) |
 | `project_status` | `workspace` or `project` |
 | `context_search` | `query`, `workspace` or `project` |
@@ -49,8 +49,10 @@ Streamable HTTP at `/mcp` (stateless, JSON responses). Tools:
 A project is selected per folder. The agent passes the absolute path of the folder
 it works in as `workspace`; `project_use` remembers the project for that folder on
 the server, so every agent, conversation and terminal in the folder shares it. An
-agent with no folder uses one id per conversation (`AGENT:RANDOM`) instead. The server's MCP instructions teach
-agents the chat commands, so nothing is installed into the agent.
+agent with no folder, such as a web or phone app, leaves `workspace` out: the
+project is then remembered for its connection (its token), in every conversation.
+The server's MCP instructions teach agents the chat commands, so nothing is
+installed into the agent.
 
 ### Signing in
 
