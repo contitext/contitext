@@ -19,7 +19,7 @@ services:
     restart: unless-stopped
 
   server:
-    image: ${CONTITEXT_IMAGE:-ghcr.io/contitext/contitext:0.20.1}
+    image: ${CONTITEXT_IMAGE:-ghcr.io/contitext/contitext:0.20.2}
     build: .
     environment:
       DATABASE_URL: postgresql+psycopg://contitext:${POSTGRES_PASSWORD}@postgres:5432/contitext
