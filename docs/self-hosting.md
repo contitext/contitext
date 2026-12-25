@@ -52,6 +52,23 @@ that issues Contitext tokens, and set `CONTITEXT_PUBLIC_URL` (this server's
 address) and `CONTITEXT_AUTHORIZATION_SERVER` (the sign-in service). The server
 then tells agents where to sign in ([RFC 9728](https://www.rfc-editor.org/rfc/rfc9728)).
 
+## Limits and suspending an account
+
+If people you do not know well can sign up, limit what one account can hold. Set
+these in the server's environment; unset or 0 means no limit:
+
+| Variable | Limits |
+| --- | --- |
+| `CONTITEXT_MAX_PROJECTS` | projects an account owns, including archived ones and the trash |
+| `CONTITEXT_MAX_STORAGE_MB` | what the entries in those projects take up together |
+
+To stop an account without deleting anything, and to let it continue:
+
+```sh
+contitext server user suspend HANDLE
+contitext server user resume HANDLE
+```
+
 ## Without Docker
 
 ```sh

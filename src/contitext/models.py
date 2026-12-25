@@ -32,6 +32,8 @@ class User(Base):
     # Identity at an external login provider (the Cloud panel's sign-in).
     subject: Mapped[str | None] = mapped_column(Text, unique=True)
     is_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # While set, none of their tokens work and they cannot sign in; nothing is deleted.
+    suspended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _now()
 
 

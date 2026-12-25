@@ -16,7 +16,7 @@ def mcp(client, token, tool, **arguments):
 
 
 def test_version_and_auth(client, people):
-    assert client.get("/version").json()["schema"] == "0001_initial"
+    assert client.get("/version").json()["schema"] == "0002_suspended_users"
     assert client.get("/v1/me").status_code == 401
     assert client.get("/v1/me", headers=auth("ctx_nope")).status_code == 401
     people.add("ann")

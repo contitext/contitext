@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import json
+import os
 import re
 from typing import Iterable, Iterator
 from uuid import UUID, uuid4
@@ -29,6 +30,24 @@ MAX_PAYLOAD_BYTES = 64 * 1024
 NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 HANDLE = re.compile(r"[a-z0-9][a-z0-9-]{0,38}")
 EXPORT_FORMAT = "contitext-project-v1"
+
+
+def _limit(name: str) -> int | None:
+    """An account limit set by whoever runs the server; unset or 0 means none."""
+    return int(os.environ.get(name) or 0) or None
+
+
+def _check_storage(session: Session, owner_id: UUID) -> None:
+    """What an account's projects hold together, the trash included, against CONTITEXT_MAX_STORAGE_MB."""
+    limit = _limit("CONTITEXT_MAX_STORAGE_MB")
+    if limit is None:
+        return
+    used = session.scalar(select(func.coalesce(func.sum(
+        func.pg_column_size(Event.payload) + func.pg_column_size(Event.text)), 0))
+        .join(Project, Project.id == Event.project_id).where(Project.owner_id == owner_id))
+    if used > limit * 1024 * 1024:
+        raise Forbidden(f"the project owner's account is full ({limit} MB); delete a project to make room, "
+                        "which counts once it leaves the trash")
 
 
 def now() -> datetime:
@@ -121,6 +140,11 @@ def create_project(session: Session, caller: Caller, name: str, display_name: st
     if exists is not None:
         where = " (it is in the trash; restore it or pick another name)" if exists.state == "deleted" else ""
         raise Conflict(f"you already have a project named {name!r}{where}")
+    limit = _limit("CONTITEXT_MAX_PROJECTS")
+    if limit is not None:
+        owned = session.scalar(select(func.count()).select_from(Project).where(Project.owner_id == caller.user_id))
+        if owned >= limit:
+            raise Forbidden(f"an account can have at most {limit} projects, including archived ones and the trash")
     project = Project(owner_id=caller.user_id, name=name, display_name=(display_name or name).strip() or name)
     session.add(project)
     session.flush()
@@ -263,6 +287,7 @@ def _write(session: Session, caller: Caller, project: Project, kind: str, payloa
                   idempotency_key=idempotency_key or None)
     session.add(event)
     session.flush()
+    _check_storage(session, project.owner_id)
     session.refresh(event)
     return event_dict(event)
 
@@ -505,6 +530,15 @@ def _delete_user(session: Session, caller: Caller | None, user_id: UUID) -> dict
 
 # --------------------------------------------------------------------- admin
 
+def set_suspended(session: Session, user: User, suspended: bool) -> dict:
+    """Stop or let an account be used again. Its data and tokens stay."""
+    if suspended != (user.suspended_at is not None):
+        user.suspended_at = now() if suspended else None
+        _audit(session, None, "user.suspend" if suspended else "user.resume", user.handle)
+        session.flush()
+    return user_dict(user)
+
+
 def find_users(session: Session, caller: Caller, *, subject: str | None = None, handle: str | None = None) -> list[dict]:
     caller.require("admin")
     query = select(User).order_by(User.created_at)
@@ -517,7 +551,7 @@ def find_users(session: Session, caller: Caller, *, subject: str | None = None, 
 
 def user_dict(user: User) -> dict:
     return {"id": str(user.id), "user": user.handle, "name": user.name, "email": user.email,
-            "subject": user.subject, "admin": user.is_admin,
+            "subject": user.subject, "admin": user.is_admin, "suspended": user.suspended_at is not None,
             "created_at": user.created_at.isoformat() if user.created_at else None}
 
 
@@ -644,4 +678,5 @@ def import_project(session: Session, caller: Caller, lines: Iterable[str], *, na
         project.state, project.state_changed_at = "archived", now()
     _audit(session, caller, "project.import", created["full_name"], events=count)
     session.flush()
+    _check_storage(session, project.owner_id)
     return {**created, "state": project.state, "imported_events": count}
