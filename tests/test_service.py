@@ -1,5 +1,6 @@
 import json
 import secrets
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
 import pytest
@@ -9,7 +10,7 @@ from contitext import service
 from contitext.auth import authenticate
 from contitext.db import transaction
 from contitext.errors import Conflict, Forbidden, Invalid, NotFound, Unauthorized
-from contitext.models import Event, Project, User
+from contitext.models import AuditEntry, Event, Invitation, Project, User
 
 
 def do(factory, fn, *args, **kwargs):
@@ -260,3 +261,107 @@ def test_suspended_account(factory, people):
     with transaction(factory) as session:
         service.set_suspended(session, session.get(User, user.id), False)
     assert people.caller("ann").handle == "ann"
+
+
+def test_invitation_lets_one_person_in(factory, people):
+    ann, bob, cat = (people.caller(people.add(h)) for h in ("ann", "bob", "cat"))
+    do(factory, service.create_project, ann, "atlas", "Atlas")
+    made = do(factory, service.invite, ann, "atlas", "reader")
+    code = made.pop("code")
+    assert do(factory, service.invitations, ann, "atlas") == [made]  # the code is shown only once
+
+    seen = do(factory, service.preview_invitation, bob, code)
+    assert (seen["project"], seen["owner_name"], seen["role"], seen["member"]) == ("ann/atlas", "Ann", "reader", None)
+    with pytest.raises(NotFound):  # looking is not joining
+        do(factory, service.status, bob, "ann/atlas")
+
+    # A member who opens the link keeps their role and does not use it up.
+    assert do(factory, service.accept_invitation, ann, code)["role"] == "owner"
+    joined = do(factory, service.accept_invitation, bob, code)
+    assert (joined["project"], joined["role"]) == ("ann/atlas", "reader")
+    assert do(factory, service.status, bob, "ann/atlas")["role"] == "reader"
+    assert do(factory, service.invitations, ann, "atlas") == []
+
+    for person in (cat, bob):  # used up, also for the one who used it
+        with pytest.raises(NotFound, match="no longer works"):
+            do(factory, service.accept_invitation, person, code)
+    do(factory, service.unshare, ann, "atlas", "bob")
+    with pytest.raises(NotFound):
+        do(factory, service.accept_invitation, bob, code)
+    with transaction(factory) as session:
+        entries = session.scalars(select(AuditEntry).where(AuditEntry.action.in_(("project.invite", "project.join")))).all()
+        assert [e.user_id for e in entries] == [ann.user_id, bob.user_id]
+        assert code not in str([e.detail for e in entries])
+
+
+def test_invitations_that_do_not_work(factory, people):
+    ann, bob = (people.caller(people.add(h)) for h in ("ann", "bob"))
+    do(factory, service.create_project, ann, "atlas")
+    invite = lambda role="writer": do(factory, service.invite, ann, "atlas", role)
+
+    def refused(code):
+        with pytest.raises(NotFound) as error:
+            do(factory, service.preview_invitation, bob, code)
+        with pytest.raises(NotFound):
+            do(factory, service.accept_invitation, bob, code)
+        return error.value.message
+
+    cancelled = invite()
+    do(factory, service.cancel_invitation, ann, "atlas", cancelled["id"])
+    expired = invite()
+    with transaction(factory) as session:
+        session.execute(update(Invitation).values(expires_at=service.now() - timedelta(seconds=1)))
+    assert do(factory, service.invitations, ann, "atlas") == []
+    assert refused("wrong") == refused("") == refused(cancelled["code"]) == refused(expired["code"])
+    do(factory, service.purge_expired)
+    with transaction(factory) as session:
+        assert session.scalar(select(Invitation)) is None
+
+    # In the trash it does not work; restored, it does again.
+    waiting = invite()
+    do(factory, service.delete_project, ann, "atlas")
+    assert refused(waiting["code"]) == refused("wrong")
+    do(factory, service.restore_project, ann, "atlas")
+    assert do(factory, service.accept_invitation, bob, waiting["code"])["role"] == "writer"
+
+
+def test_who_may_invite(factory, people):
+    ann, bob, cat = (people.caller(people.add(h)) for h in ("ann", "bob", "cat"))
+    do(factory, service.create_project, ann, "atlas")
+    do(factory, service.share, ann, "atlas", "bob", "writer")
+    made = do(factory, service.invite, ann, "atlas", "reader")
+    for error, person, ref in ((Forbidden, bob, "ann/atlas"), (NotFound, cat, "ann/atlas"),
+                               (Forbidden, people.caller("ann", "context"), "atlas")):
+        for fn, args in ((service.invite, ("reader",)), (service.invitations, ()),
+                         (service.cancel_invitation, (made["id"],))):
+            with pytest.raises(error):
+                do(factory, fn, person, ref, *args)
+    with pytest.raises(Forbidden):  # agents do not join projects either
+        do(factory, service.accept_invitation, people.caller("cat", "context"), made["code"])
+    with pytest.raises(Invalid):
+        do(factory, service.invite, ann, "atlas", "owner")
+    # Another project's owner cannot cancel it.
+    do(factory, service.create_project, cat, "own")
+    with pytest.raises(NotFound):
+        do(factory, service.cancel_invitation, cat, "own", made["id"])
+    for _ in range(service.MAX_INVITATIONS - 1):
+        do(factory, service.invite, ann, "atlas", "reader")
+    with pytest.raises(Conflict):
+        do(factory, service.invite, ann, "atlas", "reader")
+
+
+def test_two_people_use_one_invitation_at_once(factory, people):
+    ann = people.caller(people.add("ann"))
+    guests = [people.caller(people.add(f"guest{n}")) for n in range(6)]
+    do(factory, service.create_project, ann, "atlas")
+    code = do(factory, service.invite, ann, "atlas", "writer")["code"]
+
+    def join(guest):
+        try:
+            return do(factory, service.accept_invitation, guest, code)["role"]
+        except NotFound:
+            return None
+
+    with ThreadPoolExecutor(6) as pool:
+        assert sorted(filter(None, pool.map(join, guests))) == ["writer"]
+    assert len(do(factory, service.members, ann, "atlas")) == 2

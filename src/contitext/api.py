@@ -7,6 +7,7 @@ from contextvars import ContextVar
 from functools import partial
 import logging
 from typing import Annotated, Any, Callable
+from uuid import UUID
 
 import anyio
 from fastapi import Body, FastAPI, Query, Request
@@ -221,6 +222,27 @@ def create_app(factory: sessionmaker[Session], *, purge: bool = True, public_url
                 return []
             return service.unshare(session, caller, ref(owner, name), user)
         return await call(request, fn)
+
+    @app.get(base + "/invitations")
+    async def invitations(request: Request, owner: str, name: str):
+        return await call(request, service.invitations, ref(owner, name))
+
+    @app.post(base + "/invitations")
+    async def invite(request: Request, owner: str, name: str, role: Annotated[str, Body(embed=True)]):
+        return await call(request, service.invite, ref(owner, name), role)
+
+    @app.delete(base + "/invitations/{invitation_id}")
+    async def cancel_invitation(request: Request, owner: str, name: str, invitation_id: UUID):
+        return await call(request, service.cancel_invitation, ref(owner, name), invitation_id)
+
+    # The code is in the body, so that it stays out of request logs.
+    @app.post("/v1/invitations/preview")
+    async def preview_invitation(request: Request, code: Annotated[str, Body(embed=True)]):
+        return await call(request, service.preview_invitation, code)
+
+    @app.post("/v1/invitations/accept")
+    async def accept_invitation(request: Request, code: Annotated[str, Body(embed=True)]):
+        return await call(request, service.accept_invitation, code)
 
     @app.get(base + "/export")
     async def export(request: Request, owner: str, name: str):

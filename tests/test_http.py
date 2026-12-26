@@ -16,7 +16,7 @@ def mcp(client, token, tool, **arguments):
 
 
 def test_version_and_auth(client, people):
-    assert client.get("/version").json()["schema"] == "0002_suspended_users"
+    assert client.get("/version").json()["schema"] == "0003_invitations"
     assert client.get("/v1/me").status_code == 401
     assert client.get("/v1/me", headers=auth("ctx_nope")).status_code == 401
     people.add("ann")
@@ -128,3 +128,23 @@ def test_tool_hints_let_agents_skip_prompts(client, people):
     assert len(tools) == 8
     assert all(a["destructiveHint"] is False and a["openWorldHint"] is False for a in tools.values())
     assert {n for n, a in tools.items() if a["readOnlyHint"]} == {"project_list", "project_status", "context_search"}
+
+
+def test_invitations(client, people):
+    for handle in ("ann", "bob"):
+        people.add(handle)
+    ann, bob = (auth(people.tokens[h]["manage"]) for h in ("ann", "bob"))
+    client.post("/v1/projects", headers=ann, json={"name": "p"})
+    path = "/v1/projects/ann/p/invitations"
+    first, second = (client.post(path, headers=ann, json={"role": "writer"}).json() for _ in range(2))
+    assert [i["id"] for i in client.get(path, headers=ann).json()] == [first["id"], second["id"]]
+    assert client.delete(f"{path}/{first['id']}", headers=ann).status_code == 200
+    assert client.delete(f"{path}/not-an-id", headers=ann).status_code == 422
+    assert client.post(path, headers=bob, json={"role": "writer"}).status_code == 404
+    gone = client.post("/v1/invitations/accept", headers=bob, json={"code": first["code"]})
+    assert gone.status_code == 404 and "ask for a new one" in gone.json()["message"]
+    code = {"code": second["code"]}
+    assert client.post("/v1/invitations/preview", json=code).status_code == 401
+    assert client.post("/v1/invitations/preview", headers=bob, json=code).json()["project"] == "ann/p"
+    assert client.post("/v1/invitations/accept", headers=bob, json=code).json()["role"] == "writer"
+    assert client.get("/v1/projects/ann/p", headers=bob).status_code == 200
