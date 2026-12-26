@@ -19,7 +19,7 @@ If you run your own server, two things differ:
   [Self-hosting](self-hosting.md#connect-agents-and-terminals).
 
 Any agent that can add a remote MCP server over HTTP and sign in with OAuth
-should work. Claude Code, Codex and Hermes are the ones we have tested.
+should work. We have tested Claude Code, Codex, Hermes, Grok Build and Grok Bot.
 
 ## Add an agent
 
@@ -48,6 +48,28 @@ hermes mcp add contitext --url https://api.contitext.com/mcp --auth oauth
 
 After you allow it, Hermes asks which tools to enable. Press Enter for all of
 them; until you answer, the connection is not saved.
+
+### Grok Build
+
+```sh
+grok mcp add --transport http contitext https://api.contitext.com/mcp
+grok mcp login contitext
+```
+
+The first time Grok uses Contitext in a conversation, it asks for permission.
+
+### Grok Bot
+
+1. In the desktop app, open the sidebar and click **Connect apps**. Searching for
+   Contitext there finds nothing; you add it yourself.
+2. Scroll to the bottom and click **Add a custom connector**.
+3. Enter the name `contitext`, choose **Remote HTTPS**, and enter the server URL
+   `https://api.contitext.com/mcp`. Leave the rest empty.
+4. Click **Add plugin**, then **Connect**, and finish signing in in the browser.
+   Until you do, the app shows **Reconnect**; click it to start again.
+
+The page you allow it on may call it "Cursor"; name the connection "Grok Bot" so
+you recognize it later.
 
 ### Any other agent
 
@@ -99,6 +121,7 @@ waiting.
 | Claude Code | `claude mcp login contitext --no-browser` |
 | Codex | `codex mcp login contitext --no-browser` (if `codex mcp add` is already waiting, press Ctrl-C first) |
 | Hermes | `hermes mcp add` as above; it notices SSH and asks for the address |
+| Grok Build | Not tested over SSH. Run `grok mcp login contitext` at that computer's own screen |
 
 The address works once and only for a short time, so paste it right away.
 
@@ -157,6 +180,8 @@ agent:
 | Claude Code | `claude mcp remove contitext -s user` |
 | Codex | `codex mcp remove contitext` |
 | Hermes | `hermes mcp remove contitext` |
+| Grok Build | `grok mcp remove contitext` |
+| Grok Bot | Remove contitext under **Connect apps** |
 | Terminal | `contitext logout` (this also revokes its token) |
 
 Connections do not expire. If a computer is lost, revoke every connection named
@@ -168,7 +193,7 @@ after it.
 | --- | --- |
 | The agent does not know `contitext:` commands | It started before you added Contitext. Start a new session, or `/reload mcp` in Hermes. An app that runs agents for you may need a restart too. |
 | The browser cannot open `127.0.0.1` after **Allow** | The agent is on another computer. See [On a remote computer](#on-a-remote-computer). |
-| "this token was revoked" or "unknown token" | Sign in again: `claude mcp logout contitext` then `claude mcp login contitext`, `codex mcp login contitext`, or `hermes mcp login contitext`. |
+| "this token was revoked" or "unknown token" | Sign in again: `claude mcp logout contitext` then `claude mcp login contitext`, `codex mcp login contitext`, `hermes mcp login contitext`, `grok mcp login contitext`, or **Reconnect** in Grok Bot. |
 | "No project is selected in this folder" | Run `contitext: use PROJECT` there. A subfolder counts as a different folder. |
 | "already has a Contitext account" | You signed in before with the other provider. Sign in that way, then add this one on the [Account](https://app.contitext.com/account) page. |
 | "That code is not valid or has expired" | A code works once, for ten minutes. Run `contitext login` again. |

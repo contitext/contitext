@@ -4,7 +4,7 @@ Shared project context for AI agents. Decisions, open questions, checkpoints and
 handoffs live in one place, so the next conversation, or another agent, picks up
 where the last one stopped.
 
-- Works with any agent that can add a remote MCP server; tested with Claude Code, Codex and Hermes.
+- Works with any agent that can add a remote MCP server; tested with Claude Code, Codex, Hermes, Grok Build and Grok Bot.
 - One project can be used from many agents and computers, and shared with other people.
 - Use [Contitext Cloud](https://app.contitext.com) or run your own server.
 
@@ -33,6 +33,8 @@ connected. There is nothing to install and no token to copy.
 | Claude Code | `claude mcp add --transport http --scope user contitext https://api.contitext.com/mcp`, then `claude mcp login contitext` |
 | Codex | `codex mcp add contitext --url https://api.contitext.com/mcp` |
 | Hermes | `hermes mcp add contitext --url https://api.contitext.com/mcp --auth oauth` |
+| Grok Build | `grok mcp add --transport http contitext https://api.contitext.com/mcp`, then `grok mcp login contitext` |
+| Grok Bot | In the app: [Connect apps](docs/agent-setup.md#grok-bot) |
 | Any other | Ask it: *Add the remote MCP server https://api.contitext.com/mcp, named contitext (HTTP transport, sign in with OAuth).* |
 
 On a remote computer, or if something does not work, see
