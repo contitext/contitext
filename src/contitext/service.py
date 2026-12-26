@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 import json
 import os
 import re
+import secrets
 from typing import Iterable, Iterator
 from uuid import UUID, uuid4
 
@@ -18,14 +19,16 @@ from sqlalchemy import delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from contitext.auth import Caller, issue
+from contitext.auth import Caller, digest, issue
 from contitext.errors import Conflict, Forbidden, Invalid, NotFound
-from contitext.models import AuditEntry, Binding, Event, Member, Project, Token, User
+from contitext.models import AuditEntry, Binding, Event, Invitation, Member, Project, Token, User
 
 ROLES = {"reader": 1, "writer": 2, "owner": 3}
 RECORD_KINDS = ("note", "decision", "question", "checkpoint")
 KINDS = (*RECORD_KINDS, "handoff")
 TRASH_DAYS = 30
+INVITATION_DAYS = 7
+MAX_INVITATIONS = 20
 MAX_PAYLOAD_BYTES = 64 * 1024
 NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 HANDLE = re.compile(r"[a-z0-9][a-z0-9-]{0,38}")
@@ -195,7 +198,8 @@ def restore_project(session: Session, caller: Caller, ref: str) -> dict:
 
 
 def purge_expired(session: Session) -> int:
-    """Erase projects whose time in the trash is over."""
+    """Erase projects whose time in the trash is over, and expired invitations."""
+    session.execute(delete(Invitation).where(Invitation.expires_at <= now()))
     gone = session.execute(select(Project.id, User.handle, Project.name).join(User, User.id == Project.owner_id)
                            .where(Project.state == "deleted", Project.purge_after <= now())).all()
     for project_id, handle, name in gone:
@@ -251,6 +255,87 @@ def leave(session: Session, caller: Caller, ref: str) -> None:
     session.execute(delete(Member).where(Member.project_id == project.id, Member.user_id == caller.user_id))
     session.execute(delete(Binding).where(Binding.project_id == project.id, Binding.user_id == caller.user_id))
     _audit(session, caller, "project.leave", f"{owner}/{project.name}")
+
+
+# --------------------------------------------------------------- invitations
+
+def _invitation_dict(invitation: Invitation) -> dict:
+    return {"id": str(invitation.id), "role": invitation.role, "created_at": invitation.created_at.isoformat(),
+            "expires_at": invitation.expires_at.isoformat()}
+
+
+def invitations(session: Session, caller: Caller, ref: str) -> list[dict]:
+    """Invitations that can still be used. Their codes are not kept."""
+    caller.require("manage")
+    project, _, _ = resolve(session, caller, ref, role="owner")
+    return [_invitation_dict(i) for i in session.scalars(
+        select(Invitation).where(Invitation.project_id == project.id, Invitation.expires_at > now())
+        .order_by(Invitation.created_at))]
+
+
+def invite(session: Session, caller: Caller, ref: str, role: str) -> dict:
+    """A code that lets one person join the project. It is only returned here."""
+    caller.require("manage")
+    if role not in ("writer", "reader"):
+        raise Invalid("role must be writer or reader")
+    project, owner, _ = resolve(session, caller, ref, role="owner", lock=True)
+    if len(invitations(session, caller, ref)) >= MAX_INVITATIONS:
+        raise Conflict(f"this project has {MAX_INVITATIONS} unused invitations; cancel one first")
+    code = secrets.token_urlsafe(32)
+    invitation = Invitation(project_id=project.id, code_hash=digest(code), role=role,
+                            expires_at=now() + timedelta(days=INVITATION_DAYS))
+    session.add(invitation)
+    session.flush()
+    _audit(session, caller, "project.invite", f"{owner}/{project.name}", invitation=str(invitation.id), role=role)
+    return {**_invitation_dict(invitation), "code": code}
+
+
+def cancel_invitation(session: Session, caller: Caller, ref: str, invitation_id: UUID) -> None:
+    caller.require("manage")
+    project, owner, _ = resolve(session, caller, ref, role="owner")
+    invitation = session.scalar(select(Invitation).where(Invitation.id == invitation_id,
+                                                         Invitation.project_id == project.id).with_for_update())
+    if invitation is None:
+        raise NotFound("no such invitation; it may have been used")
+    session.delete(invitation)
+    _audit(session, caller, "project.invite.cancel", f"{owner}/{project.name}", invitation=str(invitation_id))
+
+
+def _invited(session: Session, caller: Caller, code: str, *, lock: bool = False):
+    """What a code leads to. Every code that does not work gets the same answer."""
+    caller.require("manage")
+    query = (select(Invitation, Project, User)
+             .join(Project, Project.id == Invitation.project_id).join(User, User.id == Project.owner_id)
+             .where(Invitation.code_hash == digest(code), Invitation.expires_at > now(), Project.state != "deleted"))
+    if lock:  # of two people using the same code at once, the second finds it gone
+        query = query.with_for_update(of=Invitation)
+    row = session.execute(query).one_or_none()
+    if row is None:
+        raise NotFound("this invitation no longer works; ask for a new one")
+    invitation, project, owner = row
+    role = session.scalar(select(Member.role).where(Member.project_id == project.id, Member.user_id == caller.user_id))
+    return invitation, project, owner, role
+
+
+def preview_invitation(session: Session, caller: Caller, code: str) -> dict:
+    """What the caller is invited to; ``member`` is their role if they already are one."""
+    invitation, project, owner, role = _invited(session, caller, code)
+    return {"project": f"{owner.handle}/{project.name}", "display_name": project.display_name,
+            "owner": owner.handle, "owner_name": owner.name, "role": invitation.role,
+            "expires_at": invitation.expires_at.isoformat(), "member": role}
+
+
+def accept_invitation(session: Session, caller: Caller, code: str) -> dict:
+    """Join the project. For a member this changes nothing and the code stays usable."""
+    invitation, project, owner, role = _invited(session, caller, code, lock=True)
+    if role is None:
+        role = invitation.role
+        session.add(Member(project_id=project.id, user_id=caller.user_id, role=role))
+        session.delete(invitation)
+        _audit(session, caller, "project.join", f"{owner.handle}/{project.name}", invitation=str(invitation.id),
+               role=role)
+        session.flush()
+    return describe(project, owner.handle, role, caller)
 
 
 # ------------------------------------------------------------------- context

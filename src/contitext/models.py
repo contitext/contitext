@@ -82,6 +82,18 @@ class Member(Base):
     created_at: Mapped[datetime] = _now()
 
 
+class Invitation(Base):
+    """A link that lets one person join a project. Deleted once used or cancelled."""
+    __tablename__ = "invitations"
+    __table_args__ = (CheckConstraint("role IN ('writer','reader')", name="ck_invitations_role"),)
+    id: Mapped[UUID] = _id()
+    project_id: Mapped[UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    code_hash: Mapped[bytes] = mapped_column(LargeBinary, unique=True, nullable=False)
+    role: Mapped[str] = mapped_column(Text, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = _now()
+
+
 class Event(Base):
     __tablename__ = "events"
     __table_args__ = (

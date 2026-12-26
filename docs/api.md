@@ -85,6 +85,8 @@ Tokens issued this way are ordinary tokens: listed and revocable like any other.
 | `POST …/handoffs` `{"summary", "next_action", "completed", "current", "blockers"}` | context, writer | Write a handoff |
 | `GET …/search?q=` | context | Entries containing all the words |
 | `GET …/members`, `PUT/DELETE …/members/{user}` `{"role"}` | manage, owner | Sharing; deleting yourself leaves the project |
+| `GET/POST …/invitations` `{"role"}`, `DELETE …/invitations/{id}` | manage, owner | Invitations not used yet; create one (its `code` is only shown then); cancel |
+| `POST /v1/invitations/preview`, `…/accept` `{"code"}` | manage | What an invitation leads to; join the project. A code works for one person, for 7 days |
 | `GET …/export` | context | JSON Lines: a header line, then one entry per line |
 | `GET /v1/workspace?workspace=PATH`, `PUT /v1/workspace` `{"workspace", "project", "session_id"}` | context | The folder's project and context; select one |
 
