@@ -78,16 +78,47 @@ def test_mcp_tools(client, people):
     assert [p["project"] for p in mcp(client, token, "project_list")] == ["demo"]
     assert "no project selected" in mcp(client, token, "context_record", workspace="/home/ann/other",
                                         kind="note", text="x")["error"]
-    # No folder: the project is remembered for the connection.
-    assert mcp(client, token, "project_status")["bound"] is False
-    assert mcp(client, token, "project_use", project="demo")["project"] == "demo"
-    assert mcp(client, token, "context_record", kind="note", text="from a phone")["id"]
-    assert mcp(client, token, "project_status")["full_name"] == "ann/demo"
+    assert "note" not in status
     assert mcp(client, token, "project_archive", project="demo")["state"] == "archived"
     assert mcp(client, token, "project_list") == []
     assert mcp(client, token, "project_archive", project="demo", archived=False)["state"] == "active"
     # A manage token cannot be used by agents only in the sense of scope; it still works over MCP.
     assert mcp(client, people.tokens["ann"]["manage"], "project_list")
+
+
+def test_conversations_without_a_folder_keep_their_project(client, people):
+    people.add("ann")
+    token = people.tokens["ann"]["context"]
+    for name in ("tax", "site"):
+        mcp(client, token, "project_create", name=name)
+    assert mcp(client, token, "project_status")["bound"] is False
+    # One conversation selects tax, then another one selects site.
+    assert 'project="ann/tax"' in mcp(client, token, "project_use", project="tax")["note"]
+    assert 'project="ann/site"' in mcp(client, token, "project_use", project="site")["note"]
+    # The first one goes on naming its project, and never writes to the other.
+    written = mcp(client, token, "context_record", project="ann/tax", kind="note", text="income")
+    assert written["project"] == "ann/tax"
+    assert mcp(client, token, "project_status", project="ann/site")["events"] == 0
+    # Without a name the server does not guess, neither for writing nor for reading.
+    for tool, arguments in (("context_record", {"kind": "note", "text": "x"}),
+                            ("context_handoff", {"summary": "s", "next_action": "n"}),
+                            ("context_search", {"query": "income"})):
+        assert "say which project" in mcp(client, token, tool, **arguments)["error"]
+    # A new conversation starts with the project selected last.
+    status = mcp(client, token, "project_status")
+    assert status["full_name"] == "ann/site" and 'project="ann/site"' in status["note"]
+
+
+def test_entry_says_who_wrote_it(client, people):
+    people.add("ann")
+    made = client.post("/v1/tokens", headers=auth(people.tokens["ann"]["manage"]),
+                       json={"name": "Grok Web", "scope": "context"}).json()["token"]
+    mcp(client, made, "project_create", name="p")
+    for given, shown in ((None, "Grok Web"), (" ", "Grok Web"), ("Muse", "Muse")):
+        extra = {} if given is None else {"agent": given}
+        assert mcp(client, made, "context_record", project="p", kind="note", text="x", **extra)["agent"] == shown
+    handoff = mcp(client, made, "context_handoff", project="p", summary="s", next_action="n")
+    assert handoff["agent"] == "Grok Web" and handoff["project"] == "ann/p"
 
 
 def test_admin_api(client, people):

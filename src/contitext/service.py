@@ -355,8 +355,9 @@ def event_dict(event: Event) -> dict:
             "agent": event.agent, "created_at": event.created_at.isoformat(), "imported": event.imported}
 
 
-def _write(session: Session, caller: Caller, project: Project, kind: str, payload: dict, *, agent=None,
-           session_id=None, workspace=None, idempotency_key=None) -> dict:
+def _write(session: Session, caller: Caller, project: Project, owner: str, kind: str, payload: dict, *,
+           agent=None, session_id=None, workspace=None, idempotency_key=None) -> dict:
+    full_name = f"{owner}/{project.name}"  # in the answer, so that a wrong project is noticed
     if project.state != "active":
         raise Forbidden(f"project {project.name!r} is archived and read-only; unarchive it to write")
     if len(json.dumps(payload, ensure_ascii=False).encode()) > MAX_PAYLOAD_BYTES:
@@ -365,7 +366,7 @@ def _write(session: Session, caller: Caller, project: Project, kind: str, payloa
         existing = session.scalar(select(Event).where(Event.project_id == project.id,
                                                       Event.idempotency_key == idempotency_key))
         if existing is not None:
-            return {**event_dict(existing), "duplicate": True}
+            return {"project": full_name, **event_dict(existing), "duplicate": True}
     event = Event(project_id=project.id, kind=kind, payload=payload, text=_flatten(payload),
                   author_id=caller.user_id, author_name=caller.name, token_id=caller.token_id,
                   agent=agent, session_id=session_id, workspace=workspace,
@@ -374,7 +375,7 @@ def _write(session: Session, caller: Caller, project: Project, kind: str, payloa
     session.flush()
     _check_storage(session, project.owner_id)
     session.refresh(event)
-    return event_dict(event)
+    return {"project": full_name, **event_dict(event)}
 
 
 def record(session: Session, caller: Caller, ref: str, kind: str, text: str, *, details: dict | None = None,
@@ -386,9 +387,9 @@ def record(session: Session, caller: Caller, ref: str, kind: str, text: str, *, 
         raise Invalid("text cannot be empty")
     if details is not None and not isinstance(details, dict):
         raise Invalid("details must be an object")
-    project, _, _ = resolve(session, caller, ref, role="writer")
-    return _write(session, caller, project, kind, {"text": text.strip(), **({"details": details} if details else {})},
-                  **origin)
+    project, owner, _ = resolve(session, caller, ref, role="writer")
+    return _write(session, caller, project, owner, kind,
+                  {"text": text.strip(), **({"details": details} if details else {})}, **origin)
 
 
 def handoff(session: Session, caller: Caller, ref: str, summary: str, next_action: str, *,
@@ -400,8 +401,8 @@ def handoff(session: Session, caller: Caller, ref: str, summary: str, next_actio
     lists = {"completed": list(completed or ()), "current": list(current or ()), "blockers": list(blockers or ())}
     if any(not isinstance(item, str) for items in lists.values() for item in items):
         raise Invalid("completed, current and blockers are lists of text")
-    project, _, _ = resolve(session, caller, ref, role="writer")
-    return _write(session, caller, project, "handoff",
+    project, owner, _ = resolve(session, caller, ref, role="writer")
+    return _write(session, caller, project, owner, "handoff",
                   {"summary": summary.strip(), "next_action": next_action.strip(), **lists}, **origin)
 
 
@@ -464,10 +465,12 @@ def status(session: Session, caller: Caller, ref: str) -> dict:
 
 # ---------------------------------------------------------------- workspaces
 # A workspace is where an agent or the terminal works: the folder's absolute path,
-# or, for an agent without one (a web or phone app), its connection: the choice then
-# holds in all its conversations. Every agent and terminal of the same person in the
-# same folder works on the same project. AGENT:ID, one conversation, is what agents
-# were told to send before 0.20.2.
+# or, for an agent without one (a web or phone app), its connection. Every agent and
+# terminal of the same person in the same folder works on the same project. A
+# connection has many conversations, which may work on different projects, and does
+# not say which one is asking. So its choice is only where a new conversation starts:
+# reading and writing there takes the project itself. AGENT:ID, one conversation, is
+# what agents were told to send before 0.20.2.
 
 WORKSPACE = re.compile(r"(/|[A-Za-z]:[\\/]|\\\\)|[A-Za-z][\w.-]*:\S+$")
 
@@ -491,7 +494,15 @@ def use(session: Session, caller: Caller, workspace: str | None, ref: str, *, se
                     .on_conflict_do_update(index_elements=["user_id", "workspace"],
                                            set_={"project_id": project.id, "session_id": session_id,
                                                  "updated_at": func.now()}))
-    return context(session, caller, project, handle, role)
+    return {**context(session, caller, project, handle, role), **_for_conversation(workspace, handle, project.name)}
+
+
+def _for_conversation(workspace: str, handle: str, name: str) -> dict:
+    """What an agent without a folder must do to stay on this project."""
+    if not workspace.startswith("connection:"):
+        return {}
+    return {"note": f'In this conversation, pass project="{handle}/{name}" in every later call. '
+                    "Other conversations may work on other projects."}
 
 
 def bound(session: Session, caller: Caller, workspace: str | None) -> str | None:
@@ -511,7 +522,8 @@ def workspace_status(session: Session, caller: Caller, workspace: str | None) ->
         return {"bound": False, "message": f"No project is selected {where}. "
                 "List them with project_list and select one with project_use."}
     try:
-        return {"bound": True, **status(session, caller, full)}
+        return {"bound": True, **status(session, caller, full),
+                **_for_conversation(workspace_key(caller, workspace), *full.split("/", 1))}
     except (NotFound, Forbidden):
         return {"bound": False, "message": f"The project selected earlier ({full}) is no longer available to you."}
 
@@ -520,12 +532,13 @@ def project_for(session: Session, caller: Caller, workspace: str | None, ref: st
     """An explicit project wins; otherwise the workspace's project."""
     if ref:
         return ref
+    if not (workspace or "").strip():
+        raise Invalid("say which project: pass project, the one this conversation works on (project_status "
+                      "tells you if it has none yet); if you work in a folder of the user's, pass its "
+                      "absolute path as workspace instead")
     full = bound(session, caller, workspace)
     if full is None:
-        if (workspace or "").strip():
-            raise Invalid("no project selected in this folder; select one with project_use")
-        raise Invalid("no project selected for this connection; if you work in a folder, pass its absolute "
-                      "path as workspace, otherwise select one with project_use")
+        raise Invalid("no project selected in this folder; select one with project_use")
     return full
 
 

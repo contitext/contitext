@@ -104,9 +104,12 @@ agent is connected.
 
 `use` applies to the folder you are in. Every agent and terminal in that folder
 then works on the same project, and new conversations there continue from its
-latest handoff without another `use`. In a web or phone app, which has no folder,
-the choice applies to all its conversations. The folder is known by its full path, so
+latest handoff without another `use`. The folder is known by its full path, so
 the same path on another of your computers has the same project.
+
+A web or phone app has no folder. There, `use` applies to the conversation you are
+in, and other conversations keep their own project. A new conversation starts with
+the project you selected last.
 
 ## On a remote computer
 

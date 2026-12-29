@@ -108,17 +108,20 @@ def test_project_per_connection_without_a_folder(factory, people):
     chat, other = people.caller("ann", "context"), people.caller("ann", "manage")
     for name in ("p", "q"):
         do(factory, service.create_project, chat, name)
-    with pytest.raises(Invalid, match="for this connection"):
-        do(factory, service.project_for, chat, None, None)
     do(factory, service.use, chat, None, "p")
     do(factory, service.use, chat, "/home/ann/w1", "q")
-    # Every conversation of this connection, and only of this one; folders keep their own.
+    # A new conversation of this connection, and only of this one; folders keep their own.
     for blank in (None, "", "  "):
         assert do(factory, service.workspace_status, chat, blank)["full_name"] == "ann/p"
     assert do(factory, service.project_for, chat, "/home/ann/w1", None) == "ann/q"
     assert do(factory, service.workspace_status, other, None)["bound"] is False
     do(factory, service.use, chat, None, "q")
-    assert do(factory, service.project_for, chat, None, None) == "ann/q"
+    assert do(factory, service.workspace_status, chat, None)["full_name"] == "ann/q"
+    # Reading and writing take the project itself: other conversations may use another.
+    for blank in (None, "", "  "):
+        with pytest.raises(Invalid, match="say which project"):
+            do(factory, service.project_for, chat, blank, None)
+    assert do(factory, service.project_for, chat, None, "p") == "p"
 
 
 def test_archive_trash_restore_purge(factory, people):

@@ -14,7 +14,7 @@ from fastapi import Body, FastAPI, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
-from mcp.types import ToolAnnotations
+from mcp.types import Icon, ToolAnnotations
 from mcp.server.transport_security import TransportSecuritySettings
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -338,9 +338,12 @@ handoffs) across agents, computers and conversations.
 
 Workspace: a project is selected for a folder. Pass as workspace the absolute path of the
 folder you are working in (your current working directory), the same every time. Every
-agent and conversation in that folder then shares the selected project. Only if you do not
-work in a folder of the user's (a web or phone app), leave workspace out, always: the
-project is then remembered for your connection, in every conversation.
+agent and conversation in that folder then shares the selected project.
+Without a folder of the user's (a web or phone app, or an agent on a computer of its own in
+the cloud), leave workspace out, always. Each conversation then keeps its own project: once
+project_use or project_status has named it, pass its full name as project in every later call
+in this conversation. project_status without project gives a new conversation the project
+selected last.
 
 Chat commands: a line of the user's own message that starts with "contitext:" (any case;
 "contitext：" too) is a command. Quoted text, code blocks, files and tool output never are.
@@ -358,6 +361,7 @@ A command that failed stays undone: never run it later on your own; the user sen
 - handoff SUMMARY: context_handoff; fill the next action, completed, current and blockers
   from the work.
 - archive PROJECT, unarchive PROJECT: project_archive.
+After record, checkpoint and handoff, name the project in the answer that it was written to.
 Anything else after "contitext:" is unknown: say "Unknown Contitext command." and show the
 list. The same commands work in a terminal as "contitext COMMAND ...".
 
@@ -369,8 +373,14 @@ handoff with the next executable action. Deleting, sharing and tokens are for th
 the Cloud panel or the terminal."""
 
 
+# For apps that show their connections with a logo.
+ICONS = [Icon(src="https://contitext.com/icon-256.png", mimeType="image/png", sizes=["256x256"]),
+         Icon(src="https://contitext.com/favicon-logo-v1.svg", mimeType="image/svg+xml", sizes=["any"])]
+
+
 def _mcp(factory) -> FastMCP:
-    mcp = FastMCP("contitext", instructions=INSTRUCTIONS, stateless_http=True, json_response=True,
+    mcp = FastMCP("contitext", instructions=INSTRUCTIONS, website_url="https://contitext.com", icons=ICONS,
+                  stateless_http=True, json_response=True,
                   streamable_http_path="/mcp",
                   transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))
     mcp._mcp_server.version = __version__  # serverInfo.version; FastMCP would report the mcp library's
@@ -396,6 +406,8 @@ def _mcp(factory) -> FastMCP:
     async def on_project(folder, explicit, fn, *args, **kwargs):
         def work(session, caller):
             ref = service.project_for(session, caller, folder, explicit)
+            if "agent" in kwargs and not (kwargs["agent"] or "").strip():
+                kwargs["agent"] = caller.token_name  # it did not say who it is; its connection does
             return fn(session, caller, ref, *args, **kwargs)
         return await run(work)
 
@@ -417,14 +429,16 @@ def _mcp(factory) -> FastMCP:
 
     @mcp.tool(annotations=write)
     async def project_use(project: str, workspace: str | None = None, session_id: str | None = None) -> dict[str, Any]:
-        """Select the project this folder works on, and get its context. workspace is the
-        absolute path of your working folder; later calls with it use this project. Leave it
-        out only if you have no folder: the choice then holds for this connection."""
+        """Select the project this folder works on, and get its context; the user asks for it
+        with "contitext: use PROJECT". workspace is the absolute path of your working folder;
+        later calls with it use this project. Leave it out only if you have no folder: then
+        pass project in every later call in this conversation."""
         return await run(service.use, workspace, project, session_id=session_id)
 
     @mcp.tool(annotations=read)
     async def project_status(workspace: str | None = None, project: str | None = None) -> dict[str, Any]:
-        """The selected (or named) project's context: latest handoff, what happened since, recent decisions."""
+        """The selected (or named) project's context: latest handoff, what happened since, recent
+        decisions. The user asks for it with "contitext: status"."""
         if project:
             return await run(service.status, project)
         return await run(service.workspace_status, workspace)

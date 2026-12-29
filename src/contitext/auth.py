@@ -44,6 +44,7 @@ class Caller:
     scope: str
     project_ids: frozenset[UUID] | None = None
     is_admin: bool = False
+    token_name: str | None = None
 
     def require(self, scope: str) -> None:
         allowed = {"context": ("context", "manage"), "manage": ("manage",), "admin": ("admin",)}[scope]
@@ -59,7 +60,7 @@ def caller_for(user: User, token: Token | None, scope: str | None = None) -> Cal
     return Caller(user.id, user.handle, user.name, token.id if token else None,
                   token.scope if token else (scope or "manage"),
                   frozenset(token.project_ids) if token and token.project_ids is not None else None,
-                  user.is_admin)
+                  user.is_admin, token.name if token else None)
 
 
 def authenticate(session: Session, bearer: str | None, act_as: str | None = None) -> Caller:
