@@ -1,5 +1,8 @@
 # Connect your agents
 
+For Contitext Cloud, the [guides](https://contitext.com/guides/) show the same steps
+app by app. This page also covers your own server, SSH and the terminal.
+
 Add Contitext to each agent once on each computer. The agent opens your browser;
 you sign in with GitHub or Google and allow it. You install nothing and copy no
 token, and Contitext never sees your agent's account, model or API keys.
@@ -19,7 +22,8 @@ If you run your own server, two things differ:
   [Self-hosting](self-hosting.md#connect-agents-and-terminals).
 
 Any agent that can add a remote MCP server over HTTP and sign in with OAuth
-should work. We have tested Claude Code, Codex, Hermes, Grok Build and Grok Bot.
+should work. We have tested Claude Code, Codex, Hermes, Grok Build and Grok Bot, and
+the chat apps Muse, Claude, ChatGPT and Grok.
 
 ## Add an agent
 
@@ -70,6 +74,33 @@ The first time Grok uses Contitext in a conversation, it asks for permission.
 
 The page you allow it on may call it "Cursor"; name the connection "Grok Bot" so
 you recognize it later.
+
+### Muse
+
+In the phone app, send Muse this message, then sign in when it asks:
+
+> Create a Custom Connector named Contitext for this remote MCP server:
+> https://api.contitext.com/mcp. Use Streamable HTTP with OAuth authentication.
+> Start the secure sign-in flow so I can authorize the connection. After sign-in,
+> list the tools exposed by the server.
+
+Muse blocks tools that write until you allow them. To allow them all:
+
+> Enable all the Contitext tools in the connector, including context_record,
+> project_create and project_archive. Use the ones that write only when I ask, or
+> when Contitext's own instructions say to.
+
+### Claude, ChatGPT and Grok on the web
+
+These need a server they can reach from the internet. In each one, name the
+connection `Contitext`: with another name, Grok did not recognize `contitext:`
+messages. Use the address `https://api.contitext.com/mcp`.
+
+| App | Where to add it |
+| --- | --- |
+| Claude | In a browser, open `claude.ai/plugins`, then **Add**, **Add custom connector**. The settings window of the Claude app has no **Add** button. |
+| ChatGPT | Open `chatgpt.com/plugins`, then **Add**, **Add custom MCP server**. Choose **OAuth**, tick **I understand and want to continue**, then **Create as a plugin** and **Continue to Contitext**. Tested with a Pro account; other plans may not offer it. |
+| Grok | Open `grok.com/connectors`, then **Connect Apps**. Scroll to the very bottom for **Add a custom connector**; the search does not find it. Leave **Headers** empty. |
 
 ### Any other agent
 
@@ -185,6 +216,7 @@ agent:
 | Hermes | `hermes mcp remove contitext` |
 | Grok Build | `grok mcp remove contitext` |
 | Grok Bot | Remove contitext under **Connect apps** |
+| Muse, Claude, ChatGPT, Grok on the web | Remove Contitext in the app's connector or plugin settings |
 | Terminal | `contitext logout` (this also revokes its token) |
 
 Connections do not expire. If a computer is lost, revoke every connection named
@@ -197,6 +229,9 @@ after it.
 | The agent does not know `contitext:` commands | It started before you added Contitext. Start a new session, or `/reload mcp` in Hermes. An app that runs agents for you may need a restart too. |
 | The browser cannot open `127.0.0.1` after **Allow** | The agent is on another computer. See [On a remote computer](#on-a-remote-computer). |
 | "this token was revoked" or "unknown token" | Sign in again: `claude mcp logout contitext` then `claude mcp login contitext`, `codex mcp login contitext`, `hermes mcp login contitext`, `grok mcp login contitext`, or **Reconnect** in Grok Bot. |
+| A chat app does not know `contitext:` commands | Check that the connection is named `Contitext`, and start a new conversation. |
+| Muse says a tool is not enabled | Send the second message under [Muse](#muse) again. |
+| "say which project" in a chat app | The conversation has no project yet. Send `contitext: use PROJECT`. |
 | "No project is selected in this folder" | Run `contitext: use PROJECT` there. A subfolder counts as a different folder. |
 | "already has a Contitext account" | You signed in before with the other provider. Sign in that way, then add this one on the [Account](https://app.contitext.com/account) page. |
 | "That code is not valid or has expired" | A code works once, for ten minutes. Run `contitext login` again. |

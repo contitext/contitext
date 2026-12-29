@@ -4,7 +4,7 @@ Shared project context for AI agents. Decisions, open questions, checkpoints and
 handoffs live in one place, so the next conversation, or another agent, picks up
 where the last one stopped.
 
-- Works with any agent that can add a remote MCP server; tested with Claude Code, Codex, Hermes, Grok Build and Grok Bot.
+- Works with any agent that can add a remote MCP server; tested with Claude Code, Codex, Hermes, Grok Build and Grok Bot, and with the chat apps Muse, Claude, ChatGPT and Grok.
 - One project can be used from many agents and computers, and shared with other people.
 - Use [Contitext Cloud](https://app.contitext.com) or run your own server.
 
@@ -35,6 +35,7 @@ connected. There is nothing to install and no token to copy.
 | Hermes | `hermes mcp add contitext --url https://api.contitext.com/mcp --auth oauth` |
 | Grok Build | `grok mcp add --transport http contitext https://api.contitext.com/mcp`, then `grok mcp login contitext` |
 | Grok Bot | In the app: [Connect apps](docs/agent-setup.md#grok-bot) |
+| Muse, Claude, ChatGPT, Grok | In the phone app or browser: [the guides](https://contitext.com/guides/) |
 | Any other | Ask it: *Add the remote MCP server https://api.contitext.com/mcp, named contitext (HTTP transport, sign in with OAuth).* |
 
 On a remote computer, or if something does not work, see
@@ -50,7 +51,8 @@ contitext: use my-project
 From then on the agent records decisions and checkpoints as it works, and
 writes a handoff before it stops. The next conversation in the same folder, in any
 agent, picks up from that handoff; in another folder, start with
-`contitext: use my-project`.
+`contitext: use my-project`. In a chat app, each conversation has its own project,
+so start each one with `use`.
 
 ## Commands
 
