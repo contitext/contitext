@@ -48,9 +48,20 @@ Streamable HTTP at `/mcp` (stateless, JSON responses). Tools:
 
 A project is selected per folder. The agent passes the absolute path of the folder
 it works in as `workspace`; `project_use` remembers the project for that folder on
-the server, so every agent, conversation and terminal in the folder shares it. An
-agent with no folder, such as a web or phone app, leaves `workspace` out: the
-project is then remembered for its connection (its token), in every conversation.
+the server, so every agent, conversation and terminal in the folder shares it.
+
+An agent with no folder, such as a web or phone app, leaves `workspace` out. Its
+conversations may work on different projects, and the server cannot tell them
+apart, so `context_search`, `context_record` and `context_handoff` then need
+`project`; without it they are refused. `project_use` and `project_status` answer
+with a `note` that says which project to pass from then on. `project_status`
+without `project` returns the one selected last with this connection (its token),
+which is where a new conversation starts.
+
+An entry written over MCP without `agent` gets the name of its connection.
+`context_record` and `context_handoff` answer with the full name of the `project`
+they wrote to.
+
 The server's MCP instructions teach agents the chat commands, so nothing is
 installed into the agent.
 
