@@ -64,6 +64,10 @@ The first time Grok uses Contitext in a conversation, it asks for permission.
 
 ### Grok Bot
 
+If you already connected [Grok on the web](#claude-chatgpt-and-grok-on-the-web), open
+**Connect apps** first. If Contitext is listed there as connected, you are done: adding
+it again gives Grok Bot every tool twice.
+
 1. In the desktop app, open the sidebar and click **Connect apps**. Searching for
    Contitext there finds nothing; you add it yourself.
 2. Scroll to the bottom and click **Add a custom connector**.
@@ -215,7 +219,7 @@ agent:
 | Codex | `codex mcp remove contitext` |
 | Hermes | `hermes mcp remove contitext` |
 | Grok Build | `grok mcp remove contitext` |
-| Grok Bot | Remove contitext under **Connect apps** |
+| Grok Bot | Remove contitext under **Connect apps**. If its source is Grok, remove it on `grok.com/connectors`. |
 | Muse, Claude, ChatGPT, Grok on the web | Remove Contitext in the app's connector or plugin settings |
 | Terminal | `contitext logout` (this also revokes its token) |
 
