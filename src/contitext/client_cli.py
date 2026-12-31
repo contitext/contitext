@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 from urllib.parse import urlparse
 
-import httpx
+import httpx2
 
 from contitext import client as cfg
 from contitext.client import CLOUD_URL, Client
@@ -147,8 +147,8 @@ def _login(args) -> dict:
         secret = login.device_sign_in(url, metadata)
     secret = secret.strip()
     try:
-        answer = httpx.get(f"{url}/v1/me", headers={"Authorization": f"Bearer {secret}"}, timeout=15)
-    except httpx.HTTPError as error:
+        answer = httpx2.get(f"{url}/v1/me", headers={"Authorization": f"Bearer {secret}"}, timeout=15)
+    except httpx2.HTTPError as error:
         raise ContitextError(f"{url} did not answer: {error}") from None
     if answer.status_code != 200:
         raise ContitextError(f"{url} did not accept the token ({answer.status_code})")

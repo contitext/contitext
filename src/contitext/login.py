@@ -15,7 +15,7 @@ import threading
 import time
 import webbrowser
 
-import httpx
+import httpx2
 
 from contitext.errors import ContitextError
 
@@ -29,15 +29,15 @@ def computer_name() -> str:
 def sign_in_service(url: str) -> dict | None:
     """The server's sign-in service metadata, or None if it has none."""
     try:
-        resource = httpx.get(f"{url}/.well-known/oauth-protected-resource/mcp", timeout=15)
+        resource = httpx2.get(f"{url}/.well-known/oauth-protected-resource/mcp", timeout=15)
         if resource.status_code == 404:
             return None
         resource.raise_for_status()
         issuer = resource.json()["authorization_servers"][0].rstrip("/")
-        found = httpx.get(f"{issuer}/.well-known/oauth-authorization-server", timeout=15)
+        found = httpx2.get(f"{issuer}/.well-known/oauth-authorization-server", timeout=15)
         found.raise_for_status()
         return found.json()
-    except (httpx.HTTPError, ValueError, KeyError, IndexError) as error:
+    except (httpx2.HTTPError, ValueError, KeyError, IndexError) as error:
         raise ContitextError(f"{url} did not answer as a Contitext server: {error}") from None
 
 
@@ -55,7 +55,7 @@ def _offer_browser(address: str, open_browser) -> None:
     threading.Thread(target=wait, daemon=True).start()
 
 
-def _error(answer: httpx.Response) -> str | None:
+def _error(answer: httpx2.Response) -> str | None:
     try:
         return answer.json().get("error")
     except ValueError:
@@ -68,12 +68,12 @@ def device_sign_in(url: str, metadata: dict, *, open_browser=webbrowser.open, sl
         raise ContitextError(f"{url} cannot sign in a terminal. Ask its operator for a token and run: "
                              f"contitext login {url} --token-file FILE")
     try:
-        registered = httpx.post(metadata["registration_endpoint"], timeout=15, json={
+        registered = httpx2.post(metadata["registration_endpoint"], timeout=15, json={
             "client_name": f"Contitext terminal on {computer_name()}", "grant_types": [DEVICE_GRANT],
             "token_endpoint_auth_method": "none"})
         registered.raise_for_status()
         client_id = registered.json()["client_id"]
-        asked = httpx.post(metadata["device_authorization_endpoint"], timeout=15,
+        asked = httpx2.post(metadata["device_authorization_endpoint"], timeout=15,
                            data={"client_id": client_id, "scope": "manage", "resource": f"{url}/mcp"})
         asked.raise_for_status()
         device = asked.json()
@@ -84,7 +84,7 @@ def device_sign_in(url: str, metadata: dict, *, open_browser=webbrowser.open, sl
         deadline = time.monotonic() + int(device.get("expires_in") or 600)
         while time.monotonic() < deadline:
             sleep(interval)
-            answer = httpx.post(metadata["token_endpoint"], timeout=15, data={
+            answer = httpx2.post(metadata["token_endpoint"], timeout=15, data={
                 "grant_type": DEVICE_GRANT, "device_code": device["device_code"], "client_id": client_id})
             if answer.status_code == 200:
                 return answer.json()["access_token"]
@@ -100,5 +100,5 @@ def device_sign_in(url: str, metadata: dict, *, open_browser=webbrowser.open, sl
                 break
             raise ContitextError(f"sign-in failed: {answer.text[:300]}")
         raise ContitextError("the code expired before it was used; run contitext login again")
-    except httpx.HTTPError as error:
+    except httpx2.HTTPError as error:
         raise ContitextError(f"sign-in failed: {error}") from None

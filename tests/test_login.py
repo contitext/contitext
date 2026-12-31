@@ -1,5 +1,5 @@
 """`contitext login` with a device code, against a stand-in sign-in service."""
-import httpx
+import httpx2
 import pytest
 
 from contitext import login
@@ -14,16 +14,16 @@ def service(monkeypatch, answers):
 
     def post(address, **kwargs):
         seen.append((address, kwargs))
-        request = httpx.Request("POST", address)
+        request = httpx2.Request("POST", address)
         if address.endswith("/register"):
-            return httpx.Response(201, json={"client_id": "cid"}, request=request)
+            return httpx2.Response(201, json={"client_id": "cid"}, request=request)
         if address.endswith("/device_authorization"):
-            return httpx.Response(200, json={"device_code": "dc", "user_code": "WDJB-MJHT", "interval": 1,
+            return httpx2.Response(200, json={"device_code": "dc", "user_code": "WDJB-MJHT", "interval": 1,
                                              "verification_uri": "https://panel/device", "expires_in": 600},
                                   request=request)
         status, body = answers.pop(0)
-        return httpx.Response(status, json=body, request=request)
-    monkeypatch.setattr(login.httpx, "post", post)
+        return httpx2.Response(status, json=body, request=request)
+    monkeypatch.setattr(login.httpx2, "post", post)
     return seen
 
 
