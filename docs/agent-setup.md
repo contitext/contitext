@@ -146,6 +146,47 @@ A web or phone app has no folder. There, `use` applies to the conversation you a
 in, and other conversations keep their own project. A new conversation starts with
 the project you selected last.
 
+## Reminders for Claude Code and Codex
+
+Agents do not always read a project's context at the start, or record what they did.
+The Contitext plugin reminds them. It is optional, comes on top of the connection
+above, and works with any Contitext server.
+
+**Claude Code**
+
+```sh
+claude plugin marketplace add contitext/contitext
+claude plugin install contitext@contitext
+```
+
+**Codex**
+
+```sh
+codex plugin marketplace add contitext/contitext
+codex plugin add contitext@contitext
+```
+
+Codex runs a plugin's hooks only after you have reviewed them: start Codex, open
+`/hooks` and trust the three from Contitext. It asks again when an update changes them.
+
+What it does, from the next session on:
+
+- **At the start**, it tells the agent to read the latest handoff of the folder's
+  project, to record decisions and open questions when they come up, and to tell you
+  if Contitext cannot be reached.
+- **When the agent stops**, it asks once for a handoff, but only if a project is
+  selected, the agent ran commands or changed files, and nothing was recorded for 15
+  minutes. The agent may answer that nothing needed to be saved.
+
+The plugin sends nothing anywhere and does not read your conversation. It is one
+[shell script](../plugins/contitext/hooks/contitext.sh), so on Windows it needs a
+shell such as Git Bash. We have used it with both agents on macOS, not yet on Windows.
+
+Set the environment variable `CONTITEXT_REMIND_MINUTES` to wait longer or shorter, or
+to `0` for no reminder when the agent stops. Do that for scripts that run `codex exec`
+for a long time and use its last message, because a reminder adds one. Scripts that
+run `claude -p` never get it.
+
 ## On a remote computer
 
 Over SSH, the agent runs on one computer and your browser on another. After you

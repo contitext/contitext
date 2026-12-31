@@ -1,0 +1,20 @@
+{
+  "name": "contitext",
+  "interface": {
+    "displayName": "Contitext"
+  },
+  "plugins": [
+    {
+      "name": "contitext",
+      "source": {
+        "source": "local",
+        "path": "./plugins/contitext"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

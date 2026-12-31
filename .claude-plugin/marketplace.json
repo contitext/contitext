@@ -1,0 +1,14 @@
+{
+  "name": "contitext",
+  "description": "The Contitext plugin for coding agents.",
+  "owner": {
+    "name": "Contitext"
+  },
+  "plugins": [
+    {
+      "name": "contitext",
+      "source": "./plugins/contitext",
+      "description": "Reminds the agent to read a project's shared context when it starts, and to record what it did."
+    }
+  ]
+}

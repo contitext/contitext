@@ -38,3 +38,9 @@ Secrets and settings the workflows rely on:
 
 - `pypi` environment with PyPI trusted publishing;
 - `oci` environment for GHCR.
+
+## The plugin
+
+`plugins/contitext` is not part of a release: people get it from the `main` branch as
+soon as a change is merged. Raise `version` in both of its `plugin.json` files with every
+change, or installed copies are not updated.
