@@ -42,8 +42,9 @@ Streamable HTTP at `/mcp` (stateless, JSON responses). Tools:
 | `project_use` | `project`, `workspace`, `session_id` |
 | `project_archive` | `project`, `archived` (default true; false unarchives) |
 | `project_status` | `workspace` or `project` |
-| `context_search` | `query`, `workspace` or `project` |
-| `context_record` | `kind` (note, decision, question, checkpoint), `text`, `workspace` or `project`, optional `details`, `idempotency_key` |
+| `context_search` | `query` (words, or an entry's id), `workspace` or `project`, optional `kinds`, `since`, `replaced`, `limit` (default 10) |
+| `context_record` | `kind` (note, decision, question, checkpoint), `text`, `workspace` or `project`, optional `replaces` (ids), `details`, `idempotency_key` |
+| `context_replace` | `entry`, `replaces` (ids), `workspace` or `project` |
 | `context_handoff` | `summary`, `next_action`, `workspace` or `project`, optional `completed`, `current`, `blockers` (lists), `idempotency_key` |
 
 A project is selected per folder. The agent passes the absolute path of the folder
@@ -64,6 +65,31 @@ they wrote to.
 
 The server's MCP instructions teach agents the chat commands, so nothing is
 installed into the agent.
+
+### What agents read
+
+Over MCP, `project_use` and `project_status` answer with at most about 10,000
+characters: the latest handoff, then the start of what happened since, of the latest
+decisions and of the open questions. An entry marked `shortened` is only its start;
+`context_search` with its id as `query` gives all of it. The HTTP API always returns
+whole entries.
+
+### Search
+
+An entry is found when it has any of the words; the more of them it has, and the
+shorter it is, the higher it ranks. English words match in all their forms, and
+Chinese, Japanese and Korean work without spaces. Search finds words, not meanings,
+and does not translate, so the tool tells agents to search again with other words or
+in the project's other language. It needs no AI model or key.
+
+### Replaced entries
+
+When a decision changes, the new entry names the one it `replaces`. The old one stays
+in the timeline, marked `replaced_by`, but no longer comes up in the project's context
+or in searches (unless `replaced` is true). An answer replaces its question the same
+way. When a decision is recorded, the answer lists `similar_decisions`; the agent then
+says with `context_replace` whether the new one replaces any of them. The server never
+decides this by itself.
 
 ### Signing in
 
@@ -92,9 +118,10 @@ Tokens issued this way are ordinary tokens: listed and revocable like any other.
 | `POST …/archive`, `…/unarchive` | context, owner | Archive is read-only and reversible |
 | `POST …/restore` | manage, owner | Bring back from the trash |
 | `GET …/events?limit=&before=&kind=` | context | Entries, newest first |
-| `POST …/events` `{"kind", "text", "details"}` | context, writer | Record an entry |
+| `POST …/events` `{"kind", "text", "details", "replaces"}` | context, writer | Record an entry; a decision's answer lists `similar_decisions` |
+| `PUT …/events/{id}/replaces` `{"replaces"}` | context, writer | The older entries this one replaces; `[]` undoes it |
 | `POST …/handoffs` `{"summary", "next_action", "completed", "current", "blockers"}` | context, writer | Write a handoff |
-| `GET …/search?q=` | context | Entries containing all the words |
+| `GET …/search?q=&limit=&kind=&since=&replaced=` | context | Entries that have any of the words, the most relevant first |
 | `GET …/members`, `PUT/DELETE …/members/{user}` `{"role"}` | manage, owner | Sharing; deleting yourself leaves the project |
 | `GET/POST …/invitations` `{"role"}`, `DELETE …/invitations/{id}` | manage, owner | Invitations not used yet; create one (its `code` is only shown then); cancel |
 | `POST /v1/invitations/preview`, `…/accept` `{"code"}` | manage | What an invitation leads to; join the project. A code works for one person, for 7 days |

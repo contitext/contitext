@@ -16,7 +16,7 @@ def mcp(client, token, tool, **arguments):
 
 
 def test_version_and_auth(client, people):
-    assert client.get("/version").json()["schema"] == "0003_invitations"
+    assert client.get("/version").json()["schema"] == "0004_search"
     assert client.get("/v1/me").status_code == 401
     assert client.get("/v1/me", headers=auth("ctx_nope")).status_code == 401
     people.add("ann")
@@ -156,7 +156,7 @@ def test_tool_hints_let_agents_skip_prompts(client, people):
                                             "Accept": "application/json, text/event-stream"},
                            json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
     tools = {t["name"]: t["annotations"] for t in response.json()["result"]["tools"]}
-    assert len(tools) == 8
+    assert len(tools) == 9
     assert all(a["destructiveHint"] is False and a["openWorldHint"] is False for a in tools.values())
     assert {n for n, a in tools.items() if a["readOnlyHint"]} == {"project_list", "project_status", "context_search"}
 

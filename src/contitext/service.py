@@ -19,6 +19,7 @@ from sqlalchemy import delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from contitext import ranking
 from contitext.auth import Caller, digest, issue
 from contitext.errors import Conflict, Forbidden, Invalid, NotFound
 from contitext.models import AuditEntry, Binding, Event, Invitation, Member, Project, Token, User
@@ -350,6 +351,11 @@ def _flatten(value) -> str:
     return "" if value is None else str(value)
 
 
+def _text(payload: dict) -> str:
+    """What is searched: everything but the links to other entries."""
+    return _flatten({k: v for k, v in payload.items() if k != "replaces"})
+
+
 def event_dict(event: Event) -> dict:
     return {"id": str(event.id), "kind": event.kind, "payload": event.payload, "author": event.author_name,
             "agent": event.agent, "created_at": event.created_at.isoformat(), "imported": event.imported}
@@ -367,7 +373,8 @@ def _write(session: Session, caller: Caller, project: Project, owner: str, kind:
                                                       Event.idempotency_key == idempotency_key))
         if existing is not None:
             return {"project": full_name, **event_dict(existing), "duplicate": True}
-    event = Event(project_id=project.id, kind=kind, payload=payload, text=_flatten(payload),
+    event = Event(project_id=project.id, kind=kind, payload=payload, text=_text(payload),
+                  search=ranking.vector(_text(payload)),
                   author_id=caller.user_id, author_name=caller.name, token_id=caller.token_id,
                   agent=agent, session_id=session_id, workspace=workspace,
                   idempotency_key=idempotency_key or None)
@@ -379,7 +386,9 @@ def _write(session: Session, caller: Caller, project: Project, owner: str, kind:
 
 
 def record(session: Session, caller: Caller, ref: str, kind: str, text: str, *, details: dict | None = None,
-           **origin) -> dict:
+           replaces: Iterable[str] | None = None, **origin) -> dict:
+    """Write an entry. A decision's answer names older decisions like it, for the writer to
+    say whether it replaces them (``replaces``, now or later with ``replace``)."""
     caller.require("context")
     if kind not in RECORD_KINDS:
         raise Invalid(f"kind must be one of {', '.join(RECORD_KINDS)}")
@@ -388,8 +397,67 @@ def record(session: Session, caller: Caller, ref: str, kind: str, text: str, *, 
     if details is not None and not isinstance(details, dict):
         raise Invalid("details must be an object")
     project, owner, _ = resolve(session, caller, ref, role="writer")
-    return _write(session, caller, project, owner, kind,
-                  {"text": text.strip(), **({"details": details} if details else {})}, **origin)
+    older = _replaceable(session, project, replaces or ())
+    similar = kind == "decision" and [short(e) for e in ranking.alike(
+        session, project.id, text, Event.kind == "decision", *_current(session, project.id, older))]
+    written = _write(session, caller, project, owner, kind,
+                     {"text": text.strip(), **({"details": details} if details else {}),
+                      **({"replaces": older} if older else {})}, **origin)
+    return {**written, **({"similar_decisions": similar} if similar and not written.get("duplicate") else {})}
+
+
+def _entry(session: Session, project: Project, entry: str) -> Event | None:
+    try:
+        event = session.get(Event, UUID(str(entry)))
+    except ValueError:
+        return None
+    return event if event is not None and event.project_id == project.id else None
+
+
+def _replaceable(session: Session, project: Project, ids: Iterable[str], by: Event | None = None) -> list[str]:
+    """Check the entries that ``by``, or a new entry, replaces."""
+    found = []
+    for given in ids:
+        event = _entry(session, project, given)
+        if event is None:
+            raise NotFound(f"no entry {given} in this project")
+        if event.kind == "handoff":
+            raise Invalid("a handoff is not replaced; the latest one counts")
+        if by is not None and event.seq >= by.seq:
+            raise Invalid("an entry can only replace older ones")
+        found.append(str(event.id))
+    return list(dict.fromkeys(found))
+
+
+def _replaced(session: Session, project_id: UUID) -> dict[str, str]:
+    """Entries that no longer count, each with the entry that replaced it."""
+    rows = session.execute(select(Event.id, Event.payload["replaces"]).where(
+        Event.project_id == project_id, Event.payload.has_key("replaces")).order_by(Event.seq))
+    return {old: str(new) for new, ids in rows if isinstance(ids, list) for old in ids if isinstance(old, str)}
+
+
+def _current(session: Session, project_id: UUID, also: Iterable[str] = ()) -> list:
+    """The condition that leaves out entries that no longer count."""
+    gone = {*_replaced(session, project_id), *also}
+    return [Event.id.not_in([UUID(old) for old in gone])] if gone else []
+
+
+def replace(session: Session, caller: Caller, ref: str, entry: str, replaces: Iterable[str]) -> dict:
+    """Say which older entries an entry replaces. They stay in the timeline, but no longer
+    come up in the project's context or in searches. The list is set as given; [] undoes it."""
+    caller.require("context")
+    project, owner, _ = resolve(session, caller, ref, role="writer")
+    if project.state != "active":
+        raise Forbidden(f"project {project.name!r} is archived and read-only; unarchive it to write")
+    event = _entry(session, project, entry)
+    if event is None:
+        raise NotFound(f"no entry {entry} in this project")
+    older = _replaceable(session, project, replaces, event)
+    payload = {k: v for k, v in event.payload.items() if k != "replaces"}
+    event.payload = {**payload, "replaces": older} if older else payload
+    _audit(session, caller, "entry.replace", f"{owner}/{project.name}", entry=str(event.id), replaces=older)
+    session.flush()
+    return {"project": f"{owner}/{project.name}", **event_dict(event)}
 
 
 def handoff(session: Session, caller: Caller, ref: str, summary: str, next_action: str, *,
@@ -406,6 +474,13 @@ def handoff(session: Session, caller: Caller, ref: str, summary: str, next_actio
                   {"summary": summary.strip(), "next_action": next_action.strip(), **lists}, **origin)
 
 
+def _kinds(kinds: Iterable[str]) -> list[str]:
+    bad = set(kinds) - set(KINDS)
+    if bad:
+        raise Invalid(f"unknown kind: {', '.join(sorted(bad))}")
+    return list(kinds)
+
+
 def events(session: Session, caller: Caller, ref: str, *, limit: int = 20, before: int | None = None,
            kinds: Iterable[str] | None = None) -> dict:
     """The timeline, newest first. ``next`` continues it."""
@@ -417,44 +492,137 @@ def events(session: Session, caller: Caller, ref: str, *, limit: int = 20, befor
     if before is not None:
         query = query.where(Event.seq < before)
     if kinds:
-        bad = set(kinds) - set(KINDS)
-        if bad:
-            raise Invalid(f"unknown kind: {', '.join(sorted(bad))}")
-        query = query.where(Event.kind.in_(list(kinds)))
+        query = query.where(Event.kind.in_(_kinds(kinds)))
     rows = list(session.scalars(query))
     more = len(rows) > limit
     rows = rows[:limit]
-    return {"events": [event_dict(e) for e in rows], "next": rows[-1].seq if more else None}
+    return {"events": _marked(session, project, rows), "next": rows[-1].seq if more else None}
 
 
-def search(session: Session, caller: Caller, ref: str, query: str, *, limit: int = 20) -> list[dict]:
+def _marked(session: Session, project: Project, rows: Iterable[Event]) -> list[dict]:
+    """Whole entries, the replaced ones with what replaced them."""
+    gone = _replaced(session, project.id)
+    return [{**event_dict(e), **({"replaced_by": gone[str(e.id)]} if str(e.id) in gone else {})} for e in rows]
+
+
+def search(session: Session, caller: Caller, ref: str, query: str, *, limit: int = 20,
+           kinds: Iterable[str] | None = None, since: str | None = None, replaced: bool = False) -> list[dict]:
+    """Entries that have any of the words, the most relevant first; without replaced ones,
+    unless asked for. An entry's id finds that entry."""
     caller.require("context")
-    terms = [t for t in (query or "").split() if t]
-    if not terms:
+    query = (query or "").strip()
+    if not query:
         raise Invalid("search needs some words")
     project, _, _ = resolve(session, caller, ref)
-    statement = select(Event).where(Event.project_id == project.id)
-    for term in terms[:10]:
-        escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        statement = statement.where(Event.text.ilike(f"%{escaped}%", escape="\\"))
-    return [event_dict(e) for e in session.scalars(statement.order_by(Event.seq.desc()).limit(min(limit, 50)))]
+    if (event := _entry(session, project, query)) is not None:
+        return _marked(session, project, [event])
+    conditions = [] if replaced else _current(session, project.id)
+    if kinds:
+        conditions.append(Event.kind.in_(_kinds(kinds)))
+    if since:
+        try:
+            start = datetime.fromisoformat(since)
+        except ValueError:
+            raise Invalid("since must be a date, such as 2026-12-01") from None
+        conditions.append(Event.created_at >= (start if start.tzinfo else start.replace(tzinfo=timezone.utc)))
+    return _marked(session, project, ranking.rank(session, project.id, query, *conditions,
+                                                  limit=max(1, min(limit, 50))))
 
 
 def context(session: Session, caller: Caller, project: Project, handle: str, role: str) -> dict:
-    """What an agent needs to pick up a project: the latest handoff and what happened since."""
-    latest = session.scalar(select(Event).where(Event.project_id == project.id, Event.kind == "handoff")
-                            .order_by(Event.seq.desc()).limit(1))
-    since = select(Event).where(Event.project_id == project.id, Event.kind != "handoff")
+    """What an agent needs to pick up a project: the latest handoff, what happened since, and
+    the decisions and questions that still count."""
+    entries = select(Event).where(Event.project_id == project.id).order_by(Event.seq.desc())
+    current = entries.where(*_current(session, project.id))
+    latest = session.scalar(entries.where(Event.kind == "handoff").limit(1))
+    since = current.where(Event.kind != "handoff")
     if latest is not None:
         since = since.where(Event.seq > latest.seq)
-    recent = list(session.scalars(since.order_by(Event.seq.desc()).limit(30)))
-    decisions = list(session.scalars(select(Event).where(Event.project_id == project.id, Event.kind == "decision")
-                                     .order_by(Event.seq.desc()).limit(10)))
     total = session.scalar(select(func.count()).select_from(Event).where(Event.project_id == project.id))
+
+    def newest(query, limit):
+        return [event_dict(e) for e in session.scalars(query.limit(limit))]
     return {**describe(project, handle, role, caller), "events": total,
             "latest_handoff": event_dict(latest) if latest else None,
-            "since_handoff": [event_dict(e) for e in reversed(recent)],
-            "recent_decisions": [event_dict(e) for e in decisions]}
+            "since_handoff": newest(since, 30)[::-1],
+            "recent_decisions": newest(current.where(Event.kind == "decision"), 10),
+            "open_questions": newest(current.where(Event.kind == "question"), 5)}
+
+
+# Agents pay for everything they read, so over MCP they get the start of an entry and
+# fetch the whole one by its id. People and scripts (/v1) get whole entries.
+
+SHORT = 200  # characters of an entry in a project's context
+WHOLE = 600  # an entry found by a search is not shortened up to this
+MAX_CONTEXT = 10_000  # characters, all together; what Claude Code accepts from a start hook
+MAX_HANDOFF = 4_800
+
+
+def _cut(text: str, size: int) -> str:
+    return text if len(text) <= size else text[:size - 1].rstrip() + "…"
+
+
+def short(event: dict | Event, size: int = SHORT) -> dict:
+    """The start of an entry, and its id to get the rest."""
+    e = event if isinstance(event, dict) else event_dict(event)
+    payload = e["payload"]
+    text = _text(payload)
+    main = payload.get("text") if e["kind"] != "handoff" else payload.get("summary")
+    return {"id": e["id"], "kind": e["kind"], "text": _cut(text if len(text) <= size else str(main or text), size),
+            "by": e["agent"] or e["author"], "at": e["created_at"][:16],
+            **({"shortened": True} if len(text) > size else {}),
+            **({"replaced_by": e["replaced_by"]} if "replaced_by" in e else {})}
+
+
+def found(entries: list[dict], query: str) -> list[dict]:
+    """Search results for an agent: long entries as their start and the part that matches."""
+    if len(entries) == 1 and entries[0]["id"] == query.strip().lower():
+        return entries
+    results = []
+    for e in entries:
+        result = short(e, WHOLE)
+        if "shortened" in result:
+            result["text"] = _cut(result["text"], SHORT)
+            result["match"] = ranking.excerpt(_text(e["payload"]), query)
+        results.append(result)
+    return results
+
+
+def _short_handoff(event: dict) -> dict:
+    """A handoff within MAX_HANDOFF: what comes next first, what was done last."""
+    left, payload, whole = MAX_HANDOFF, {}, True
+    for key in ("next_action", "summary", "blockers", "current", "completed"):
+        value = event["payload"].get(key)
+        kept = []
+        for item in value if isinstance(value, list) else [value or ""]:
+            cut = _cut(item, max(left, 0)) if left > 1 else ""
+            whole = whole and cut == item
+            left -= len(cut)
+            if cut:
+                kept.append(cut)
+        payload[key] = kept if isinstance(value, list) else "".join(kept)
+    return {**event, "payload": payload, **({} if whole else {"shortened": True})}
+
+
+def brief(project: dict) -> dict:
+    """A project's context for an agent, within MAX_CONTEXT."""
+    if "latest_handoff" not in project:  # nothing selected
+        return project
+    since = [short(e) for e in reversed(project["since_handoff"])]
+    seen = {e["id"] for e in since}
+    lists = {"since_handoff": since,
+             "recent_decisions": [short(e) for e in project["recent_decisions"] if e["id"] not in seen],
+             "open_questions": [short(e) for e in project["open_questions"] if e["id"] not in seen]}
+    handoff = project["latest_handoff"]
+    result = {**project, **lists, "latest_handoff": handoff and _short_handoff(handoff)}
+    left_out = 0
+    while len(json.dumps(result, ensure_ascii=False)) > MAX_CONTEXT and any(lists.values()):
+        max(lists.values(), key=len).pop()  # the oldest of the longest list
+        left_out += 1
+    since.reverse()
+    if left_out:
+        result["left_out"] = f"{left_out} more entries; find them with context_search"
+    return result
 
 
 def status(session: Session, caller: Caller, ref: str) -> dict:
@@ -758,7 +926,7 @@ def import_project(session: Session, caller: Caller, lines: Iterable[str], *, na
         project.created_at = datetime.fromisoformat(meta["created_at"])
     except (KeyError, TypeError, ValueError):
         pass
-    count = 0
+    count, ids = 0, {}
     for number, line in enumerate(lines, start=2):
         if not line.strip():
             continue
@@ -777,7 +945,11 @@ def import_project(session: Session, caller: Caller, lines: Iterable[str], *, na
             event_id = uuid4()
         if session.get(Event, event_id) is not None:
             event_id = uuid4()
-        session.add(Event(id=event_id, project_id=project.id, kind=kind, payload=payload, text=_flatten(payload),
+        ids[str(item.get("id"))] = str(event_id)
+        if isinstance(payload.get("replaces"), list):  # links follow entries that got a new id
+            payload["replaces"] = [ids[old] for old in payload["replaces"] if isinstance(old, str) and old in ids]
+        session.add(Event(id=event_id, project_id=project.id, kind=kind, payload=payload, text=_text(payload),
+                          search=ranking.vector(_text(payload)),
                           author_id=None, author_name=str(item.get("author") or "unknown"),
                           agent=item.get("agent"), session_id=item.get("session_id"),
                           idempotency_key=item.get("idempotency_key"), imported=True, created_at=created_at))

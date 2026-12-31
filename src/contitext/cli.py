@@ -33,7 +33,8 @@ def _event(event: dict) -> str:
     if event.get("agent"):
         who += f" via {event['agent']}"
     when = (event.get("created_at") or "")[:16].replace("T", " ")
-    return f"{when}  {event['kind']:<10}  {text}  ({who})"
+    replaced = "  [replaced]" if event.get("replaced_by") else ""
+    return f"{when}  {event['kind']:<10}  {text}  ({who}){replaced}"
 
 
 def _context(c: dict) -> str:
@@ -54,6 +55,8 @@ def _context(c: dict) -> str:
         lines += ["", "Since then:"] + [f"  {_event(e)}" for e in c["since_handoff"]]
     if c.get("recent_decisions"):
         lines += ["", "Recent decisions:"] + [f"  {_event(e)}" for e in c["recent_decisions"]]
+    if c.get("open_questions"):
+        lines += ["", "Open questions:"] + [f"  {_event(e)}" for e in c["open_questions"]]
     return "\n".join(lines)
 
 

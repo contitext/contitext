@@ -111,8 +111,8 @@ An import keeps every entry's id, author and time.
 ## Go back to an older version
 
 The server upgrades its database when it starts, and an older server does not
-start on a newer database. To go back from 0.21 to 0.20.2, stop the server,
-undo that upgrade with the 0.21 image, then start the 0.20.2 image:
+start on a newer database. To go back from 0.22 to 0.21, stop the server,
+undo that upgrade with the 0.22 image, then start the 0.21 image:
 
 ```bash
 docker compose stop server
@@ -120,7 +120,9 @@ docker compose run --rm --no-deps --entrypoint python server -c '
 import os
 from alembic import command
 from contitext.db import _alembic
-command.downgrade(_alembic(os.environ["DATABASE_URL"]), "0002_suspended_users")'
+command.downgrade(_alembic(os.environ["DATABASE_URL"]), "0003_invitations")'
 ```
 
-This removes invitations not used yet, and nothing else.
+This removes only what search needs, which the next upgrade makes again. To go
+on to 0.20.2, use `"0002_suspended_users"` instead; that also removes invitations
+not used yet.

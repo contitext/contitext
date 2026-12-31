@@ -46,8 +46,12 @@ def add_parsers(commands) -> None:
     create.add_argument("--name", dest="display_name", help="Display name.")
     add("use", "Select the project this folder works on and show its context.").add_argument("project")
     add("status", "This folder's project: latest handoff and what happened since.", on_project)
-    search = add("search", "Entries containing all the words.", on_project)
+    search = add("search", "Entries that have any of the words, the most relevant first.", on_project)
     search.add_argument("words", nargs="+")
+    search.add_argument("-n", "--limit", type=int, default=20)
+    search.add_argument("--kind", action="append", choices=(*KINDS, "handoff"))
+    search.add_argument("--since", metavar="DATE", help="Only entries from this day on, such as 2026-12-01.")
+    search.add_argument("--replaced", action="store_true", help="Include entries that a newer one replaced.")
     record = add("record", "Record a note, decision, question or checkpoint.", on_project)
     record.add_argument("kind", choices=KINDS)
     record.add_argument("text", nargs="+")
@@ -209,7 +213,9 @@ def _dispatch(c: Client, args):
                                  "then: contitext use PROJECT")
         return found
     if command == "search":
-        return c.get(f"{_selected(c, args)}/search", params={"q": " ".join(args.words)})
+        return c.get(f"{_selected(c, args)}/search", params={
+            "q": " ".join(args.words), "limit": args.limit, "kind": args.kind or [], "since": args.since,
+            "replaced": args.replaced})
     if command in ("record", "checkpoint"):
         kind = args.kind if command == "record" else "checkpoint"
         return c.post(f"{_selected(c, args)}/events", json={"kind": kind, "text": " ".join(args.text),
