@@ -5,8 +5,8 @@ from datetime import datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import (BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Identity,
-                        Index, LargeBinary, Text, UniqueConstraint, func)
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID as PGUUID
+                        Index, LargeBinary, Text, UniqueConstraint, func, text as sql)
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR, UUID as PGUUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -106,8 +106,9 @@ class Event(Base):
     project_id: Mapped[UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
     kind: Mapped[str] = mapped_column(Text, nullable=False)
     payload: Mapped[dict] = mapped_column(JSONB, nullable=False)
-    # Flattened payload text, used for search.
+    # Flattened payload text, and the same as search finds it (contitext.ranking.vector).
     text: Mapped[str] = mapped_column(Text, nullable=False)
+    search: Mapped[str] = mapped_column(TSVECTOR, nullable=False, server_default=sql("''"), deferred=True)
     author_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     author_name: Mapped[str] = mapped_column(Text, nullable=False)
     token_id: Mapped[UUID | None] = mapped_column(ForeignKey("tokens.id", ondelete="SET NULL"))

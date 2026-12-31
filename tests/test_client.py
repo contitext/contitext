@@ -61,6 +61,7 @@ def test_terminal_flow(server, home, people, capsys, monkeypatch):
     run(capsys, "handoff", "Server", "works", "--next", "Write the client")
     assert run(capsys, "status")["latest_handoff"]["payload"]["next_action"] == "Write the client"
     assert run(capsys, "search", "postgres")[0]["kind"] == "decision"
+    assert run(capsys, "search", "postgres", "--kind", "note", "--since", "2026-01-01") == []
     assert [e["kind"] for e in run(capsys, "log")["events"]] == ["handoff", "checkpoint", "decision"]
     run(capsys, "archive", "demo")
     assert run(capsys, "list") == []
@@ -111,12 +112,14 @@ def test_terminal_output_is_readable():
                "payload": {"summary": "Navigation sketch done", "next_action": "Confirm the search box",
                            "completed": [], "current": [], "blockers": []}}
     context = {"project": "proj", "full_name": "jessy/proj", "role": "owner", "state": "active", "events": 6,
-               "latest_handoff": handoff, "since_handoff": [decision], "recent_decisions": [decision]}
+               "latest_handoff": handoff, "since_handoff": [decision], "recent_decisions": [decision],
+               "open_questions": [{**decision, "kind": "question"}]}
     text = render(context)
     assert text.startswith("jessy/proj (owner, active, 6 entries)")
     assert "Summary: Navigation sketch done" in text and "Next: Confirm the search box" in text
     assert "2026-12-09 15:29  decision    Use a light theme  (Jessy via codex)" in text
-    assert "{" not in text
+    assert "Open questions:" in text and "{" not in text
+    assert render([{**decision, "replaced_by": "3"}]).endswith("[replaced]")
     assert render([decision, handoff]).splitlines()[1].endswith(
         "Navigation sketch done Next: Confirm the search box  (Jessy via terminal)")
     assert render(decision).startswith("Saved: 2026-12-09 15:29  decision")
