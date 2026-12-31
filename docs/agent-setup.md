@@ -166,8 +166,9 @@ codex plugin marketplace add contitext/contitext
 codex plugin add contitext@contitext
 ```
 
-Codex runs a plugin's hooks only after you have reviewed them: start Codex, open
-`/hooks` and trust the three from Contitext. It asks again when an update changes them.
+Codex runs a plugin's hooks only after you trust them. The next time you start it, it says
+that 3 hooks need review: choose **Review hooks** to read them first, or **Trust all and
+continue**. It asks again when an update changes them. `/hooks` shows them at any time.
 
 What it does, from the next session on:
 
