@@ -12,10 +12,10 @@ from uuid import UUID
 import anyio
 from fastapi import Body, FastAPI, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
-from mcp.server.fastmcp import FastMCP
-from mcp.server.fastmcp.exceptions import ToolError
-from mcp.types import Icon, ToolAnnotations
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
+from mcp.types import Icon, ToolAnnotations
 from sqlalchemy.orm import Session, sessionmaker
 
 from contitext import __version__, service
@@ -46,7 +46,9 @@ def create_app(factory: sessionmaker[Session], *, purge: bool = True, public_url
     metadata_url = f"{public_url}/.well-known/oauth-protected-resource/mcp" if public_url and authorization_server else None
     challenge = f'Bearer resource_metadata="{metadata_url}"' if metadata_url else "Bearer"
     mcp = _mcp(factory)
-    mcp_app = mcp.streamable_http_app()
+    mcp_app = mcp.streamable_http_app(
+        streamable_http_path="/mcp", stateless_http=True, json_response=True,
+        transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -385,16 +387,13 @@ sharing and tokens are for the user, in the Cloud panel or the terminal."""
 
 
 # For apps that show their connections with a logo.
-ICONS = [Icon(src="https://contitext.com/icon-256.png", mimeType="image/png", sizes=["256x256"]),
-         Icon(src="https://contitext.com/favicon-logo-v1.svg", mimeType="image/svg+xml", sizes=["any"])]
+ICONS = [Icon(src="https://contitext.com/icon-256.png", mime_type="image/png", sizes=["256x256"]),
+         Icon(src="https://contitext.com/favicon-logo-v1.svg", mime_type="image/svg+xml", sizes=["any"])]
 
 
-def _mcp(factory) -> FastMCP:
-    mcp = FastMCP("contitext", instructions=INSTRUCTIONS, website_url="https://contitext.com", icons=ICONS,
-                  stateless_http=True, json_response=True,
-                  streamable_http_path="/mcp",
-                  transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))
-    mcp._mcp_server.version = __version__  # serverInfo.version; FastMCP would report the mcp library's
+def _mcp(factory) -> MCPServer:
+    mcp = MCPServer("contitext", instructions=INSTRUCTIONS, website_url="https://contitext.com", icons=ICONS,
+                    version=__version__)
 
     async def run(fn: Callable, *args, **kwargs) -> Any:
         caller = _caller.get()
@@ -411,8 +410,8 @@ def _mcp(factory) -> FastMCP:
 
     # Hints for agents deciding whether to ask the person before a call: nothing here
     # deletes anything or reaches outside Contitext, and reads change nothing.
-    read = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
-    write = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
+    read = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False)
+    write = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False)
 
     async def on_project(folder, explicit, fn, *args, **kwargs):
         def work(session, caller):

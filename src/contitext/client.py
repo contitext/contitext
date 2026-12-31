@@ -12,7 +12,7 @@ from pathlib import Path
 import re
 from urllib.parse import quote
 
-import httpx
+import httpx2
 
 from contitext.errors import ContitextError, Forbidden, Invalid, NotFound
 
@@ -81,7 +81,7 @@ class Client:
         self.name, self.entry = connection(name)
         self.url = self.entry["url"].rstrip("/")
         token = Path(self.entry["token"]).read_text().strip()
-        self.http = httpx.Client(base_url=self.url, timeout=timeout, headers={"Authorization": f"Bearer {token}"})
+        self.http = httpx2.Client(base_url=self.url, timeout=timeout, headers={"Authorization": f"Bearer {token}"})
 
     def __enter__(self):
         return self
@@ -92,7 +92,7 @@ class Client:
     def request(self, method: str, path: str, **kwargs):
         try:
             response = self.http.request(method, path, **kwargs)
-        except httpx.HTTPError as error:
+        except httpx2.HTTPError as error:
             raise ContitextError(f"{self.name} ({self.url}) did not answer: {error}") from None
         if response.status_code >= 400:
             try:

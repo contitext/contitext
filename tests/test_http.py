@@ -149,6 +149,32 @@ def test_admin_acts_for_a_user(client, people):
     assert client.get("/v1/me", headers=other).status_code == 403
 
 
+def test_both_generations_of_the_protocol(client, people):
+    """Older agents open with a handshake; from 2026-07-28 on every request stands alone."""
+    people.add("ann")
+    headers = {**auth(people.tokens["ann"]["context"]), "Accept": "application/json, text/event-stream"}
+
+    def send(method, params, **extra):
+        response = client.post("/mcp", headers={**headers, **extra},
+                               json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+        assert response.status_code == 200, response.text
+        return response.json()["result"]
+
+    for version in ("2025-06-18", "2025-11-25"):
+        hello = send("initialize", {"protocolVersion": version, "capabilities": {},
+                                    "clientInfo": {"name": "agent", "version": "1"}})
+        assert hello["protocolVersion"] == version
+        assert "contitext:" in hello["instructions"]
+
+    meta = {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                      "io.modelcontextprotocol/clientCapabilities": {}}}
+    found = send("server/discover", meta, **{"MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "server/discover"})
+    assert "contitext:" in found["instructions"]
+    made = send("tools/call", {"name": "project_create", "arguments": {"name": "demo"}, **meta},
+                **{"MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/call", "Mcp-Name": "project_create"})
+    assert made["structuredContent"]["full_name"] == "ann/demo"
+
+
 def test_tool_hints_let_agents_skip_prompts(client, people):
     """Codex runs annotated tools without asking: reads are read-only, nothing is destructive."""
     people.add("ann")
