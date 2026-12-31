@@ -1,0 +1,17 @@
+{
+  "name": "contitext",
+  "version": "0.1.0",
+  "description": "Reminds the agent to read a project's shared context when it starts, and to record what it did.",
+  "author": {
+    "name": "Contitext"
+  },
+  "homepage": "https://contitext.com",
+  "repository": "https://github.com/contitext/contitext",
+  "license": "Apache-2.0",
+  "hooks": "./hooks/hooks.json",
+  "interface": {
+    "displayName": "Contitext",
+    "shortDescription": "Reminders to read and record a project's context",
+    "category": "Productivity"
+  }
+}
