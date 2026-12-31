@@ -461,8 +461,9 @@ def _mcp(factory) -> FastMCP:
                              kinds: list[str] | None = None, since: str | None = None, replaced: bool = False,
                              limit: int = 10) -> list[dict[str, Any]]:
         """Find entries that have any of the words, the most relevant first. It finds words, not
-        meanings, and does not translate: use the few words that matter, and if the answer is not
-        there, search again with other words and in the other languages the project is written in.
+        meanings, and does not translate: give the few words that matter, in every language the
+        project or the user writes in, all in one query. If the answer is not there, search again
+        with other words.
         The last results may have little to do with the question; if none answers it, say so.
         Optional: kinds (note, decision, question, checkpoint, handoff), since (a date, such as
         2026-12-01), replaced=true to include decisions that no longer count. Entries marked
