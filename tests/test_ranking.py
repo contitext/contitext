@@ -4,7 +4,7 @@ import json
 import pytest
 
 from conftest import auth
-from contitext import service
+from contitext import ranking, service
 from contitext.errors import Forbidden, Invalid, NotFound
 from test_http import mcp
 from test_service import do
@@ -150,3 +150,9 @@ def test_very_long_entries(factory, ann):
         do(factory, service.record, ann, "p", "note", text)
     assert len(do(factory, service.search, ann, "p", "needle")) == 1
     assert len(do(factory, service.search, ann, "p", "备份")) == 1
+
+
+def test_the_part_that_matches_has_the_word_and_not_only_its_start():
+    text = "To go back, undo the database upgrade first. " + "Nothing to see here. " * 40 + "Database backup: daily, to the NAS."
+    assert "backup: daily" in ranking.excerpt(text, "database backup")
+    assert "backup: daily" in ranking.excerpt(text, "database backups")

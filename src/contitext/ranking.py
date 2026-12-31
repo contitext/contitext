@@ -9,6 +9,7 @@ github.com/akitaonrails/ai-memory); tests/test_search_quality.py measures them.
 from __future__ import annotations
 
 import re
+from os.path import commonprefix
 from uuid import UUID
 
 from sqlalchemy import func, literal_column, select
@@ -103,11 +104,17 @@ def excerpt(text: str, query: str, size: int = 400) -> str:
     """The part of a long text that has the most of the words."""
     lowered = text.lower()
     # Without the ending, so that "backups" is found for "backup" and the other way round.
-    words = [w[:max(4, len(w) - 2)] for w in terms(query) if " " not in w]
-    places = sorted((m.start(), w) for w in words for m in re.finditer(re.escape(w), lowered))
-    best, start = 0, 0
-    for i, (place, _) in enumerate(places):
-        inside = len({w for p, w in places[i:i + 200] if p < place + size * 3 // 4})
+    words = {w: w[:max(4, len(w) - 2)] for w in terms(query) if " " not in w}
+    # The more of a word is there, the better: "backup" should not lead to "go back".
+    places = sorted((m.start(), w, len(commonprefix((w, lowered[m.start():m.start() + len(w)]))))
+                    for w, begin in words.items() for m in re.finditer(re.escape(begin), lowered))
+    best, start = (0, 0), 0
+    for i, (place, _, _) in enumerate(places):
+        near: dict[str, int] = {}
+        for p, w, length in places[i:i + 200]:
+            if p < place + size * 3 // 4:
+                near[w] = max(length, near.get(w, 0))
+        inside = (len(near), sum(near.values()))
         if inside > best:
             best, start = inside, place
     start = max(0, start - size // 8)

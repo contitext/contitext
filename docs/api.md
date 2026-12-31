@@ -79,8 +79,8 @@ whole entries.
 An entry is found when it has any of the words; the more of them it has, and the
 shorter it is, the higher it ranks. English words match in all their forms, and
 Chinese, Japanese and Korean work without spaces. Search finds words, not meanings,
-and does not translate, so the tool tells agents to search again with other words or
-in the project's other language. It needs no AI model or key.
+and does not translate, so the tool tells agents to search in all the project's
+languages at once, and again with other words. It needs no AI model or key.
 
 ### Replaced entries
 
